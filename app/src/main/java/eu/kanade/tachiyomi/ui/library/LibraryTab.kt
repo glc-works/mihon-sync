@@ -165,7 +165,7 @@ fun LibraryTab() {
                 onMigrateClicked = {
                     val selection = state.selection
                     viewModel.clearSelection()
-                    navigator.push(MigrationConfigRoute(selection))
+                    navigator.push(MigrationConfigRoute(selection.toList()))
                 },
                 onMoveToProfileClicked = viewModel::openMoveToProfileDialog
                     .takeIf { profileState.hasMultipleProfiles },
