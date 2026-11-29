@@ -65,6 +65,8 @@ jobs:
 
       - name: Build release APKs
         shell: bash
+        env:
+          FIREBASE_SA: ${{ secrets.FIREBASE_CRASHLYTICS_SERVICE_ACCOUNT }}
         run: |
           if [ -f "${{ runner.temp }}/release.keystore" ]; then
             export MIHON_GITHUB_RELEASE=true
@@ -73,7 +75,14 @@ jobs:
             export keyAlias="${{ secrets.ALIAS }}"
             export keyPassword="${{ secrets.KEY_PASSWORD }}"
           fi
-          ./gradlew :app:assembleRelease -Pdist=ci -Pinclude-telemetry
+          DIST=ci
+          if [ -n "$FIREBASE_SA" ]; then
+            printf '%s' "$FIREBASE_SA" > "${{ runner.temp }}/firebase-sa.json"
+            export GOOGLE_APPLICATION_CREDENTIALS="${{ runner.temp }}/firebase-sa.json"
+            # Only dist=github uploads R8 mappings to Crashlytics, which needs these credentials.
+            DIST=github
+          fi
+          ./gradlew :app:assembleRelease -Pdist="$DIST" -Pinclude-telemetry
 
       - name: Package & publish GitHub Release
         shell: bash
