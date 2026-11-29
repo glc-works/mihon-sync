@@ -216,7 +216,7 @@
             android:name="mihon.feature.sync.SyncOAuthCallbackActivity"
             android:exported="true"
             android:launchMode="singleTask"
-            android:theme="@android:style/Theme.NoDisplay">
+            android:theme="@android:style/Theme.Translucent.NoTitleBar">
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
 
