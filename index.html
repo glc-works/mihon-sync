@@ -243,6 +243,86 @@
         </div>
       </section>
 
+      <section id="migrate" class="section">
+        <div class="wrap">
+          <div class="section-head">
+            <h2 data-i18n="mig_heading">Pindah dari Mihon Resmi</h2>
+            <p class="section-sub" data-i18n="mig_sub">
+              Semua pustaka, kategori, riwayat baca, progress halaman, dan extension repo ikut terbawa utuh.
+            </p>
+          </div>
+          <div class="steps">
+            <article class="step">
+              <span class="step-index">1</span>
+              <h3 data-i18n="m1_title">Buat Backup di Mihon Lama</h3>
+              <p data-i18n="m1_body">
+                Di Mihon resmi, buka More → Data and storage → Create backup (atau gunakan file terbaru di folder
+                <code>autobackup</code>).
+              </p>
+            </article>
+            <article class="step">
+              <span class="step-index">2</span>
+              <h3 data-i18n="m2_title">Ketuk 1 Tombol Migrasi</h3>
+              <p data-i18n="m2_body">
+                Buka Mihon Sync → saat onboarding atau di Settings → Cloud Sync, ketuk
+                <strong>Migrasi dari Mihon (.tachibk)</strong> dan pilih file backup tadi.
+              </p>
+            </article>
+            <article class="step">
+              <span class="step-index">3</span>
+              <h3 data-i18n="m3_title">Otomatis Naik ke Cloud</h3>
+              <p data-i18n="m3_body">
+                Begitu restore selesai, Mihon Sync otomatis mengunggah seluruh data hasil impor ke GLC Drive / WebDAV /
+                S3 sehingga HP &amp; tablet lain langsung ikut tersinkron.
+              </p>
+            </article>
+          </div>
+        </div>
+      </section>
+
+      <section id="faq" class="section">
+        <div class="wrap">
+          <div class="section-head">
+            <h2 data-i18n="faq_heading">Bantuan &amp; Troubleshooting</h2>
+            <p class="section-sub" data-i18n="faq_sub">Jawaban cepat untuk storage, Cloudflare, tracking, dan pembaruan.</p>
+          </div>
+          <div class="feature-list">
+            <article class="feature-item">
+              <span class="feature-num">FAQ 01</span>
+              <h3 data-i18n="faq1_title">Apakah aman dipasang bareng Mihon asli?</h3>
+              <p data-i18n="faq1_body">
+                Ya. Mihon Sync memakai package ID <code>id.glcode.mihonsync</code> dengan ikon &amp; database terpisah,
+                sehingga tidak akan menimpa aplikasi atau data Mihon resmi (<code>app.mihon</code>).
+              </p>
+            </article>
+            <article class="feature-item">
+              <span class="feature-num">FAQ 02</span>
+              <h3 data-i18n="faq2_title">Cloudflare / halaman sumber tidak termuat?</h3>
+              <p data-i18n="faq2_body">
+                Buka halaman manga → ketuk ikon WebView (globe) di kanan atas untuk menyelesaikan verifikasi browser,
+                lalu kembali ke Mihon Sync dan muat ulang daftar chapter.
+              </p>
+            </article>
+            <article class="feature-item">
+              <span class="feature-num">FAQ 03</span>
+              <h3 data-i18n="faq3_title">Bagaimana cara kerja Tracking &amp; Sync?</h3>
+              <p data-i18n="faq3_body">
+                Tracker (AniList, MAL, MangaUpdates, dll.) berjalan seperti biasa. Cloud Sync menambahkan sinkronisasi
+                real-time untuk riwayat baca, posisi halaman tengah chapter, kategori, dan migrasi sumber antar perangkat.
+              </p>
+            </article>
+            <article class="feature-item">
+              <span class="feature-num">FAQ 04</span>
+              <h3 data-i18n="faq4_title">Peringatan bulk library update?</h3>
+              <p data-i18n="faq4_body">
+                Batasi kategori yang di-update otomatis di Settings → Library agar ekstensi sumber tidak terkena rate
+                limit atau blokir sementara.
+              </p>
+            </article>
+          </div>
+        </div>
+      </section>
+
       <section id="privacy" class="section">
         <div class="wrap">
           <div class="section-head">
