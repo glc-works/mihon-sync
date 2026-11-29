@@ -59,6 +59,14 @@ const COPY = {
       "Pasang Mihon Sync di tablet atau HP kedua dengan akun yang sama. Pustaka, kategori, riwayat baca, dan halaman terakhir langsung tersinkron.",
     rel_heading: "Catatan Rilis Terbaru",
     rel_sub: "Diambil otomatis dari rilis terbaru GitHub.",
+    priv_heading: "Privasi & Keamanan",
+    priv_sub: "Data bacamu tetap milikmu sepenuhnya.",
+    priv_1:
+      "Tanpa telemetri & tanpa pelacak: Firebase Crashlytics/Analytics upstream dinonaktifkan pada build fork Mihon Sync.",
+    priv_2:
+      "Tanpa server sync perantara: Delta baca hanya dikirim langsung antara perangkatmu dan storage GLC Drive, WebDAV, atau S3 pilihanmu.",
+    priv_3:
+      "Kredensial terenkripsi di perangkat: Token perangkat dan kunci akses disimpan dengan AndroidKeyStore AES-256-GCM dan dapat dicabut kapan saja.",
     footer_note: "Open source fork dari Mihon. Dibuat oleh GLC Works.",
     loading_date: "Memuat rilis terbaru…",
     prerelease_tag: "Pre-release",
@@ -118,6 +126,14 @@ const COPY = {
       "Install Mihon Sync on your tablet or second phone using the same account. Library, categories, history, and exact page progress sync automatically.",
     rel_heading: "Latest Release",
     rel_sub: "Automatically synced with GitHub Releases.",
+    priv_heading: "Privacy & Security",
+    priv_sub: "Your reading data stays yours.",
+    priv_1:
+      "Zero telemetry or tracking: upstream Firebase Crashlytics/Analytics are disabled on Mihon Sync fork builds.",
+    priv_2:
+      "No middleman sync server: reading deltas sync directly between your devices and your chosen GLC Drive, WebDAV, or S3 storage.",
+    priv_3:
+      "Encrypted credentials at rest: device tokens and storage keys are encrypted with AndroidKeyStore AES-256-GCM and can be revoked anytime.",
     footer_note: "Open-source fork of Mihon. Maintained by GLC Works.",
     loading_date: "Checking latest release…",
     prerelease_tag: "Pre-release",
