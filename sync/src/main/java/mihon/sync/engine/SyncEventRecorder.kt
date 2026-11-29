@@ -1,0 +1,365 @@
+package mihon.sync.engine
+
+import dev.zacsweers.metro.AppScope
+import dev.zacsweers.metro.Inject
+import dev.zacsweers.metro.SingleIn
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import mihon.core.metro.AppCoroutineScope
+import mihon.sync.config.SyncPreferences
+import mihon.sync.db.SyncStateDatabase
+import mihon.sync.model.MigratedChapterState
+import mihon.sync.model.SyncBackendType
+import mihon.sync.model.SyncChapterMetadata
+import mihon.sync.model.SyncMangaMetadata
+import mihon.sync.model.SyncMangaRef
+import mihon.sync.model.SyncOpType
+import mihon.sync.model.SyncOperation
+import mihon.sync.model.TombstoneKind
+import tachiyomi.domain.chapter.model.Chapter
+import tachiyomi.domain.manga.model.Manga
+import java.util.UUID
+
+/**
+ * Records local mutations into `sync_state.db`'s outbox table. Mid-chapter `lastPageRead` updates are
+ * debounced per chapter so rapid page turns coalesce into a single lightweight delta.
+ */
+@Inject
+@SingleIn(AppScope::class)
+class SyncEventRecorder(
+    private val syncDb: SyncStateDatabase,
+    private val preferences: SyncPreferences,
+    @AppCoroutineScope private val scope: CoroutineScope,
+) {
+    private val debounceMutex = Mutex()
+    private val pendingChapterOps = linkedMapOf<String, Pair<SyncOperation, Job>>()
+
+    private val _outboxChanged = MutableSharedFlow<Unit>(extraBufferCapacity = 16)
+    val outboxChanged: SharedFlow<Unit> = _outboxChanged.asSharedFlow()
+
+    private fun isEnabled(): Boolean = preferences.backendType.get() != SyncBackendType.NONE
+
+    private fun nowMs(): Long = System.currentTimeMillis()
+
+    private fun nextOpId(): String = UUID.randomUUID().toString()
+
+    suspend fun recordHistoryUpsert(
+        manga: Manga,
+        chapter: Chapter,
+        readAtMs: Long,
+        readDurationMs: Long,
+    ) {
+        if (!isEnabled() || SyncApplyContext.isSuppressed()) return
+        flushChapterDebounce(chapterKey(manga.source, manga.url, chapter.url))
+        val op = SyncOperation(
+            opId = nextOpId(),
+            deviceId = preferences.deviceId(),
+            timestamp = nowMs(),
+            type = SyncOpType.HISTORY_UPSERT,
+            manga = manga.toRef(),
+            mangaMeta = manga.toMeta(),
+            chapter = chapter.toMeta(),
+            readAtMs = readAtMs,
+            readDurationMs = readDurationMs,
+        )
+        syncDb.enqueueOutbox(entityKey = "history:${manga.source}|${manga.url}|${chapter.url}", operation = op)
+        _outboxChanged.tryEmit(Unit)
+    }
+
+    suspend fun recordHistoryDelete(manga: Manga, chapter: Chapter?) {
+        if (!isEnabled() || SyncApplyContext.isSuppressed()) return
+        val now = nowMs()
+        val ref = manga.toRef()
+        val entityKey = if (chapter != null) {
+            syncDb.recordTombstone("${ref.key()}|${chapter.url}", TombstoneKind.HISTORY_CHAPTER, now)
+            "history_del:${ref.key()}|${chapter.url}"
+        } else {
+            syncDb.recordTombstone(ref.key(), TombstoneKind.HISTORY_MANGA, now)
+            "history_del:${ref.key()}"
+        }
+        val op = SyncOperation(
+            opId = nextOpId(),
+            deviceId = preferences.deviceId(),
+            timestamp = now,
+            type = SyncOpType.HISTORY_DELETE,
+            manga = ref,
+            chapter = chapter?.toMeta(),
+        )
+        syncDb.enqueueOutbox(entityKey = entityKey, operation = op)
+        _outboxChanged.tryEmit(Unit)
+    }
+
+    suspend fun recordHistoryClearAll() {
+        if (!isEnabled() || SyncApplyContext.isSuppressed()) return
+        val now = nowMs()
+        syncDb.recordTombstone("*", TombstoneKind.HISTORY_ALL, now)
+        val op = SyncOperation(
+            opId = nextOpId(),
+            deviceId = preferences.deviceId(),
+            timestamp = now,
+            type = SyncOpType.HISTORY_CLEAR_ALL,
+        )
+        syncDb.enqueueOutbox(entityKey = "history_clear_all", operation = op)
+        _outboxChanged.tryEmit(Unit)
+    }
+
+    suspend fun recordChapterProgress(
+        manga: Manga,
+        chapter: Chapter,
+        debounce: Boolean,
+    ) {
+        if (!isEnabled() || SyncApplyContext.isSuppressed()) return
+        val key = chapterKey(manga.source, manga.url, chapter.url)
+        val op = SyncOperation(
+            opId = nextOpId(),
+            deviceId = preferences.deviceId(),
+            timestamp = nowMs(),
+            type = SyncOpType.CHAPTER_PROGRESS,
+            manga = manga.toRef(),
+            mangaMeta = manga.toMeta(),
+            chapter = chapter.toMeta(),
+            read = chapter.read,
+            bookmark = chapter.bookmark,
+            lastPageRead = chapter.lastPageRead,
+        )
+        if (!debounce || chapter.read) {
+            debounceMutex.withLock {
+                pendingChapterOps.remove(key)?.second?.cancel()
+            }
+            syncDb.recordEntityClock(key, op.timestamp)
+            syncDb.enqueueOutbox(entityKey = key, operation = op)
+            _outboxChanged.tryEmit(Unit)
+            return
+        }
+
+        debounceMutex.withLock {
+            pendingChapterOps.remove(key)?.second?.cancel()
+            val job = scope.launch {
+                delay(CHAPTER_PROGRESS_DEBOUNCE_MS)
+                val toFlush = debounceMutex.withLock {
+                    pendingChapterOps.remove(key)?.first
+                } ?: return@launch
+                syncDb.recordEntityClock(key, toFlush.timestamp)
+                syncDb.enqueueOutbox(entityKey = key, operation = toFlush)
+                _outboxChanged.tryEmit(Unit)
+            }
+            pendingChapterOps[key] = op to job
+        }
+    }
+
+    suspend fun recordMangaFavorite(manga: Manga, favorite: Boolean, favoriteAtMs: Long?) {
+        if (!isEnabled() || SyncApplyContext.isSuppressed()) return
+        val now = nowMs()
+        val ref = manga.toRef()
+        if (!favorite) {
+            syncDb.recordTombstone(ref.key(), TombstoneKind.MANGA_UNFAVORITE, now)
+        }
+        val op = SyncOperation(
+            opId = nextOpId(),
+            deviceId = preferences.deviceId(),
+            timestamp = now,
+            type = SyncOpType.MANGA_FAVORITE,
+            manga = ref,
+            mangaMeta = manga.toMeta(),
+            favorite = favorite,
+            favoriteAtMs = favoriteAtMs,
+        )
+        syncDb.enqueueOutbox(entityKey = "fav:${ref.key()}", operation = op)
+        _outboxChanged.tryEmit(Unit)
+    }
+
+    suspend fun recordMangaCategories(manga: Manga, categoryNames: List<String>) {
+        if (!isEnabled() || SyncApplyContext.isSuppressed()) return
+        val ref = manga.toRef()
+        val key = "mcats:${ref.key()}"
+        val op = SyncOperation(
+            opId = nextOpId(),
+            deviceId = preferences.deviceId(),
+            timestamp = nowMs(),
+            type = SyncOpType.MANGA_CATEGORIES,
+            manga = ref,
+            mangaMeta = manga.toMeta(),
+            categoryNames = categoryNames,
+        )
+        syncDb.recordEntityClock(key, op.timestamp)
+        syncDb.enqueueOutbox(entityKey = key, operation = op)
+        _outboxChanged.tryEmit(Unit)
+    }
+
+    suspend fun recordCategoryUpsert(
+        name: String,
+        previousName: String? = null,
+        order: Long? = null,
+        flags: Long? = null,
+    ) {
+        if (!isEnabled() || SyncApplyContext.isSuppressed()) return
+        val op = SyncOperation(
+            opId = nextOpId(),
+            deviceId = preferences.deviceId(),
+            timestamp = nowMs(),
+            type = SyncOpType.CATEGORY_UPSERT,
+            categoryName = name,
+            previousCategoryName = previousName,
+            categoryOrder = order,
+            categoryFlags = flags,
+        )
+        syncDb.enqueueOutbox(entityKey = "cat:$name", operation = op)
+        _outboxChanged.tryEmit(Unit)
+    }
+
+    suspend fun recordCategoryDelete(name: String) {
+        if (!isEnabled() || SyncApplyContext.isSuppressed()) return
+        val now = nowMs()
+        syncDb.recordTombstone(name, TombstoneKind.CATEGORY_DELETED, now)
+        val op = SyncOperation(
+            opId = nextOpId(),
+            deviceId = preferences.deviceId(),
+            timestamp = now,
+            type = SyncOpType.CATEGORY_DELETE,
+            categoryName = name,
+        )
+        syncDb.enqueueOutbox(entityKey = "cat_del:$name", operation = op)
+        _outboxChanged.tryEmit(Unit)
+    }
+
+    suspend fun recordCategoryReorder(orderedNames: List<String>) {
+        if (!isEnabled() || SyncApplyContext.isSuppressed()) return
+        val op = SyncOperation(
+            opId = nextOpId(),
+            deviceId = preferences.deviceId(),
+            timestamp = nowMs(),
+            type = SyncOpType.CATEGORY_REORDER,
+            categoryNames = orderedNames,
+        )
+        syncDb.recordEntityClock("cat_reorder", op.timestamp)
+        syncDb.enqueueOutbox(entityKey = "cat_reorder", operation = op)
+        _outboxChanged.tryEmit(Unit)
+    }
+
+    suspend fun recordExtensionStoreUpsert(indexUrl: String, name: String) {
+        if (!isEnabled() || SyncApplyContext.isSuppressed()) return
+        val op = SyncOperation(
+            opId = nextOpId(),
+            deviceId = preferences.deviceId(),
+            timestamp = nowMs(),
+            type = SyncOpType.EXTENSION_STORE_UPSERT,
+            extensionStoreUrl = indexUrl,
+            extensionStoreName = name,
+        )
+        syncDb.enqueueOutbox(entityKey = "ext:$indexUrl", operation = op)
+        _outboxChanged.tryEmit(Unit)
+    }
+
+    suspend fun recordExtensionStoreDelete(indexUrl: String) {
+        if (!isEnabled() || SyncApplyContext.isSuppressed()) return
+        val now = nowMs()
+        syncDb.recordTombstone(indexUrl, TombstoneKind.EXTENSION_STORE_DELETED, now)
+        val op = SyncOperation(
+            opId = nextOpId(),
+            deviceId = preferences.deviceId(),
+            timestamp = now,
+            type = SyncOpType.EXTENSION_STORE_DELETE,
+            extensionStoreUrl = indexUrl,
+        )
+        syncDb.enqueueOutbox(entityKey = "ext_del:$indexUrl", operation = op)
+        _outboxChanged.tryEmit(Unit)
+    }
+
+    /**
+     * Emits an atomic `MANGA_MIGRATED` event so peer devices migrate chapters, reading history, and
+     * categories in one shot while tombstoning the old source entry against zombie resurrection.
+     */
+    suspend fun recordMangaMigrated(
+        oldManga: Manga,
+        newManga: Manga,
+        replaceOld: Boolean,
+        categoryNames: List<String>,
+        migratedChapters: List<MigratedChapterState>,
+        favoriteAtMs: Long?,
+    ) {
+        if (!isEnabled()) return
+        flushPending()
+        val now = nowMs()
+        val oldRef = oldManga.toRef()
+        if (replaceOld) {
+            syncDb.recordTombstone(oldRef.key(), TombstoneKind.MANGA_MIGRATED_FROM, now)
+            syncDb.recordTombstone(oldRef.key(), TombstoneKind.MANGA_UNFAVORITE, now)
+        }
+        val op = SyncOperation(
+            opId = nextOpId(),
+            deviceId = preferences.deviceId(),
+            timestamp = now,
+            type = SyncOpType.MANGA_MIGRATED,
+            manga = oldRef,
+            targetManga = newManga.toRef(),
+            targetMangaMeta = newManga.toMeta(),
+            replaceOld = replaceOld,
+            favoriteAtMs = favoriteAtMs,
+            categoryNames = categoryNames,
+            migratedChapters = migratedChapters,
+        )
+        syncDb.enqueueOutbox(
+            entityKey = "migrated:${oldRef.key()}->${newManga.toRef().key()}",
+            operation = op,
+            coalesce = false,
+        )
+        _outboxChanged.tryEmit(Unit)
+    }
+
+    suspend fun flushPending() {
+        val drained = debounceMutex.withLock {
+            val copy = pendingChapterOps.entries.map { it.key to it.value }
+            pendingChapterOps.clear()
+            copy
+        }
+        for ((key, pair) in drained) {
+            pair.second.cancel()
+            syncDb.recordEntityClock(key, pair.first.timestamp)
+            syncDb.enqueueOutbox(entityKey = key, operation = pair.first)
+        }
+        if (drained.isNotEmpty()) {
+            _outboxChanged.tryEmit(Unit)
+        }
+    }
+
+    private suspend fun flushChapterDebounce(key: String) {
+        val entry = debounceMutex.withLock {
+            pendingChapterOps.remove(key)
+        } ?: return
+        entry.second.cancel()
+        syncDb.recordEntityClock(key, entry.first.timestamp)
+        syncDb.enqueueOutbox(entityKey = key, operation = entry.first)
+    }
+
+    private fun chapterKey(source: Long, mangaUrl: String, chapterUrl: String): String =
+        "chapter:$source|$mangaUrl|$chapterUrl"
+
+    companion object {
+        const val CHAPTER_PROGRESS_DEBOUNCE_MS = 2_500L
+
+        fun Manga.toRef() = SyncMangaRef(source = source, url = url)
+
+        fun Manga.toMeta() = SyncMangaMetadata(
+            title = title,
+            thumbnailUrl = thumbnailUrl,
+            author = author,
+            artist = artist,
+            status = status,
+        )
+
+        fun Chapter.toMeta() = SyncChapterMetadata(
+            url = url,
+            name = name,
+            chapterNumber = chapterNumber,
+            scanlator = scanlator,
+            sourceOrder = sourceOrder,
+        )
+    }
+}

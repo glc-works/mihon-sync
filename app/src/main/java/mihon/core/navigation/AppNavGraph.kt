@@ -194,6 +194,11 @@ fun EntryProviderScope<NavKey>.appEntries() {
     entry<SettingsDataScreen> {
         SettingsDataScreen.Content()
     }
+    // FORK -->
+    entry<mihon.feature.sync.SettingsSyncScreen> {
+        mihon.feature.sync.SettingsSyncScreen.Content()
+    }
+    // <-- FORK
     entry<SettingsDownloadScreen> {
         SettingsDownloadScreen.Content()
     }

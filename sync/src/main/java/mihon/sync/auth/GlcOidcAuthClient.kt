@@ -1,0 +1,243 @@
+package mihon.sync.auth
+
+import dev.zacsweers.metro.AppScope
+import dev.zacsweers.metro.Inject
+import dev.zacsweers.metro.SingleIn
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
+import mihon.sync.config.SyncCredentialStore
+import mihon.sync.config.SyncPreferences
+import mihon.sync.di.SyncHttpClient
+import mihon.sync.model.SyncBackendType
+import okhttp3.FormBody
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
+
+@Serializable
+data class GlcMailboxOption(
+    val address: String,
+    val tenant: String? = null,
+    @SerialName("is_primary") val isPrimary: Boolean = false,
+)
+
+sealed interface GlcPairingResult {
+    data class Connected(
+        val username: String,
+        val webdavUrl: String,
+        val sub: String,
+    ) : GlcPairingResult
+
+    data class SelectMailbox(
+        val accessToken: String,
+        val refreshToken: String?,
+        val mailboxes: List<GlcMailboxOption>,
+    ) : GlcPairingResult
+
+    data class Error(val message: String) : GlcPairingResult
+}
+
+/**
+ * 1-click OIDC PKCE client for GLC Account (`account.glcode.id`) -> GLC Drive Bridge (`panel.glcode.id/api/drive/devices/oidc`).
+ */
+@Inject
+@SingleIn(AppScope::class)
+class GlcOidcAuthClient(
+    @SyncHttpClient private val httpClient: OkHttpClient,
+    private val json: Json,
+    private val preferences: SyncPreferences,
+    private val credentialStore: SyncCredentialStore,
+) {
+    fun beginAuthorization(): Result<String> {
+        val clientId = preferences.glcClientId.get().trim().ifEmpty { SyncPreferences.DEFAULT_GLC_CLIENT_ID }
+        if (clientId.isEmpty()) {
+            return Result.failure(IllegalStateException("GLC OIDC Client ID is not configured"))
+        }
+        val issuer = preferences.glcIssuerUrl.get().trim().ifEmpty { SyncPreferences.DEFAULT_GLC_ISSUER }
+        val session = PkceHelper.generateSession()
+        preferences.pendingOidcState.set(session.state)
+        preferences.pendingOidcVerifier.set(session.codeVerifier)
+        val url = PkceHelper.buildAuthorizeUrl(
+            issuerUrl = issuer,
+            clientId = clientId,
+            redirectUri = SyncPreferences.DEFAULT_GLC_REDIRECT_URI,
+            session = session,
+        )
+        return Result.success(url)
+    }
+
+    suspend fun handleCallback(
+        code: String?,
+        state: String?,
+        error: String?,
+        appVersion: String,
+    ): GlcPairingResult = withContext(Dispatchers.IO) {
+        val expectedState = preferences.pendingOidcState.get()
+        val verifier = preferences.pendingOidcVerifier.get()
+        preferences.pendingOidcState.set("")
+        preferences.pendingOidcVerifier.set("")
+
+        if (!error.isNullOrBlank()) {
+            return@withContext GlcPairingResult.Error("Authorization declined: $error")
+        }
+        if (code.isNullOrBlank() || state.isNullOrBlank() || expectedState.isEmpty() || state != expectedState ||
+            verifier.isEmpty()
+        ) {
+            return@withContext GlcPairingResult.Error("Invalid or expired OIDC callback state")
+        }
+
+        val issuer = preferences.glcIssuerUrl.get().trim().ifEmpty { SyncPreferences.DEFAULT_GLC_ISSUER }.trimEnd('/')
+        val clientId = preferences.glcClientId.get().trim().ifEmpty { SyncPreferences.DEFAULT_GLC_CLIENT_ID }
+        val form = FormBody.Builder()
+            .add("grant_type", "authorization_code")
+            .add("client_id", clientId)
+            .add("code", code)
+            .add("redirect_uri", SyncPreferences.DEFAULT_GLC_REDIRECT_URI)
+            .add("code_verifier", verifier)
+            .build()
+
+        val tokenRequest = Request.Builder()
+            .url("$issuer/oauth/token")
+            .header("Accept", "application/json")
+            .post(form)
+            .build()
+
+        val tokenResponse = runCatching {
+            httpClient.newCall(tokenRequest).execute().use { response ->
+                val body = response.body.string()
+                if (!response.isSuccessful) {
+                    throw IllegalStateException("Token exchange failed (HTTP ${response.code})")
+                }
+                json.decodeFromString(OidcTokenResponse.serializer(), body)
+            }
+        }.getOrElse { e ->
+            return@withContext GlcPairingResult.Error(e.message ?: "OIDC token exchange failed")
+        }
+
+        pairDriveDevice(
+            accessToken = tokenResponse.accessToken,
+            refreshToken = tokenResponse.refreshToken,
+            mailbox = null,
+            appVersion = appVersion,
+        )
+    }
+
+    suspend fun pairDriveDevice(
+        accessToken: String,
+        refreshToken: String?,
+        mailbox: String?,
+        appVersion: String,
+    ): GlcPairingResult = withContext(Dispatchers.IO) {
+        val panelUrl = preferences.glcPanelUrl.get().trim().ifEmpty {
+            SyncPreferences.DEFAULT_GLC_PANEL_URL
+        }.trimEnd('/')
+        val payload = json.encodeToString(
+            DrivePairRequest.serializer(),
+            DrivePairRequest(
+                name = preferences.deviceName.get().ifBlank { "Android Device" },
+                platform = "android",
+                clientVersion = appVersion.take(32),
+                mailbox = mailbox,
+            ),
+        )
+        val request = Request.Builder()
+            .url("$panelUrl/api/drive/devices/oidc")
+            .header("Authorization", "Bearer $accessToken")
+            .header("Accept", "application/json")
+            .post(payload.toRequestBody(JSON_MEDIA_TYPE))
+            .build()
+
+        runCatching {
+            httpClient.newCall(request).execute().use { response ->
+                val body = response.body.string()
+                when (response.code) {
+                    201 -> {
+                        val paired = json.decodeFromString(DrivePairSuccessResponse.serializer(), body)
+                        preferences.webdavUrl.set(paired.webdavUrl)
+                        preferences.webdavUsername.set(paired.username)
+                        preferences.glcSub.set(paired.sub)
+                        preferences.accountLabel.set(paired.username)
+                        preferences.backendType.set(SyncBackendType.GLC_DRIVE)
+                        credentialStore.putSecret(SyncCredentialStore.KEY_WEBDAV_PASSWORD, paired.token)
+                        if (!refreshToken.isNullOrBlank()) {
+                            credentialStore.putSecret(SyncCredentialStore.KEY_OIDC_REFRESH_TOKEN, refreshToken)
+                        }
+                        GlcPairingResult.Connected(
+                            username = paired.username,
+                            webdavUrl = paired.webdavUrl,
+                            sub = paired.sub,
+                        )
+                    }
+                    409 -> {
+                        val conflict = runCatching {
+                            json.decodeFromString(DrivePairConflictResponse.serializer(), body)
+                        }.getOrNull()
+                        if (conflict?.error == "mailbox_required" && conflict.mailboxes.isNotEmpty()) {
+                            GlcPairingResult.SelectMailbox(
+                                accessToken = accessToken,
+                                refreshToken = refreshToken,
+                                mailboxes = conflict.mailboxes,
+                            )
+                        } else {
+                            GlcPairingResult.Error(conflict?.error ?: "Too many connected Drive devices (409)")
+                        }
+                    }
+                    403 -> GlcPairingResult.Error("This GLC account does not have an active Drive mailbox")
+                    401 -> GlcPairingResult.Error("OIDC session expired or missing drive permission")
+                    else -> GlcPairingResult.Error("Drive pairing failed (HTTP ${response.code})")
+                }
+            }
+        }.getOrElse { e ->
+            GlcPairingResult.Error(e.message ?: "Could not reach GLC Panel")
+        }
+    }
+
+    suspend fun revokeCurrentDevice() = withContext(Dispatchers.IO) {
+        val token = credentialStore.getSecret(SyncCredentialStore.KEY_WEBDAV_PASSWORD) ?: return@withContext
+        val panelUrl = preferences.glcPanelUrl.get().trim().ifEmpty {
+            SyncPreferences.DEFAULT_GLC_PANEL_URL
+        }.trimEnd('/')
+        val request = Request.Builder()
+            .url("$panelUrl/api/drive/devices/current")
+            .header("Authorization", "Bearer $token")
+            .delete()
+            .build()
+        runCatching { httpClient.newCall(request).execute().close() }
+    }
+
+    @Serializable
+    private data class OidcTokenResponse(
+        @SerialName("access_token") val accessToken: String,
+        @SerialName("refresh_token") val refreshToken: String? = null,
+    )
+
+    @Serializable
+    private data class DrivePairRequest(
+        val name: String,
+        val platform: String,
+        @SerialName("client_version") val clientVersion: String? = null,
+        val mailbox: String? = null,
+    )
+
+    @Serializable
+    private data class DrivePairSuccessResponse(
+        val token: String,
+        val username: String,
+        @SerialName("webdav_url") val webdavUrl: String,
+        val sub: String,
+    )
+
+    @Serializable
+    private data class DrivePairConflictResponse(
+        val error: String = "",
+        val mailboxes: List<GlcMailboxOption> = emptyList(),
+    )
+
+    companion object {
+        private val JSON_MEDIA_TYPE = "application/json; charset=utf-8".toMediaType()
+    }
+}

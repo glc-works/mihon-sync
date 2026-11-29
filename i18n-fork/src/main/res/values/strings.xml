@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="fork_app_name" translatable="false">Mihon Sync</string>
+    <string name="pref_category_sync">Cloud Sync</string>
+    <string name="pref_sync_summary">Multi-device reading history, library &amp; repos</string>
+    <string name="sync_status_title">Sync status</string>
+    <string name="sync_status_not_configured">Not connected</string>
+    <string name="sync_status_syncing">Syncing…</string>
+    <string name="sync_status_connected_glc">Connected to GLC Drive (%1$s)</string>
+    <string name="sync_status_connected_webdav">Connected to WebDAV (%1$s)</string>
+    <string name="sync_status_connected_s3">Connected to S3 (%1$s)</string>
+    <string name="sync_last_synced">Last synced: %1$s</string>
+    <string name="sync_never_synced">Never synced</string>
+    <string name="sync_pending_ops">Pending changes: %1$d</string>
+    <string name="sync_action_now">Sync now</string>
+    <string name="sync_action_disconnect">Disconnect</string>
+    <string name="sync_auto_enabled">Automatic background sync</string>
+    <string name="sync_auto_enabled_summary">Push changes shortly after reading and pull periodically</string>
+    <string name="sync_provider_section">Sync provider</string>
+    <string name="sync_glc_login">Sign in with GLC Account</string>
+    <string name="sync_glc_login_summary">1-click OIDC PKCE sign-in to GLC Drive (WebDAV)</string>
+    <string name="sync_glc_config">Configure GLC OIDC Client</string>
+    <string name="sync_glc_config_summary">Issuer, Panel URL, and Client ID from account.glcode.id/developer</string>
+    <string name="sync_custom_webdav">Custom WebDAV</string>
+    <string name="sync_custom_webdav_summary">Nextcloud, Koofr, Box, SFTPGo, rclone, or any WebDAV server</string>
+    <string name="sync_custom_s3">Custom S3-compatible</string>
+    <string name="sync_custom_s3_summary">Cloudflare R2, Backblaze B2, MinIO, or AWS S3</string>
+    <string name="sync_device_name">Device name</string>
+    <string name="sync_remote_prefix">Remote folder prefix</string>
+    <string name="sync_field_url">Server URL</string>
+    <string name="sync_field_username">Username</string>
+    <string name="sync_field_password">Password / App token</string>
+    <string name="sync_field_endpoint">S3 Endpoint URL</string>
+    <string name="sync_field_bucket">Bucket</string>
+    <string name="sync_field_region">Region</string>
+    <string name="sync_field_access_key">Access Key ID</string>
+    <string name="sync_field_secret_key">Secret Access Key</string>
+    <string name="sync_field_path_style">Use path-style URLs</string>
+    <string name="sync_field_issuer">OIDC Issuer URL</string>
+    <string name="sync_field_panel_url">GLC Panel URL</string>
+    <string name="sync_field_client_id">OIDC Client ID</string>
+    <string name="sync_save_and_connect">Save &amp; test</string>
+    <string name="sync_cancel">Cancel</string>
+    <string name="sync_choose_mailbox">Choose GLC Drive mailbox</string>
+    <string name="sync_connected_toast">Sync connected</string>
+    <string name="sync_disconnected_toast">Sync disconnected</string>
+    <string name="sync_error_prefix">Error: %1$s</string>
+    <string name="sync_error_client_id_missing">Set a GLC OIDC Client ID first (create a public PKCE app at account.glcode.id/developer)</string>
+</resources>

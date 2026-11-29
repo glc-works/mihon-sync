@@ -13,6 +13,11 @@ dependencyResolutionManagement {
         create("mihonx") {
             from(files("gradle/mihon.versions.toml"))
         }
+        // FORK -->
+        create("fork") {
+            from(files("gradle/fork.versions.toml"))
+        }
+        // <-- FORK
     }
 
     @Suppress("UnstableApiUsage")
@@ -39,6 +44,10 @@ include(":core:navigation")
 include(":data")
 include(":domain")
 include(":i18n")
+// FORK -->
+include(":i18n-fork")
+include(":sync")
+// <-- FORK
 include(":icons:custom-material-symbols")
 include(":icons:material-symbols")
 include(":icons:simple-icons")
