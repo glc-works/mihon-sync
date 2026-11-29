@@ -32,8 +32,15 @@ jobs:
         run: |
           TAG="r$(git rev-list --count HEAD)"
           echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
-          if gh release view "$TAG" >/dev/null 2>&1; then
+          IS_DRAFT="$(gh release view "$TAG" --json isDraft --jq .isDraft 2>/dev/null || true)"
+          if [ "$IS_DRAFT" = "false" ]; then
             echo "exists=true" >> "$GITHUB_OUTPUT"
+          elif [ "$IS_DRAFT" = "true" ]; then
+            # Left by an interrupted run, possibly with partial assets: start over.
+            gh release delete "$TAG" --yes
+            if git ls-remote --exit-code --tags origin "refs/tags/$TAG" >/dev/null; then
+              git push origin --delete "refs/tags/$TAG"
+            fi
           fi
 
       - name: Set up JDK
