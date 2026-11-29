@@ -68,7 +68,7 @@ jobs:
             export keyAlias="${{ secrets.ALIAS }}"
             export keyPassword="${{ secrets.KEY_PASSWORD }}"
           fi
-          ./gradlew :app:assembleNightly -Pdist=ci
+          ./gradlew :app:assembleNightly -Pdist=ci -Pinclude-telemetry
 
       - name: Package & publish GitHub pre-release
         if: steps.meta.outputs.exists != 'true'

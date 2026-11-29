@@ -73,7 +73,7 @@ jobs:
             export keyAlias="${{ secrets.ALIAS }}"
             export keyPassword="${{ secrets.KEY_PASSWORD }}"
           fi
-          ./gradlew :app:assembleRelease -Pdist=ci
+          ./gradlew :app:assembleRelease -Pdist=ci -Pinclude-telemetry
 
       - name: Package & publish GitHub Release
         shell: bash
