@@ -67,11 +67,14 @@ class SyncOAuthCallbackActivity : ComponentActivity() {
         }
     }
 
+    // Finishing first stops CLEAR_TOP from finishing this activity a second time. A launch from a finishing
+    // activity is forced into NEW_TASK anyway; setting it explicitly skips the warning, and the shared affinity
+    // still resolves to MainActivity's task, so CLEAR_TOP also removes the Custom Tab.
     private fun returnToApp() {
+        finish()
         val intent = Intent(this, MainActivity::class.java).apply {
-            flags = Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
         }
         startActivity(intent)
-        finish()
     }
 }
