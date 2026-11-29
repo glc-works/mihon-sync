@@ -1,0 +1,288 @@
+const REPO = "glc-works/mihon-sync";
+const FALLBACK_TAG = "v0.21.3-sync.1";
+const FALLBACK_RELEASE_URL = `https://github.com/${REPO}/releases/tag/${FALLBACK_TAG}`;
+const FALLBACK_ARM64_URL = `https://github.com/${REPO}/releases/download/${FALLBACK_TAG}/mihon-sync-${FALLBACK_TAG}-arm64-v8a.apk`;
+const FALLBACK_UNIVERSAL_URL = `https://github.com/${REPO}/releases/download/${FALLBACK_TAG}/mihon-sync-${FALLBACK_TAG}-universal.apk`;
+
+const COPY = {
+  id: {
+    nav_features: "Fitur",
+    nav_guide: "Cara Pasang",
+    nav_releases: "Rilis",
+    eyebrow: "Android Phone & Tablet · Fork Terisolasi Mihon",
+    hero_title: "Baca manga mulus lintas perangkat.",
+    hero_lead:
+      "Sinkronisasi riwayat baca, posisi halaman, pustaka, kategori, dan migrasi sumber otomatis langsung ke GLC Drive, WebDAV, atau S3 milikmu—tanpa server perantara.",
+    meta_ext_label: "Ekstensi",
+    meta_ext_val: "100% kompatibel Mihon",
+    meta_side_label: "Instalasi",
+    meta_side_val: "Berdampingan (id.glcode.mihonsync)",
+    meta_size_label: "Delta Sync",
+    meta_size_val: "< 2 KB per perubahan",
+    dl_primary_title: "Unduh APK (ARM64)",
+    dl_primary_sub: "Direkomendasikan untuk mayoritas HP & tablet Android",
+    dl_universal_title: "Universal APK",
+    dl_universal_sub: "Semua arsitektur CPU",
+    dl_github_title: "Halaman Rilis",
+    dl_github_sub: "Semua berkas di GitHub",
+    fact_package: "Package ID",
+    fact_android: "Minimal Android",
+    fact_client: "Login 1-Klik",
+    fact_client_val: "Akun GLC + WebDAV / S3",
+    obtainium_label: "Update otomatis via Obtainium:",
+    copy_repo: "Salin URL Repo",
+    copied: "Tersalin!",
+    feat_heading: "Dirancang agar terasa instan",
+    feat_sub: "Ringan di jaringan, aman terhadap konflik, dan tetap menjaga ekosistem Mihon.",
+    f1_title: "Zero-Server Per-Device Delta Log",
+    f1_body:
+      "Setiap perangkat hanya menulis ke foldernya sendiri di storage cloud. Nol race condition, delta gzip di bawah 2 KB, dan compaction otomatis ke snapshot.",
+    f2_title: "1-Klik Akun GLC, Custom WebDAV, atau S3",
+    f2_body:
+      "Login cepat via OIDC PKCE ke Akun GLC langsung terhubung ke GLC Drive, atau gunakan server WebDAV dan S3-compatible (R2/MinIO/AWS) milikmu sendiri.",
+    f3_title: "Migrasi Source Tanpa Hilang Jejak",
+    f3_body:
+      "Riwayat baca dan posisi halaman terakhir ikut dipindahkan, mendukung pencocokan chapter tanpa nomor standar, serta mencegah source lama balik jadi zombie.",
+    f4_title: "Ekosistem Ekstensi & Backup Tetap Utuh",
+    f4_body:
+      "Tidak mengubah :source-api, Cloudflare/NetworkHelper, maupun format backup .tachibk. Dapat dipasang berdampingan dengan Mihon resmi tanpa menimpa data.",
+    guide_heading: "Mulai dalam 3 langkah",
+    guide_sub: "Siap dipakai di HP dan tablet dalam kurang dari 2 menit.",
+    s1_title: "Unduh & Pasang APK",
+    s1_body:
+      "Ketuk tombol Unduh APK (ARM64), lalu izinkan instalasi aplikasi dari browser. Aplikasi muncul sebagai Mihon Sync.",
+    s2_title: "Masuk dengan Akun GLC",
+    s2_body:
+      "Buka Settings → Cloud Sync → ketuk Sign in with GLC Account (atau pilih Custom WebDAV / S3 jika memakai storage sendiri).",
+    s3_title: "Lanjut Baca di Perangkat Lain",
+    s3_body:
+      "Pasang Mihon Sync di tablet atau HP kedua dengan akun yang sama. Pustaka, kategori, riwayat baca, dan halaman terakhir langsung tersinkron.",
+    rel_heading: "Catatan Rilis Terbaru",
+    rel_sub: "Diambil otomatis dari rilis terbaru GitHub.",
+    footer_note: "Open source fork dari Mihon. Dibuat oleh GLC Works.",
+    loading_date: "Memuat rilis terbaru…",
+    prerelease_tag: "Pre-release",
+    release_tag: "Rilis stabil",
+  },
+  en: {
+    nav_features: "Features",
+    nav_guide: "Install",
+    nav_releases: "Releases",
+    eyebrow: "Android Phone & Tablet · Isolated Mihon Fork",
+    hero_title: "Read manga seamlessly across devices.",
+    hero_lead:
+      "Sync reading history, mid-chapter page progress, library, categories, and source migrations directly to your GLC Drive, WebDAV, or S3—with zero middleman server.",
+    meta_ext_label: "Extensions",
+    meta_ext_val: "100% Mihon compatible",
+    meta_side_label: "Install",
+    meta_side_val: "Side-by-side (id.glcode.mihonsync)",
+    meta_size_label: "Delta Sync",
+    meta_size_val: "< 2 KB per update",
+    dl_primary_title: "Download APK (ARM64)",
+    dl_primary_sub: "Recommended for most modern Android phones & tablets",
+    dl_universal_title: "Universal APK",
+    dl_universal_sub: "All CPU architectures",
+    dl_github_title: "All Releases",
+    dl_github_sub: "View assets on GitHub",
+    fact_package: "Package ID",
+    fact_android: "Minimum Android",
+    fact_client: "1-Click Sign-In",
+    fact_client_val: "GLC Account + WebDAV / S3",
+    obtainium_label: "Auto-updates via Obtainium:",
+    copy_repo: "Copy Repo URL",
+    copied: "Copied!",
+    feat_heading: "Built to stay fast and conflict-free",
+    feat_sub: "Tiny deltas, anti-zombie tombstones, and full Mihon extension compatibility.",
+    f1_title: "Zero-Server Per-Device Delta Log",
+    f1_body:
+      "Each device writes exclusively to its own remote folder. Zero write races, sub-2 KB gzipped deltas, and periodic snapshot compaction.",
+    f2_title: "1-Click GLC Account, Custom WebDAV, or S3",
+    f2_body:
+      "Sign in with OIDC PKCE to pair GLC Drive automatically, or bring your own WebDAV or S3-compatible bucket (Cloudflare R2, MinIO, AWS S3).",
+    f3_title: "Smooth Source Migration",
+    f3_body:
+      "Carries over reading history and last page read, matches unnumbered chapters and oneshots, and tombstones the old source so it never comes back as a zombie.",
+    f4_title: "100% Mihon Extension & Backup Compatible",
+    f4_body:
+      "Leaves :source-api, NetworkHelper/Cloudflare, and .tachibk backups untouched. Installs cleanly side-by-side with official Mihon.",
+    guide_heading: "Up and running in 3 steps",
+    guide_sub: "Sync your phone and tablet in under two minutes.",
+    s1_title: "Download & Install APK",
+    s1_body:
+      "Tap Download APK (ARM64) and allow installing from your browser. The app installs cleanly as Mihon Sync.",
+    s2_title: "Sign In with GLC Account",
+    s2_body:
+      "Open Settings → Cloud Sync → tap Sign in with GLC Account (or configure Custom WebDAV / S3 with your own storage).",
+    s3_title: "Pick Up on Any Device",
+    s3_body:
+      "Install Mihon Sync on your tablet or second phone using the same account. Library, categories, history, and exact page progress sync automatically.",
+    rel_heading: "Latest Release",
+    rel_sub: "Automatically synced with GitHub Releases.",
+    footer_note: "Open-source fork of Mihon. Maintained by GLC Works.",
+    loading_date: "Checking latest release…",
+    prerelease_tag: "Pre-release",
+    release_tag: "Stable release",
+  },
+};
+
+let currentLang = localStorage.getItem("mihon_sync_lang") || (navigator.language.startsWith("en") ? "en" : "id");
+let cachedRelease = null;
+
+function formatBytes(bytes) {
+  if (!bytes || Number.isNaN(bytes)) return "";
+  const mb = bytes / (1024 * 1024);
+  return `${mb.toFixed(1)} MB`;
+}
+
+function formatDate(iso, lang) {
+  if (!iso) return "";
+  try {
+    return new Intl.DateTimeFormat(lang === "id" ? "id-ID" : "en-US", {
+      day: "numeric",
+      month: "short",
+      year: "numeric",
+    }).format(new Date(iso));
+  } catch {
+    return iso.slice(0, 10);
+  }
+}
+
+function applyCopy(lang) {
+  const dict = COPY[lang] || COPY.id;
+  document.documentElement.lang = lang;
+  document.querySelectorAll("[data-i18n]").forEach((el) => {
+    const key = el.getAttribute("data-i18n");
+    if (dict[key]) el.textContent = dict[key];
+  });
+  const langBtn = document.getElementById("lang-toggle");
+  if (langBtn) langBtn.textContent = lang === "id" ? "EN" : "ID";
+  if (cachedRelease) renderRelease(cachedRelease);
+}
+
+function renderRelease(release) {
+  const dict = COPY[currentLang] || COPY.id;
+  const tag = release?.tag_name || FALLBACK_TAG;
+  const assets = Array.isArray(release?.assets) ? release.assets : [];
+
+  const arm64 = assets.find((a) => /arm64-v8a.*\.apk$/i.test(a.name));
+  const universal = assets.find((a) => /universal.*\.apk$/i.test(a.name));
+  const primaryAsset = arm64 || universal || assets.find((a) => /\.apk$/i.test(a.name));
+
+  const versionEl = document.getElementById("release-version");
+  const dateEl = document.getElementById("release-date");
+  const primaryBtn = document.getElementById("btn-download-primary");
+  const primarySub = document.getElementById("btn-download-primary-sub");
+  const universalBtn = document.getElementById("btn-download-universal");
+  const universalSub = document.getElementById("btn-download-universal-sub");
+  const githubBtn = document.getElementById("btn-release-github");
+  const assetsContainer = document.getElementById("all-assets");
+
+  if (versionEl) {
+    const kind = release?.prerelease ? dict.prerelease_tag : dict.release_tag;
+    versionEl.textContent = `${tag} · ${kind}`;
+  }
+  if (dateEl) {
+    dateEl.textContent = release?.published_at ? formatDate(release.published_at, currentLang) : "";
+  }
+  if (primaryBtn) {
+    primaryBtn.href = primaryAsset?.browser_download_url || FALLBACK_ARM64_URL;
+  }
+  if (primarySub) {
+    const sizeText = primaryAsset?.size ? ` · ${formatBytes(primaryAsset.size)}` : " · ~35 MB";
+    primarySub.textContent = `${dict.dl_primary_sub}${sizeText}`;
+  }
+  if (universalBtn) {
+    universalBtn.href = universal?.browser_download_url || FALLBACK_UNIVERSAL_URL;
+  }
+  if (universalSub) {
+    universalSub.textContent = universal?.size
+      ? `${dict.dl_universal_sub} · ${formatBytes(universal.size)}`
+      : dict.dl_universal_sub;
+  }
+  if (githubBtn) {
+    githubBtn.href = release?.html_url || FALLBACK_RELEASE_URL;
+  }
+
+  if (assetsContainer && assets.length > 0) {
+    assetsContainer.innerHTML = "";
+    assets
+      .filter((a) => /\.apk$/i.test(a.name))
+      .forEach((asset) => {
+        const link = document.createElement("a");
+        link.className = "asset-chip";
+        link.href = asset.browser_download_url;
+        link.innerHTML = `${asset.name} <small>${formatBytes(asset.size)}</small>`;
+        assetsContainer.appendChild(link);
+      });
+  }
+}
+
+async function fetchLatestRelease() {
+  try {
+    const res = await fetch(`https://api.github.com/repos/${REPO}/releases?per_page=5`, {
+      headers: { Accept: "application/vnd.github+json" },
+    });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const list = await res.json();
+    if (Array.isArray(list) && list.length > 0) {
+      cachedRelease = list[0];
+      renderRelease(cachedRelease);
+      return;
+    }
+  } catch {
+    // Fall back silently to baked-in release links so downloads always work.
+  }
+  renderRelease(null);
+}
+
+function initTheme() {
+  const saved = localStorage.getItem("mihon_sync_theme");
+  if (saved === "light" || saved === "dark") {
+    document.documentElement.setAttribute("data-theme", saved);
+  }
+  const btn = document.getElementById("theme-toggle");
+  const updateLabel = () => {
+    const attr = document.documentElement.getAttribute("data-theme");
+    const isDark =
+      attr === "dark" ||
+      (!attr && window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches);
+    if (btn) btn.textContent = isDark ? "Light" : "Dark";
+  };
+  updateLabel();
+  btn?.addEventListener("click", () => {
+    const attr = document.documentElement.getAttribute("data-theme");
+    const isDark =
+      attr === "dark" ||
+      (!attr && window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches);
+    const next = isDark ? "light" : "dark";
+    document.documentElement.setAttribute("data-theme", next);
+    localStorage.setItem("mihon_sync_theme", next);
+    updateLabel();
+  });
+}
+
+document.addEventListener("DOMContentLoaded", () => {
+  initTheme();
+  applyCopy(currentLang);
+  fetchLatestRelease();
+
+  document.getElementById("lang-toggle")?.addEventListener("click", () => {
+    currentLang = currentLang === "id" ? "en" : "id";
+    localStorage.setItem("mihon_sync_lang", currentLang);
+    applyCopy(currentLang);
+  });
+
+  document.getElementById("copy-repo-btn")?.addEventListener("click", async (e) => {
+    const btn = e.currentTarget;
+    const dict = COPY[currentLang] || COPY.id;
+    try {
+      await navigator.clipboard.writeText(`https://github.com/${REPO}`);
+      btn.textContent = dict.copied;
+      setTimeout(() => {
+        btn.textContent = dict.copy_repo;
+      }, 1800);
+    } catch {
+      window.open(`https://github.com/${REPO}`, "_blank", "noopener");
+    }
+  });
+});
