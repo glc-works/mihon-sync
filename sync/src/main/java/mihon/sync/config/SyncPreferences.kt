@@ -65,6 +65,5 @@ class SyncPreferences(
         const val DEFAULT_GLC_ISSUER = "https://account.glcode.id"
         const val DEFAULT_GLC_PANEL_URL = "https://panel.glcode.id"
         const val DEFAULT_GLC_CLIENT_ID = "efd3f074-59f4-438c-baa0-c29c6ef71fcf"
-        const val DEFAULT_GLC_REDIRECT_URI = "id.glcode.mihonsync:/oauth/callback"
     }
 }
