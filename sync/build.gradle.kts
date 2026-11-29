@@ -8,6 +8,10 @@ plugins {
 
 android {
     namespace = "mihon.sync"
+
+    defaultConfig {
+        consumerProguardFiles("consumer-rules.pro")
+    }
 }
 
 kotlin {

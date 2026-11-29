@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="fork_app_name" translatable="false">Mihon Sync</string>
     <string name="pref_category_sync">Cloud Sync</string>
     <string name="pref_sync_summary">Multi-device reading history, library &amp; repos</string>
     <string name="sync_status_title">Sync status</string>

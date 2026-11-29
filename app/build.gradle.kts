@@ -22,12 +22,15 @@ plugins {
     alias(libs.plugins.apollo)
 }
 
-if (Config.includeTelemetry) {
+// FORK -->
+val useForkTelemetry = false
+if (useForkTelemetry && Config.includeTelemetry) {
     pluginManager.apply {
         apply(libs.plugins.google.services.get().pluginId)
         apply(libs.plugins.firebase.crashlytics.get().pluginId)
     }
 }
+// <-- FORK
 
 val keystorePropertiesFile = layout.settingsDirectory.file("keystore.properties").asFile
 
@@ -35,12 +38,16 @@ android {
     namespace = "eu.kanade.tachiyomi"
 
     defaultConfig {
-        applicationId = "app.mihon"
+        // FORK -->
+        applicationId = "id.glcode.mihonsync"
+        // <-- FORK
 
         versionCode = 39
         versionName = "0.21.3"
 
-        buildConfigField("boolean", "TELEMETRY_INCLUDED", "${Config.includeTelemetry}")
+        // FORK -->
+        buildConfigField("boolean", "TELEMETRY_INCLUDED", "$useForkTelemetry")
+        // <-- FORK
         buildConfigField("boolean", "UPDATER_ENABLED", "${Config.enableUpdater}")
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
@@ -109,13 +116,15 @@ android {
             matchingFallbacks.addAll(commonMatchingFallbacks)
         }
 
-        if (Config.includeTelemetry) {
+        // FORK -->
+        if (useForkTelemetry && Config.includeTelemetry) {
             configureEach {
                 configure<CrashlyticsExtension> {
                     mappingFileUploadEnabled = Config.uploadCrashlyticsMapping
                 }
             }
         }
+        // <-- FORK
     }
 
     sourceSets {
