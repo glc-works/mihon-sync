@@ -273,7 +273,7 @@ data object SettingsSyncScreen : NavKey {
                 onSave = { issuer, panelUrl, clientId ->
                     preferences.glcIssuerUrl.set(issuer.trim().ifEmpty { SyncPreferences.DEFAULT_GLC_ISSUER })
                     preferences.glcPanelUrl.set(panelUrl.trim().ifEmpty { SyncPreferences.DEFAULT_GLC_PANEL_URL })
-                    preferences.glcClientId.set(clientId.trim())
+                    preferences.glcClientId.set(clientId.trim().ifEmpty { SyncPreferences.DEFAULT_GLC_CLIENT_ID })
                     showGlcConfigDialog = false
                 },
             )

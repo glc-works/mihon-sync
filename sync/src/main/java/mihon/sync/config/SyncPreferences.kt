@@ -42,7 +42,7 @@ class SyncPreferences(
     // GLC Account OIDC + Drive Bridge defaults
     val glcIssuerUrl = preferenceStore.getString("sync_glc_issuer_url", DEFAULT_GLC_ISSUER)
     val glcPanelUrl = preferenceStore.getString("sync_glc_panel_url", DEFAULT_GLC_PANEL_URL)
-    val glcClientId = preferenceStore.getString("sync_glc_client_id", "")
+    val glcClientId = preferenceStore.getString("sync_glc_client_id", DEFAULT_GLC_CLIENT_ID)
     val glcSub = preferenceStore.getString("sync_glc_sub", "")
 
     // WebDAV settings (shared by GLC Drive and Custom WebDAV)
@@ -64,6 +64,7 @@ class SyncPreferences(
         const val DEFAULT_PREFIX = "MihonSync"
         const val DEFAULT_GLC_ISSUER = "https://account.glcode.id"
         const val DEFAULT_GLC_PANEL_URL = "https://panel.glcode.id"
+        const val DEFAULT_GLC_CLIENT_ID = "efd3f074-59f4-438c-baa0-c29c6ef71fcf"
         const val DEFAULT_GLC_REDIRECT_URI = "id.glcode.mihonsync:/oauth/callback"
     }
 }

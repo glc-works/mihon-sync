@@ -53,7 +53,7 @@ class GlcOidcAuthClient(
     private val credentialStore: SyncCredentialStore,
 ) {
     fun beginAuthorization(): Result<String> {
-        val clientId = preferences.glcClientId.get().trim()
+        val clientId = preferences.glcClientId.get().trim().ifEmpty { SyncPreferences.DEFAULT_GLC_CLIENT_ID }
         if (clientId.isEmpty()) {
             return Result.failure(IllegalStateException("GLC OIDC Client ID is not configured"))
         }
@@ -91,7 +91,7 @@ class GlcOidcAuthClient(
         }
 
         val issuer = preferences.glcIssuerUrl.get().trim().ifEmpty { SyncPreferences.DEFAULT_GLC_ISSUER }.trimEnd('/')
-        val clientId = preferences.glcClientId.get().trim()
+        val clientId = preferences.glcClientId.get().trim().ifEmpty { SyncPreferences.DEFAULT_GLC_CLIENT_ID }
         val form = FormBody.Builder()
             .add("grant_type", "authorization_code")
             .add("client_id", clientId)
