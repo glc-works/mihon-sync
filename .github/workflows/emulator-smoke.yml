@@ -1,0 +1,901 @@
+name: Emulator Smoke (GLC OIDC + WebDAV Sync)
+
+on:
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: 'GitHub Release tag of mihon-sync APK to test'
+        required: false
+        default: 'v0.21.3-sync.1'
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  emulator-smoke:
+    name: Android API 34 x86_64 Smoke Test
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+      - name: Verify KVM availability
+        run: |
+          ls -la /dev/kvm
+          if [ ! -r /dev/kvm ] || [ ! -w /dev/kvm ]; then
+            sudo chmod 666 /dev/kvm
+          fi
+          ls -la /dev/kvm
+
+      - name: Download Mihon Sync APK from GitHub Releases
+        env:
+          RELEASE_TAG: ${{ inputs.release_tag || 'v0.21.3-sync.1' }}
+        run: |
+          APK_URL="https://github.com/glc-works/mihon-sync/releases/download/${RELEASE_TAG}/mihon-sync-${RELEASE_TAG}-universal.apk"
+          echo "Downloading ${APK_URL}"
+          curl -fsSL --retry 3 -o /tmp/mihon-sync.apk "${APK_URL}"
+          ls -lh /tmp/mihon-sync.apk
+          python3 -c 'import zipfile; z = zipfile.ZipFile("/tmp/mihon-sync.apk"); print("APK valid, entries:", len(z.namelist()), "x86_64 libs:", sum(1 for n in z.namelist() if n.startswith("lib/x86_64/")))'
+
+      - name: Prepare UIAutomator smoke driver
+        run: |
+          cat <<'PYEOF' > /tmp/smoke.py
+          import os
+          import re
+          import struct
+          import subprocess
+          import sys
+          import time
+          import xml.etree.ElementTree as ET
+          import zlib
+
+          PKG = "id.glcode.mihonsync"
+          MAIN_ACTIVITY = f"{PKG}/eu.kanade.tachiyomi.ui.main.MainActivity"
+          CHROME_PKG = "com.android.chrome"
+
+          APK_PATH = os.environ["APK_PATH"]
+          ARTIFACTS_DIR = os.environ["ARTIFACTS_DIR"]
+          GLC_USER = os.environ.get("GLC_TEST_USER", "").strip()
+          GLC_PASS = os.environ.get("GLC_TEST_PASS", "").strip()
+
+          os.makedirs(ARTIFACTS_DIR, exist_ok=True)
+
+          step_results = []
+          snap_counter = 0
+
+
+          def record_step(name: str, passed: bool, detail: str = ""):
+              status = "PASS" if passed else "FAIL"
+              step_results.append((name, status, detail))
+              print(f"[{status}] {name}: {detail}", flush=True)
+
+
+          def sanitize_text(text: str) -> str:
+              if not text:
+                  return text
+              if GLC_PASS:
+                  text = text.replace(GLC_PASS, "<REDACTED_PASS>")
+              text = re.sub(r"(?i)(Bearer\s+)[A-Za-z0-9._\-+/=]{8,}", r"\1<REDACTED>", text)
+              text = re.sub(r"(?i)(Basic\s+)[A-Za-z0-9+/=]{8,}", r"\1<REDACTED>", text)
+              text = re.sub(
+                  r"(?i)(password|pass|token|code|secret|access_token|refresh_token)=([^&\s\"']+)",
+                  r"\1=<REDACTED>",
+                  text,
+              )
+              return text
+
+
+          def adb(*args, check=True, timeout=60, binary=False, silent=False):
+              cmd = ["adb", *args]
+              proc = subprocess.run(
+                  cmd,
+                  capture_output=True,
+                  timeout=timeout,
+              )
+              if check and proc.returncode != 0:
+                  err = proc.stderr.decode("utf-8", errors="replace") if not silent else "<redacted>"
+                  raise RuntimeError(f"adb command failed (rc={proc.returncode}): {sanitize_text(err)}")
+              return proc.stdout if binary else proc.stdout.decode("utf-8", errors="replace")
+
+
+          def adb_input_text_secret(value: str):
+              # Never print or log value.
+              proc = subprocess.run(
+                  ["adb", "shell", "input", "text", value],
+                  capture_output=True,
+                  timeout=30,
+              )
+              if proc.returncode != 0:
+                  raise RuntimeError(f"adb input text failed (rc={proc.returncode})")
+
+
+          def make_png(path: str, width: int = 200, height: int = 200):
+              raw = bytearray()
+              for y in range(height):
+                  raw.append(0)
+                  for x in range(width):
+                      raw.extend((30, 140, 130))
+
+              def chunk(tag: bytes, data: bytes) -> bytes:
+                  return (
+                      struct.pack(">I", len(data))
+                      + tag
+                      + data
+                      + struct.pack(">I", zlib.crc32(tag + data) & 0xFFFFFFFF)
+                  )
+
+              ihdr = struct.pack(">IIBBBBB", width, height, 8, 2, 0, 0, 0)
+              png = (
+                  b"\x89PNG\r\n\x1a\n"
+                  + chunk(b"IHDR", ihdr)
+                  + chunk(b"IDAT", zlib.compress(bytes(raw)))
+                  + chunk(b"IEND", b"")
+              )
+              with open(path, "wb") as f:
+                  f.write(png)
+
+
+          def dump_xml_raw() -> str:
+              for _ in range(4):
+                  try:
+                      out = adb("exec-out", "uiautomator", "dump", "/dev/tty", check=False, timeout=20)
+                      start = out.find("<?xml")
+                      end = out.rfind("</hierarchy>")
+                      if start != -1 and end != -1:
+                          return out[start : end + len("</hierarchy>")]
+                  except Exception:
+                      pass
+                  try:
+                      adb("shell", "uiautomator", "dump", "/sdcard/window_dump.xml", check=False, timeout=20)
+                      out = adb("exec-out", "cat", "/sdcard/window_dump.xml", check=False, timeout=15)
+                      start = out.find("<?xml")
+                      end = out.rfind("</hierarchy>")
+                      if start != -1 and end != -1:
+                          return out[start : end + len("</hierarchy>")]
+                  except Exception:
+                      pass
+                  time.sleep(1.0)
+              return ""
+
+
+          def parse_bounds(b: str):
+              m = re.match(r"\[(\d+),(\d+)\]\[(\d+),(\d+)\]", b or "")
+              if not m:
+                  return (0, 0, 0, 0)
+              return tuple(int(g) for g in m.groups())
+
+
+          def dump_nodes():
+              xml_str = dump_xml_raw()
+              if not xml_str:
+                  return []
+              try:
+                  root = ET.fromstring(xml_str)
+              except ET.ParseError:
+                  return []
+              nodes = []
+              for el in root.iter("node"):
+                  x1, y1, x2, y2 = parse_bounds(el.attrib.get("bounds", ""))
+                  nodes.append(
+                      {
+                          "text": el.attrib.get("text", ""),
+                          "desc": el.attrib.get("content-desc", ""),
+                          "res_id": el.attrib.get("resource-id", ""),
+                          "cls": el.attrib.get("class", ""),
+                          "pkg": el.attrib.get("package", ""),
+                          "clickable": el.attrib.get("clickable", "false") == "true",
+                          "enabled": el.attrib.get("enabled", "true") == "true",
+                          "focused": el.attrib.get("focused", "false") == "true",
+                          "bounds": (x1, y1, x2, y2),
+                          "cx": (x1 + x2) // 2,
+                          "cy": (y1 + y2) // 2,
+                      }
+                  )
+              return nodes
+
+
+          def snap(label: str):
+              global snap_counter
+              snap_counter += 1
+              safe = re.sub(r"[^A-Za-z0-9_.-]+", "_", label)
+              base = os.path.join(ARTIFACTS_DIR, f"{snap_counter:02d}_{safe}")
+              try:
+                  png = adb("exec-out", "screencap", "-p", binary=True, check=False, timeout=20)
+                  if png:
+                      with open(base + ".png", "wb") as f:
+                          f.write(png)
+              except Exception as e:
+                  print(f"[WARN] screencap failed for {label}: {e}", flush=True)
+              try:
+                  xml_str = dump_xml_raw()
+                  if xml_str:
+                      with open(base + ".xml", "w", encoding="utf-8") as f:
+                          f.write(sanitize_text(xml_str))
+              except Exception:
+                  pass
+              print(f"[SNAP] {snap_counter:02d}_{safe}.png", flush=True)
+
+
+          def tap(x: int, y: int, pause: float = 0.8):
+              adb("shell", "input", "tap", str(x), str(y))
+              time.sleep(pause)
+
+
+          def swipe_up():
+              adb("shell", "input", "swipe", "540", "1750", "540", "650", "300")
+              time.sleep(0.8)
+
+
+          def press_back(pause: float = 1.0):
+              adb("shell", "input", "keyevent", "4")
+              time.sleep(pause)
+
+
+          def current_pkg(nodes) -> str:
+              counts = {}
+              for n in nodes:
+                  p = n["pkg"]
+                  if p and p != "com.android.systemui":
+                      counts[p] = counts.get(p, 0) + 1
+              return max(counts, key=counts.get) if counts else ""
+
+
+          def all_texts(nodes):
+              out = []
+              for n in nodes:
+                  if n["text"]:
+                      out.append(n["text"])
+                  if n["desc"] and n["desc"] != n["text"]:
+                      out.append(n["desc"])
+              return out
+
+
+          def find_node(
+              nodes,
+              text=None,
+              desc=None,
+              res_id=None,
+              cls=None,
+              exact=False,
+              enabled_only=False,
+          ):
+              for n in nodes:
+                  if enabled_only and not n["enabled"]:
+                      continue
+                  if n["bounds"] == (0, 0, 0, 0):
+                      continue
+                  if text is not None:
+                      t = n["text"]
+                      if exact:
+                          if t.lower() != text.lower():
+                              continue
+                      else:
+                          if text.lower() not in t.lower():
+                              continue
+                  if desc is not None:
+                      d = n["desc"]
+                      if exact:
+                          if d.lower() != desc.lower():
+                              continue
+                      else:
+                          if desc.lower() not in d.lower():
+                              continue
+                  if res_id is not None and res_id.lower() not in n["res_id"].lower():
+                      continue
+                  if cls is not None and cls.lower() not in n["cls"].lower():
+                      continue
+                  return n
+              return None
+
+
+          def find_any_label(nodes, labels, exact=False, enabled_only=False):
+              for lbl in labels:
+                  n = find_node(nodes, text=lbl, exact=exact, enabled_only=enabled_only)
+                  if n:
+                      return n
+                  n = find_node(nodes, desc=lbl, exact=exact, enabled_only=enabled_only)
+                  if n:
+                      return n
+              return None
+
+
+          def wait_and_tap(labels, timeout=20, exact=False, scroll=False, enabled_only=False, pause=1.0):
+              deadline = time.time() + timeout
+              swipes = 0
+              while time.time() < deadline:
+                  nodes = dump_nodes()
+                  n = find_any_label(nodes, labels, exact=exact, enabled_only=enabled_only)
+                  if n:
+                      tap(n["cx"], n["cy"], pause=pause)
+                      return n
+                  if scroll and swipes < 5:
+                      swipe_up()
+                      swipes += 1
+                  else:
+                      time.sleep(1.0)
+              return None
+
+
+          def pick_saf_folder(folder_name: str, prefix: str):
+              # Wait for DocumentsUI
+              deadline = time.time() + 20
+              while time.time() < deadline:
+                  nodes = dump_nodes()
+                  if "documentsui" in current_pkg(nodes):
+                      break
+                  time.sleep(1.0)
+              snap(f"{prefix}_saf_open")
+
+              # Try to find folder directly; if not found, open roots drawer and select internal storage.
+              n = wait_and_tap([folder_name], timeout=6, exact=True, scroll=True, pause=1.2)
+              if not n:
+                  nodes = dump_nodes()
+                  roots_btn = find_node(nodes, desc="Show roots")
+                  if roots_btn:
+                      tap(roots_btn["cx"], roots_btn["cy"], pause=1.2)
+                      snap(f"{prefix}_saf_roots")
+                      nodes = dump_nodes()
+                      # Find emulator storage root (e.g. sdk_gphone64_x86_64 or Pixel)
+                      root_target = None
+                      for cand in nodes:
+                          t = cand["text"].strip()
+                          if not t:
+                              continue
+                          tl = t.lower()
+                          if any(k in tl for k in ("sdk_gphone", "pixel", "emulator", "internal", "android sdk")):
+                              root_target = cand
+                              break
+                      if root_target:
+                          tap(root_target["cx"], root_target["cy"], pause=1.5)
+                  n = wait_and_tap([folder_name], timeout=12, exact=True, scroll=True, pause=1.2)
+
+              if not n:
+                  snap(f"{prefix}_saf_folder_missing")
+                  raise RuntimeError(f"Could not find SAF folder {folder_name}")
+
+              snap(f"{prefix}_saf_in_folder")
+              if not wait_and_tap(["Use this folder"], timeout=10, exact=False, pause=1.2):
+                  snap(f"{prefix}_saf_no_use_btn")
+                  raise RuntimeError("Could not tap 'Use this folder'")
+
+              if not wait_and_tap(["Allow"], timeout=10, exact=True, pause=1.5):
+                  snap(f"{prefix}_saf_no_allow_btn")
+                  raise RuntimeError("Could not tap 'Allow' on SAF confirmation")
+
+
+          def complete_onboarding(folder_name: str, prefix: str):
+              adb("shell", "am", "start", "-W", "-n", MAIN_ACTIVITY)
+              time.sleep(3.0)
+              snap(f"{prefix}_launch")
+
+              # Handle possible Android runtime permission prompt
+              nodes = dump_nodes()
+              if "permissioncontroller" in current_pkg(nodes):
+                  wait_and_tap(["Allow", "While using the app"], timeout=5, exact=False, pause=1.0)
+
+              # Step 0: Theme -> Next
+              if not wait_and_tap(["Next", "Selanjutnya"], timeout=20, exact=True, enabled_only=True, pause=1.2):
+                  snap(f"{prefix}_onboarding_step0_fail")
+                  raise RuntimeError("Onboarding step 0 (Next) not found")
+
+              # Step 1: Storage -> Select a folder
+              if not wait_and_tap(["Select a folder"], timeout=15, exact=False, pause=1.5):
+                  snap(f"{prefix}_onboarding_storage_fail")
+                  raise RuntimeError("Onboarding 'Select a folder' button not found")
+              pick_saf_folder(folder_name, prefix)
+
+              # Wait back in app and click Next (StorageStep)
+              if not wait_and_tap(["Next", "Selanjutnya"], timeout=20, exact=True, enabled_only=True, pause=1.2):
+                  snap(f"{prefix}_onboarding_after_storage_fail")
+                  raise RuntimeError("Onboarding Next after storage not enabled/found")
+
+              # Step 2: Permissions -> Next
+              if not wait_and_tap(["Next", "Selanjutnya"], timeout=15, exact=True, enabled_only=True, pause=1.2):
+                  snap(f"{prefix}_onboarding_perm_fail")
+                  raise RuntimeError("Onboarding step 2 (Permissions Next) not found")
+
+              # Step 3: Guides -> Get started
+              if not wait_and_tap(["Get started", "Mulai"], timeout=15, exact=False, enabled_only=True, pause=2.0):
+                  snap(f"{prefix}_onboarding_finish_fail")
+                  raise RuntimeError("Onboarding 'Get started' not found")
+
+              # Verify main tabs visible
+              deadline = time.time() + 15
+              while time.time() < deadline:
+                  nodes = dump_nodes()
+                  if find_any_label(nodes, ["More", "Lainnya"], exact=True):
+                      break
+                  time.sleep(1.0)
+              snap(f"{prefix}_home")
+
+
+          def open_cloud_sync_screen(prefix: str):
+              if not wait_and_tap(["More", "Lainnya"], timeout=15, exact=True, pause=1.2):
+                  raise RuntimeError("Could not tap 'More' tab")
+              if not wait_and_tap(["Settings", "Setelan"], timeout=15, exact=True, scroll=True, pause=1.2):
+                  raise RuntimeError("Could not tap 'Settings'")
+              if not wait_and_tap(["Cloud Sync", "Sinkronisasi Cloud"], timeout=15, exact=False, scroll=True, pause=1.5):
+                  snap(f"{prefix}_settings_missing_sync")
+                  raise RuntimeError("Could not tap 'Cloud Sync' in Settings")
+              snap(f"{prefix}_sync_screen")
+
+
+          def read_sync_status(nodes):
+              texts = [n["text"].strip() for n in nodes if n["text"].strip()]
+              joined = " | ".join(texts)
+              connected = any("connected to glc drive" in t.lower() or "tersambung ke glc drive" in t.lower() for t in texts)
+              syncing = any("syncing" in t.lower() or "menyinkronkan" in t.lower() for t in texts)
+              errors = [t for t in texts if t.lower().startswith("error:") or t.lower().startswith("galat:")]
+              last_synced = next((t for t in texts if "last synced" in t.lower() or "terakhir sinkron" in t.lower() or "never synced" in t.lower()), "")
+              pending = next((t for t in texts if "pending changes" in t.lower() or "perubahan tertunda" in t.lower()), "")
+              return {
+                  "connected": connected,
+                  "syncing": syncing,
+                  "errors": errors,
+                  "last_synced": last_synced,
+                  "pending": pending,
+                  "texts": texts,
+                  "joined": sanitize_text(joined),
+              }
+
+
+          def wait_sync_idle(prefix: str, timeout=45):
+              deadline = time.time() + timeout
+              last_status = None
+              while time.time() < deadline:
+                  nodes = dump_nodes()
+                  # Handle mailbox picker dialog if present
+                  if find_any_label(nodes, ["Choose GLC Drive mailbox", "Pilih mailbox GLC Drive"], exact=False):
+                      snap(f"{prefix}_mailbox_picker")
+                      for n in nodes:
+                          if "@" in n["text"] and n["bounds"] != (0, 0, 0, 0):
+                              tap(n["cx"], n["cy"], pause=2.0)
+                              break
+                      continue
+                  st = read_sync_status(nodes)
+                  last_status = st
+                  if not st["syncing"]:
+                      # Give a brief grace window on first observation right after callback
+                      if st["connected"] or st["errors"]:
+                          return st
+                  time.sleep(2.0)
+              return last_status or read_sync_status(dump_nodes())
+
+
+          def complete_glc_oidc_login(prefix: str):
+              if not wait_and_tap(["Sign in with GLC Account", "Masuk dengan Akun GLC"], timeout=15, exact=False, scroll=True, pause=2.0):
+                  snap(f"{prefix}_no_glc_login_btn")
+                  raise RuntimeError("Could not tap 'Sign in with GLC Account'")
+
+              entered_credentials = False
+              clicked_consent = False
+              left_app = False
+              deadline = time.time() + 120
+
+              while time.time() < deadline:
+                  nodes = dump_nodes()
+                  pkg = current_pkg(nodes)
+                  texts = all_texts(nodes)
+                  low_blob = " ".join(texts).lower()
+
+                  if pkg and pkg != PKG:
+                      left_app = True
+
+                  # If we've returned to Mihon Sync after visiting browser
+                  if left_app and pkg == PKG:
+                      time.sleep(2.0)
+                      break
+
+                  # Handle Chrome First Run / Welcome / Sign-in / Notification dialogs
+                  fre_btn = find_any_label(
+                      nodes,
+                      [
+                          "Use without an account",
+                          "Accept & continue",
+                          "No thanks",
+                          "Got it",
+                          "Dismiss",
+                          "Not now",
+                          "Don't allow",
+                      ],
+                      exact=False,
+                      enabled_only=True,
+                  )
+                  if fre_btn and ("account.glcode.id" not in low_blob or "use without an account" in fre_btn["text"].lower() or "no thanks" in fre_btn["text"].lower() or "got it" in fre_btn["text"].lower()):
+                      snap(f"{prefix}_chrome_prompt")
+                      tap(fre_btn["cx"], fre_btn["cy"], pause=1.5)
+                      continue
+
+                  # Handle Android "Open with Mihon Sync" chooser if shown
+                  if "mihon sync" in low_blob and pkg != PKG and ("open with" in low_blob or "just once" in low_blob or "always" in low_blob):
+                      snap(f"{prefix}_open_with_dialog")
+                      btn = find_any_label(nodes, ["Just once", "Always", "Open", "Continue"], exact=False)
+                      if btn:
+                          tap(btn["cx"], btn["cy"], pause=2.0)
+                          continue
+
+                  # Handle OAuth consent page ("Izinkan")
+                  if not clicked_consent and ("izinkan" in low_blob or "meminta akses" in low_blob):
+                      snap(f"{prefix}_oidc_consent")
+                      allow_btn = find_any_label(nodes, ["Izinkan", "Allow"], exact=True)
+                      if not allow_btn:
+                          swipe_up()
+                          nodes = dump_nodes()
+                          allow_btn = find_any_label(nodes, ["Izinkan", "Allow"], exact=True)
+                      if allow_btn:
+                          tap(allow_btn["cx"], allow_btn["cy"], pause=3.0)
+                          clicked_consent = True
+                          continue
+
+                  # Handle GLC login form ("Masuk ke Akun GLC")
+                  if not entered_credentials and (
+                      "masuk ke akun glc" in low_blob
+                      or "email atau username" in low_blob
+                      or find_node(nodes, res_id="account-email") is not None
+                  ):
+                      snap(f"{prefix}_oidc_login_page")
+                      email_field = find_node(nodes, res_id="account-email")
+                      pass_field = find_node(nodes, res_id="account-password")
+                      if not email_field or not pass_field:
+                          edits = [
+                              n
+                              for n in nodes
+                              if "edittext" in n["cls"].lower()
+                              and "url_bar" not in n["res_id"].lower()
+                              and "search_box" not in n["res_id"].lower()
+                              and n["bounds"] != (0, 0, 0, 0)
+                          ]
+                          if len(edits) >= 2:
+                              email_field = email_field or edits[0]
+                              pass_field = pass_field or edits[1]
+
+                      if email_field and pass_field:
+                          tap(email_field["cx"], email_field["cy"], pause=0.8)
+                          adb("shell", "input", "text", GLC_USER)
+                          time.sleep(0.6)
+                          tap(pass_field["cx"], pass_field["cy"], pause=0.8)
+                          adb_input_text_secret(GLC_PASS)
+                          time.sleep(0.6)
+                          # Dismiss soft keyboard so submit button is unobstructed
+                          adb("shell", "input", "keyevent", "111")
+                          time.sleep(0.6)
+                          nodes2 = dump_nodes()
+                          submit_btn = find_node(nodes2, text="Masuk", exact=True)
+                          if not submit_btn:
+                              swipe_up()
+                              nodes2 = dump_nodes()
+                              submit_btn = find_node(nodes2, text="Masuk", exact=True)
+                          if submit_btn:
+                              tap(submit_btn["cx"], submit_btn["cy"], pause=3.5)
+                              entered_credentials = True
+                              snap(f"{prefix}_oidc_after_submit")
+                              continue
+                      else:
+                          swipe_up()
+
+                  time.sleep(2.0)
+
+              if current_pkg(dump_nodes()) != PKG:
+                  snap(f"{prefix}_oidc_stuck_outside_app")
+                  return {
+                      "connected": False,
+                      "errors": [f"Did not return to {PKG} after OIDC flow (stuck in {current_pkg(dump_nodes())})"],
+                      "last_synced": "",
+                      "pending": "",
+                      "joined": sanitize_text(" | ".join(all_texts(dump_nodes())[:30])),
+                  }
+
+              # Allow async token exchange + Drive pairing + initial syncNow() to complete
+              time.sleep(4.0)
+              st = wait_sync_idle(prefix, timeout=45)
+              snap(f"{prefix}_sync_after_oidc")
+              return st
+
+
+          def go_to_bottom_tab(label_en: str, label_id: str):
+              for _ in range(5):
+                  nodes = dump_nodes()
+                  tab = find_any_label(nodes, [label_en, label_id], exact=True)
+                  if tab and tab["cy"] > 1800:
+                      tap(tab["cx"], tab["cy"], pause=1.2)
+                      return True
+                  press_back(1.0)
+              nodes = dump_nodes()
+              tab = find_any_label(nodes, [label_en, label_id], exact=True)
+              if tab:
+                  tap(tab["cx"], tab["cy"], pause=1.2)
+                  return True
+              return False
+
+
+          def dump_sanitized_logcat():
+              try:
+                  raw = adb("logcat", "-d", "-v", "time", check=False, timeout=30)
+                  lines = raw.splitlines()
+                  interesting = [
+                      ln
+                      for ln in lines
+                      if any(
+                          k in ln
+                          for k in (
+                              PKG,
+                              "SyncEngine",
+                              "SyncCoordinator",
+                              "SyncWorker",
+                              "SyncApplier",
+                              "GlcOidc",
+                              "WebDav",
+                              "SyncOAuth",
+                              "AndroidRuntime",
+                              "FATAL",
+                              "OkHttp",
+                              "Mihon",
+                          )
+                      )
+                  ]
+                  content = "\n".join(interesting[-1000:])
+                  content = sanitize_text(content)
+                  with open(os.path.join(ARTIFACTS_DIR, "logcat_sanitized.txt"), "w", encoding="utf-8") as f:
+                      f.write(content + "\n")
+              except Exception as e:
+                  print(f"[WARN] logcat dump failed: {e}", flush=True)
+
+
+          def write_summary(overall_ok: bool):
+              lines = [
+                  "# Mihon Sync Emulator Smoke Test Summary",
+                  "",
+                  f"**Overall**: {'PASS' if overall_ok else 'FAIL'}",
+                  "",
+                  "| Step | Status | Details |",
+                  "|------|--------|---------|",
+              ]
+              for name, status, detail in step_results:
+                  safe_detail = sanitize_text(detail).replace("\n", " ").replace("|", "\\|")
+                  lines.append(f"| {name} | **{status}** | {safe_detail} |")
+              summary_text = "\n".join(lines) + "\n"
+              with open(os.path.join(ARTIFACTS_DIR, "summary.md"), "w", encoding="utf-8") as f:
+                  f.write(summary_text)
+              print("\n" + summary_text, flush=True)
+
+
+          def main():
+              if not GLC_USER or not GLC_PASS:
+                  record_step("0. Secrets check", False, "GLC_TEST_USER or GLC_TEST_PASS secret is empty")
+                  write_summary(False)
+                  sys.exit(1)
+
+              overall_ok = False
+              try:
+                  # Clear logcat buffer before test
+                  adb("logcat", "-c", check=False)
+
+                  # Grant Chrome notifications permission upfront if installed to avoid OS popup
+                  adb("shell", "pm", "grant", CHROME_PKG, "android.permission.POST_NOTIFICATIONS", check=False)
+
+                  # 1. Install APK & prep local manga fixture
+                  make_png("/tmp/001.png")
+                  adb("shell", "rm", "-rf", "/sdcard/MihonSyncTest", "/sdcard/MihonSyncTestB")
+                  adb("shell", "mkdir", "-p", "/sdcard/MihonSyncTest/local/SmokeTestManga/Ch1")
+                  adb("push", "/tmp/001.png", "/sdcard/MihonSyncTest/local/SmokeTestManga/Ch1/001.png")
+                  adb("install", "-r", "-g", APK_PATH, timeout=120)
+                  pm_path = adb("shell", "pm", "path", PKG).strip()
+                  record_step("1. Install APK", bool(pm_path), pm_path)
+
+                  # 2. Device A: Launch + onboarding
+                  complete_onboarding("MihonSyncTest", "devA")
+                  record_step("2. Device A launch & onboarding", True, "Storage MihonSyncTest selected, reached home")
+
+                  # 3. Device A: GLC OIDC login + Drive WebDAV pairing
+                  open_cloud_sync_screen("devA")
+                  st_a = complete_glc_oidc_login("devA")
+                  if not st_a["connected"]:
+                      err_msg = "; ".join(st_a["errors"]) if st_a["errors"] else st_a["joined"][:300]
+                      record_step("3. Device A GLC OIDC + Drive pairing", False, f"Not connected: {err_msg}")
+                      write_summary(False)
+                      dump_sanitized_logcat()
+                      sys.exit(1)
+                  record_step(
+                      "3. Device A GLC OIDC + Drive pairing",
+                      True,
+                      f"Connected ({st_a['last_synced']} | {st_a['pending']})",
+                  )
+
+                  # 4. Device A: Add SmokeTestManga to Library, read Ch1, create SmokeSyncCat
+                  assert go_to_bottom_tab("Browse", "Jelajah"), "Could not navigate to Browse tab"
+                  snap("devA_browse")
+                  if not wait_and_tap(["Local source", "Sumber lokal"], timeout=15, exact=False, scroll=True, pause=1.5):
+                      snap("devA_no_local_source")
+                      raise RuntimeError("Could not find 'Local source' under Browse")
+                  snap("devA_local_source")
+                  if not wait_and_tap(["SmokeTestManga"], timeout=15, exact=False, scroll=True, pause=1.5):
+                      snap("devA_no_smoke_manga")
+                      raise RuntimeError("Could not find 'SmokeTestManga' in Local source")
+                  snap("devA_manga_detail")
+
+                  if not wait_and_tap(["Add to library", "Tambahkan ke pustaka"], timeout=10, exact=False, pause=1.5):
+                      snap("devA_add_library_fail")
+                      raise RuntimeError("Could not tap 'Add to library'")
+
+                  # Open Ch1 in reader to generate chapter progress + reading history
+                  if wait_and_tap(["Ch1"], timeout=10, exact=False, scroll=True, pause=3.5):
+                      snap("devA_reader_open")
+                      press_back(1.5)
+                      # In case reader onboarding/overlay caught first back
+                      if find_any_label(dump_nodes(), ["In library", "Di pustaka"], exact=False) is None:
+                          press_back(1.5)
+                  else:
+                      raise RuntimeError("Could not tap 'Ch1' chapter")
+                  snap("devA_manga_after_read")
+
+                  # Also create a custom category SmokeSyncCat
+                  assert go_to_bottom_tab("More", "Lainnya"), "Could not navigate to More tab"
+                  if not wait_and_tap(["Categories", "Kategori"], timeout=10, exact=True, pause=1.2):
+                      raise RuntimeError("Could not open Categories")
+                  if not wait_and_tap(["Add", "Tambah"], timeout=10, exact=True, pause=1.2):
+                      raise RuntimeError("Could not tap Add category FAB")
+                  adb("shell", "input", "text", "SmokeSyncCat")
+                  time.sleep(0.6)
+                  if not wait_and_tap(["Add", "Tambah"], timeout=10, exact=True, pause=1.2):
+                      raise RuntimeError("Could not confirm Add category dialog")
+                  snap("devA_category_created")
+                  record_step(
+                      "4. Device A library + progress + category edit",
+                      True,
+                      "Added SmokeTestManga to Library, read Ch1, created category SmokeSyncCat",
+                  )
+
+                  # 5. Device A: Push WebDAV sync
+                  press_back(1.0)
+                  open_cloud_sync_screen("devA_push")
+                  if wait_and_tap(["Sync now", "Sinkronkan sekarang"], timeout=10, exact=False, enabled_only=True, pause=2.0):
+                      st_push = wait_sync_idle("devA_push", timeout=45)
+                  else:
+                      st_push = wait_sync_idle("devA_push", timeout=45)
+                  snap("devA_after_push")
+                  push_ok = st_push["connected"] and not st_push["errors"] and "never synced" not in st_push["last_synced"].lower()
+                  record_step(
+                      "5. Device A WebDAV push sync",
+                      push_ok,
+                      f"{st_push['last_synced']} | {st_push['pending']} | errors={st_push['errors']}",
+                  )
+                  if not push_ok:
+                      write_summary(False)
+                      dump_sanitized_logcat()
+                      sys.exit(1)
+
+                  # Cleanly disconnect Device A so device token is revoked before wiping app data
+                  if wait_and_tap(["Disconnect", "Putuskan"], timeout=8, exact=False, enabled_only=True, pause=2.5):
+                      snap("devA_disconnected")
+
+                  # 6. Device B: Clean wipe (new deviceId + empty DB + removed local manga files) + OIDC login + pull
+                  adb("shell", "pm", "clear", PKG)
+                  adb("shell", "pm", "clear", CHROME_PKG, check=False)
+                  adb("shell", "pm", "grant", CHROME_PKG, "android.permission.POST_NOTIFICATIONS", check=False)
+                  adb("shell", "rm", "-rf", "/sdcard/MihonSyncTest")
+                  adb("shell", "mkdir", "-p", "/sdcard/MihonSyncTestB")
+
+                  complete_onboarding("MihonSyncTestB", "devB")
+                  clean_nodes = dump_nodes()
+                  clean_ok = find_any_label(clean_nodes, ["SmokeTestManga"], exact=False) is None
+                  record_step("6. Device B clean install & onboarding", clean_ok, "Library clean before sync")
+
+                  open_cloud_sync_screen("devB")
+                  st_b = complete_glc_oidc_login("devB")
+                  if not st_b["connected"]:
+                      err_msg = "; ".join(st_b["errors"]) if st_b["errors"] else st_b["joined"][:300]
+                      record_step("7. Device B GLC OIDC + WebDAV pull", False, f"Not connected: {err_msg}")
+                      write_summary(False)
+                      dump_sanitized_logcat()
+                      sys.exit(1)
+
+                  # Trigger explicit Sync now on Device B to ensure pull completes
+                  if wait_and_tap(["Sync now", "Sinkronkan sekarang"], timeout=10, exact=False, enabled_only=True, pause=2.0):
+                      st_b = wait_sync_idle("devB_pull", timeout=45)
+                  snap("devB_after_pull")
+                  pull_ok = st_b["connected"] and not st_b["errors"] and "never synced" not in st_b["last_synced"].lower()
+                  record_step(
+                      "7. Device B GLC OIDC + WebDAV pull",
+                      pull_ok,
+                      f"{st_b['last_synced']} | {st_b['pending']} | errors={st_b['errors']}",
+                  )
+                  if not pull_ok:
+                      write_summary(False)
+                      dump_sanitized_logcat()
+                      sys.exit(1)
+
+                  # 8. Device B: Verify synced Library + Progress/History + Category
+                  assert go_to_bottom_tab("Library", "Pustaka"), "Could not navigate to Library tab"
+                  time.sleep(1.5)
+                  snap("devB_library")
+                  lib_nodes = dump_nodes()
+                  manga_in_lib = find_any_label(lib_nodes, ["SmokeTestManga"], exact=False) is not None
+
+                  ch_synced = False
+                  if manga_in_lib:
+                      m_node = find_any_label(lib_nodes, ["SmokeTestManga"], exact=False)
+                      tap(m_node["cx"], m_node["cy"], pause=2.0)
+                      snap("devB_manga_detail")
+                      ch_synced = find_any_label(dump_nodes(), ["Ch1"], exact=False) is not None
+                      press_back(1.2)
+
+                  assert go_to_bottom_tab("History", "Riwayat"), "Could not navigate to History tab"
+                  time.sleep(1.5)
+                  snap("devB_history")
+                  hist_synced = find_any_label(dump_nodes(), ["SmokeTestManga"], exact=False) is not None
+
+                  assert go_to_bottom_tab("More", "Lainnya"), "Could not navigate to More tab"
+                  cat_synced = False
+                  if wait_and_tap(["Categories", "Kategori"], timeout=10, exact=True, pause=1.5):
+                      snap("devB_categories")
+                      cat_synced = find_any_label(dump_nodes(), ["SmokeSyncCat"], exact=False) is not None
+                      press_back(1.0)
+
+                  # Cleanly disconnect Device B
+                  try:
+                      open_cloud_sync_screen("devB_cleanup")
+                      wait_and_tap(["Disconnect", "Putuskan"], timeout=8, exact=False, enabled_only=True, pause=2.0)
+                  except Exception:
+                      pass
+
+                  verify_ok = manga_in_lib and cat_synced and (ch_synced or hist_synced)
+                  record_step(
+                      "8. Device B verify synced data",
+                      verify_ok,
+                      f"library_manga={manga_in_lib}, chapter={ch_synced}, history={hist_synced}, category={cat_synced}",
+                  )
+                  overall_ok = verify_ok
+              except Exception as e:
+                  snap("unexpected_error")
+                  record_step("Unhandled exception", False, sanitize_text(str(e)))
+                  overall_ok = False
+              finally:
+                  dump_sanitized_logcat()
+                  write_summary(overall_ok)
+
+              sys.exit(0 if overall_ok else 1)
+
+
+          if __name__ == "__main__":
+              main()
+          PYEOF
+          python3 -m py_compile /tmp/smoke.py
+
+      - name: Run Android Emulator Smoke Test
+        uses: reactivecircus/android-emulator-runner@v2
+        env:
+          GLC_TEST_USER: ${{ secrets.GLC_TEST_USER }}
+          GLC_TEST_PASS: ${{ secrets.GLC_TEST_PASS }}
+          APK_PATH: /tmp/mihon-sync.apk
+          ARTIFACTS_DIR: ${{ runner.temp }}/smoke-artifacts
+        with:
+          api-level: 34
+          arch: x86_64
+          target: google_apis
+          profile: pixel_6
+          ram-size: 2048M
+          disk-size: 4096M
+          disable-animations: true
+          force-avd-creation: false
+          emulator-options: -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          script: python3 /tmp/smoke.py
+
+      - name: Publish smoke summary
+        if: always()
+        env:
+          ARTIFACTS_DIR: ${{ runner.temp }}/smoke-artifacts
+        run: |
+          if [ -f "${ARTIFACTS_DIR}/summary.md" ]; then
+            cat "${ARTIFACTS_DIR}/summary.md" >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "No summary.md produced." >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Upload screenshots and sanitized logs
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: emulator-smoke-artifacts-${{ github.run_id }}
+          path: ${{ runner.temp }}/smoke-artifacts
+          retention-days: 3
+          if-no-files-found: warn
