@@ -43,7 +43,7 @@ android {
         // <-- FORK
 
         versionCode = 39
-        versionName = "0.21.3"
+        versionName = "0.21.3-sync.3"
 
         // FORK -->
         buildConfigField("boolean", "TELEMETRY_INCLUDED", "$useForkTelemetry")
