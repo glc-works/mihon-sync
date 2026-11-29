@@ -52,7 +52,7 @@ internal class HttpPageLoader(
             }
         }
             .also {
-                it.loadByRollingChunked(0, 1, 1)
+                it.loadByRollingChunked(minOf(chapter.requestedPage, it.lastIndex), 1, 1)
             }
     }
 
