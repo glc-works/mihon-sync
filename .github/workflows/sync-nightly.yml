@@ -1,0 +1,90 @@
+name: Mihon Sync Nightly
+on:
+  push:
+    branches:
+      - main
+
+permissions:
+  contents: write
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  nightly:
+    if: github.repository == 'glc-works/mihon-sync'
+    name: Build & Publish Mihon Sync Nightly APKs
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # BuildConfig.COMMIT_COUNT is `git rev-list --count HEAD`, which a shallow clone gets wrong.
+          fetch-depth: 0
+
+      - name: Determine release tag
+        id: meta
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="r$(git rev-list --count HEAD)"
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "exists=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Set up JDK
+        if: steps.meta.outputs.exists != 'true'
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          java-version-file: .github/.java-version
+          distribution: temurin
+
+      - name: Set up Gradle
+        if: steps.meta.outputs.exists != 'true'
+        uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+
+      - name: Decode signing keystore (if configured)
+        if: steps.meta.outputs.exists != 'true'
+        shell: bash
+        env:
+          SIGNING_KEY: ${{ secrets.SIGNING_KEY }}
+        run: |
+          if [ -n "$SIGNING_KEY" ]; then
+            echo "$SIGNING_KEY" | base64 -d > "${{ runner.temp }}/release.keystore"
+          fi
+
+      - name: Build nightly APKs
+        if: steps.meta.outputs.exists != 'true'
+        shell: bash
+        run: |
+          if [ -f "${{ runner.temp }}/release.keystore" ]; then
+            export MIHON_GITHUB_RELEASE=true
+            export storeFile="${{ runner.temp }}/release.keystore"
+            export storePassword="${{ secrets.KEY_STORE_PASSWORD }}"
+            export keyAlias="${{ secrets.ALIAS }}"
+            export keyPassword="${{ secrets.KEY_PASSWORD }}"
+          fi
+          ./gradlew :app:assembleNightly -Pdist=ci
+
+      - name: Package & publish GitHub pre-release
+        if: steps.meta.outputs.exists != 'true'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          TAG="${{ steps.meta.outputs.tag }}"
+          mkdir -p dist
+          cp app/build/outputs/apk/nightly/app-arm64-v8a-nightly.apk "dist/mihon-sync-${TAG}-arm64-v8a.apk"
+          cp app/build/outputs/apk/nightly/app-universal-nightly.apk "dist/mihon-sync-${TAG}-universal.apk"
+          cp app/build/outputs/apk/nightly/app-armeabi-v7a-nightly.apk "dist/mihon-sync-${TAG}-armeabi-v7a.apk"
+
+          gh release create "$TAG" dist/*.apk \
+            --prerelease \
+            --target "${{ github.sha }}" \
+            --title "Mihon Sync Nightly ${TAG}" \
+            --notes "Mihon Sync nightly (${TAG}, ${GITHUB_SHA::7}) — package \`id.glcode.mihonsync.debug\` (side-by-side with stable)."
