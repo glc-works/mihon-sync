@@ -68,6 +68,7 @@ jobs:
         if: steps.meta.outputs.exists != 'true'
         shell: bash
         env:
+          FIREBASE_SA: ${{ secrets.FIREBASE_CRASHLYTICS_SERVICE_ACCOUNT }}
           KEY_STORE_PASSWORD: ${{ secrets.KEY_STORE_PASSWORD }}
           ALIAS: ${{ secrets.ALIAS }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
@@ -79,7 +80,14 @@ jobs:
             export keyAlias="$ALIAS"
             export keyPassword="$KEY_PASSWORD"
           fi
-          ./gradlew :app:assembleNightly -Pdist=ci
+          DIST=ci
+          if [ -n "$FIREBASE_SA" ]; then
+            printf '%s' "$FIREBASE_SA" > "$RUNNER_TEMP/firebase-sa.json"
+            export GOOGLE_APPLICATION_CREDENTIALS="$RUNNER_TEMP/firebase-sa.json"
+            # Only dist=github uploads R8 mappings to Crashlytics, which needs these credentials.
+            DIST=github
+          fi
+          ./gradlew :app:assembleNightly -Pdist="$DIST" -Pinclude-telemetry
 
       - name: Package & publish GitHub pre-release
         if: steps.meta.outputs.exists != 'true'

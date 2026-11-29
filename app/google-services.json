@@ -1,21 +1,21 @@
 {
   "project_info": {
-    "project_number": "82031285239",
-    "project_id": "mihonapp",
-    "storage_bucket": "mihonapp.appspot.com"
+    "project_number": "178400748893",
+    "project_id": "mihon-sync-261129",
+    "storage_bucket": "mihon-sync-261129.firebasestorage.app"
   },
   "client": [
     {
       "client_info": {
-        "mobilesdk_app_id": "1:82031285239:android:336ed6dceef55c357594f2",
+        "mobilesdk_app_id": "1:178400748893:android:125a166c31dfb8908ab4b4",
         "android_client_info": {
-          "package_name": "app.mihon"
+          "package_name": "id.glcode.mihonsync"
         }
       },
       "oauth_client": [],
       "api_key": [
         {
-          "current_key": "AIzaSyDTvOxBQnuXADx5isKxoynPG0nlAO8bQbk"
+          "current_key": "AIzaSyCffjkQolgGUQ6NLjbIUEIxYJyyucpXJWY"
         }
       ],
       "services": {
@@ -26,15 +26,15 @@
     },
     {
       "client_info": {
-        "mobilesdk_app_id": "1:82031285239:android:b7440cbdd0d33c9d7594f2",
+        "mobilesdk_app_id": "1:178400748893:android:a8692b6a27e5103a8ab4b4",
         "android_client_info": {
-          "package_name": "app.mihon.debug"
+          "package_name": "id.glcode.mihonsync.debug"
         }
       },
       "oauth_client": [],
       "api_key": [
         {
-          "current_key": "AIzaSyDTvOxBQnuXADx5isKxoynPG0nlAO8bQbk"
+          "current_key": "AIzaSyCffjkQolgGUQ6NLjbIUEIxYJyyucpXJWY"
         }
       ],
       "services": {
