@@ -60,13 +60,17 @@ jobs:
       - name: Build nightly APKs
         if: steps.meta.outputs.exists != 'true'
         shell: bash
+        env:
+          KEY_STORE_PASSWORD: ${{ secrets.KEY_STORE_PASSWORD }}
+          ALIAS: ${{ secrets.ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
-          if [ -f "${{ runner.temp }}/release.keystore" ]; then
+          if [ -f "$RUNNER_TEMP/release.keystore" ]; then
             export MIHON_GITHUB_RELEASE=true
-            export storeFile="${{ runner.temp }}/release.keystore"
-            export storePassword="${{ secrets.KEY_STORE_PASSWORD }}"
-            export keyAlias="${{ secrets.ALIAS }}"
-            export keyPassword="${{ secrets.KEY_PASSWORD }}"
+            export storeFile="$RUNNER_TEMP/release.keystore"
+            export storePassword="$KEY_STORE_PASSWORD"
+            export keyAlias="$ALIAS"
+            export keyPassword="$KEY_PASSWORD"
           fi
           ./gradlew :app:assembleNightly -Pdist=ci
 
