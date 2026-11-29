@@ -1,0 +1,373 @@
+package mihon.sync.db
+
+import androidx.sqlite.SQLiteConnection
+import androidx.sqlite.SQLiteDriver
+import androidx.sqlite.execSQL
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.serialization.json.Json
+import mihon.sync.model.OpFileEntry
+import mihon.sync.model.SyncOpType
+import mihon.sync.model.SyncOperation
+import mihon.sync.model.TombstoneKind
+
+data class OutboxRow(
+    val seq: Long,
+    val opId: String,
+    val entityKey: String,
+    val opType: SyncOpType,
+    val operation: SyncOperation,
+    val createdAt: Long,
+)
+
+data class PeerCursor(
+    val deviceId: String,
+    val lastSeq: Long,
+    val lastHeadUpdatedAt: Long,
+    val updatedAt: Long,
+)
+
+/**
+ * Isolated local SQLite database (`sync_state.db`) for outbox queuing, peer cursors, anti-zombie tombstones,
+ * and idempotent operation replay. Kept separate from Mihon's `tachiyomi.db` so upstream `.sqm` migrations
+ * stay completely untouched.
+ */
+class SyncStateDatabase(
+    private val driver: SQLiteDriver,
+    private val path: String,
+    private val json: Json,
+) {
+    private val mutex = Mutex()
+    private var connection: SQLiteConnection? = null
+
+    private fun openLocked(): SQLiteConnection {
+        connection?.let { return it }
+        return driver.open(path).also { conn ->
+            if (path != ":memory:") {
+                conn.execSQL("PRAGMA journal_mode = WAL")
+            }
+            conn.execSQL("PRAGMA busy_timeout = 3000")
+            conn.execSQL(
+                """
+                CREATE TABLE IF NOT EXISTS sync_outbox (
+                    seq INTEGER PRIMARY KEY AUTOINCREMENT,
+                    op_id TEXT NOT NULL UNIQUE,
+                    entity_key TEXT NOT NULL,
+                    op_type TEXT NOT NULL,
+                    payload TEXT NOT NULL,
+                    created_at INTEGER NOT NULL,
+                    pushed_at INTEGER
+                )
+                """.trimIndent(),
+            )
+            conn.execSQL("CREATE INDEX IF NOT EXISTS idx_sync_outbox_pending ON sync_outbox(pushed_at, seq)")
+            conn.execSQL(
+                "CREATE INDEX IF NOT EXISTS idx_sync_outbox_entity ON sync_outbox(entity_key, op_type, pushed_at)",
+            )
+            conn.execSQL(
+                """
+                CREATE TABLE IF NOT EXISTS sync_peer_cursors (
+                    device_id TEXT PRIMARY KEY,
+                    last_seq INTEGER NOT NULL,
+                    last_head_updated_at INTEGER NOT NULL,
+                    updated_at INTEGER NOT NULL
+                )
+                """.trimIndent(),
+            )
+            conn.execSQL(
+                """
+                CREATE TABLE IF NOT EXISTS sync_tombstones (
+                    entity_key TEXT NOT NULL,
+                    kind TEXT NOT NULL,
+                    deleted_at INTEGER NOT NULL,
+                    PRIMARY KEY (entity_key, kind)
+                )
+                """.trimIndent(),
+            )
+            conn.execSQL(
+                """
+                CREATE TABLE IF NOT EXISTS sync_applied_ops (
+                    op_id TEXT PRIMARY KEY,
+                    applied_at INTEGER NOT NULL
+                )
+                """.trimIndent(),
+            )
+            conn.execSQL(
+                """
+                CREATE TABLE IF NOT EXISTS sync_meta (
+                    key TEXT PRIMARY KEY,
+                    value TEXT NOT NULL
+                )
+                """.trimIndent(),
+            )
+            conn.execSQL(
+                """
+                CREATE TABLE IF NOT EXISTS sync_entity_clocks (
+                    entity_key TEXT PRIMARY KEY,
+                    updated_at INTEGER NOT NULL
+                )
+                """.trimIndent(),
+            )
+            connection = conn
+        }
+    }
+
+    /**
+     * Enqueues a local sync operation. If an unpushed op with the same `(entityKey, opType)` already exists
+     * and [coalesce] is true, replaces it in place so rapid edits stay tiny.
+     */
+    suspend fun enqueueOutbox(
+        entityKey: String,
+        operation: SyncOperation,
+        coalesce: Boolean = true,
+    ): Long = mutex.withLock {
+        val conn = openLocked()
+        val payload = json.encodeToString(SyncOperation.serializer(), operation)
+        if (coalesce) {
+            conn.prepare(
+                "DELETE FROM sync_outbox WHERE entity_key = ? AND op_type = ? AND pushed_at IS NULL",
+            ).use { stmt ->
+                stmt.bindText(1, entityKey)
+                stmt.bindText(2, operation.type.name)
+                stmt.step()
+            }
+        }
+        conn.prepare(
+            "INSERT INTO sync_outbox (op_id, entity_key, op_type, payload, created_at, pushed_at) VALUES (?, ?, ?, ?, ?, NULL)",
+        ).use { stmt ->
+            stmt.bindText(1, operation.opId)
+            stmt.bindText(2, entityKey)
+            stmt.bindText(3, operation.type.name)
+            stmt.bindText(4, payload)
+            stmt.bindLong(5, operation.timestamp)
+            stmt.step()
+        }
+        conn.prepare("SELECT last_insert_rowid()").use { stmt ->
+            if (stmt.step()) stmt.getLong(0) else 0L
+        }
+    }
+
+    suspend fun getPendingOutbox(limit: Int = 500): List<OutboxRow> = mutex.withLock {
+        val conn = openLocked()
+        val rows = mutableListOf<OutboxRow>()
+        conn.prepare(
+            "SELECT seq, op_id, entity_key, op_type, payload, created_at FROM sync_outbox WHERE pushed_at IS NULL ORDER BY seq ASC LIMIT ?",
+        ).use { stmt ->
+            stmt.bindLong(1, limit.toLong())
+            while (stmt.step()) {
+                val seq = stmt.getLong(0)
+                val opId = stmt.getText(1)
+                val entityKey = stmt.getText(2)
+                val opType = SyncOpType.valueOf(stmt.getText(3))
+                val op = json.decodeFromString(SyncOperation.serializer(), stmt.getText(4)).copy(seq = seq)
+                val createdAt = stmt.getLong(5)
+                rows += OutboxRow(seq, opId, entityKey, opType, op, createdAt)
+            }
+        }
+        rows
+    }
+
+    suspend fun getAllOutbox(limit: Int = 50_000): List<SyncOperation> = mutex.withLock {
+        val conn = openLocked()
+        val ops = mutableListOf<SyncOperation>()
+        conn.prepare(
+            "SELECT seq, payload FROM sync_outbox ORDER BY seq ASC LIMIT ?",
+        ).use { stmt ->
+            stmt.bindLong(1, limit.toLong())
+            while (stmt.step()) {
+                val seq = stmt.getLong(0)
+                ops += json.decodeFromString(SyncOperation.serializer(), stmt.getText(1)).copy(seq = seq)
+            }
+        }
+        ops
+    }
+
+    suspend fun getPendingOutboxCount(): Int = mutex.withLock {
+        val conn = openLocked()
+        conn.prepare("SELECT COUNT(*) FROM sync_outbox WHERE pushed_at IS NULL").use { stmt ->
+            if (stmt.step()) stmt.getLong(0).toInt() else 0
+        }
+    }
+
+    suspend fun markOutboxPushed(maxSeq: Long, pushedAtMs: Long) = mutex.withLock {
+        val conn = openLocked()
+        conn.prepare("UPDATE sync_outbox SET pushed_at = ? WHERE seq <= ? AND pushed_at IS NULL").use { stmt ->
+            stmt.bindLong(1, pushedAtMs)
+            stmt.bindLong(2, maxSeq)
+            stmt.step()
+        }
+    }
+
+    suspend fun prunePushedOutboxUpTo(maxSeq: Long) = mutex.withLock {
+        val conn = openLocked()
+        conn.prepare("DELETE FROM sync_outbox WHERE seq <= ? AND pushed_at IS NOT NULL").use { stmt ->
+            stmt.bindLong(1, maxSeq)
+            stmt.step()
+        }
+    }
+
+    suspend fun getPeerCursor(deviceId: String): PeerCursor? = mutex.withLock {
+        val conn = openLocked()
+        conn.prepare(
+            "SELECT device_id, last_seq, last_head_updated_at, updated_at FROM sync_peer_cursors WHERE device_id = ?",
+        ).use { stmt ->
+            stmt.bindText(1, deviceId)
+            if (stmt.step()) {
+                PeerCursor(
+                    deviceId = stmt.getText(0),
+                    lastSeq = stmt.getLong(1),
+                    lastHeadUpdatedAt = stmt.getLong(2),
+                    updatedAt = stmt.getLong(3),
+                )
+            } else {
+                null
+            }
+        }
+    }
+
+    suspend fun setPeerCursor(deviceId: String, lastSeq: Long, lastHeadUpdatedAt: Long, updatedAt: Long) =
+        mutex.withLock {
+            val conn = openLocked()
+            conn.prepare(
+                """
+                INSERT INTO sync_peer_cursors (device_id, last_seq, last_head_updated_at, updated_at)
+                VALUES (?, ?, ?, ?)
+                ON CONFLICT(device_id) DO UPDATE SET
+                    last_seq = excluded.last_seq,
+                    last_head_updated_at = excluded.last_head_updated_at,
+                    updated_at = excluded.updated_at
+                """.trimIndent(),
+            ).use { stmt ->
+                stmt.bindText(1, deviceId)
+                stmt.bindLong(2, lastSeq)
+                stmt.bindLong(3, lastHeadUpdatedAt)
+                stmt.bindLong(4, updatedAt)
+                stmt.step()
+            }
+        }
+
+    suspend fun recordTombstone(entityKey: String, kind: TombstoneKind, deletedAt: Long) = mutex.withLock {
+        val conn = openLocked()
+        conn.prepare(
+            """
+            INSERT INTO sync_tombstones (entity_key, kind, deleted_at)
+            VALUES (?, ?, ?)
+            ON CONFLICT(entity_key, kind) DO UPDATE SET
+                deleted_at = MAX(sync_tombstones.deleted_at, excluded.deleted_at)
+            """.trimIndent(),
+        ).use { stmt ->
+            stmt.bindText(1, entityKey)
+            stmt.bindText(2, kind.wireName)
+            stmt.bindLong(3, deletedAt)
+            stmt.step()
+        }
+    }
+
+    suspend fun getTombstone(entityKey: String, kind: TombstoneKind): Long? = mutex.withLock {
+        val conn = openLocked()
+        conn.prepare(
+            "SELECT deleted_at FROM sync_tombstones WHERE entity_key = ? AND kind = ?",
+        ).use { stmt ->
+            stmt.bindText(1, entityKey)
+            stmt.bindText(2, kind.wireName)
+            if (stmt.step()) stmt.getLong(0) else null
+        }
+    }
+
+    suspend fun isOpApplied(opId: String): Boolean = mutex.withLock {
+        val conn = openLocked()
+        conn.prepare("SELECT 1 FROM sync_applied_ops WHERE op_id = ?").use { stmt ->
+            stmt.bindText(1, opId)
+            stmt.step()
+        }
+    }
+
+    suspend fun markOpApplied(opId: String, appliedAt: Long) = mutex.withLock {
+        val conn = openLocked()
+        conn.prepare(
+            "INSERT OR IGNORE INTO sync_applied_ops (op_id, applied_at) VALUES (?, ?)",
+        ).use { stmt ->
+            stmt.bindText(1, opId)
+            stmt.bindLong(2, appliedAt)
+            stmt.step()
+        }
+    }
+
+    suspend fun getMeta(key: String): String? = mutex.withLock {
+        val conn = openLocked()
+        conn.prepare("SELECT value FROM sync_meta WHERE key = ?").use { stmt ->
+            stmt.bindText(1, key)
+            if (stmt.step()) stmt.getText(0) else null
+        }
+    }
+
+    suspend fun setMeta(key: String, value: String) = mutex.withLock {
+        val conn = openLocked()
+        conn.prepare(
+            "INSERT INTO sync_meta (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+        ).use { stmt ->
+            stmt.bindText(1, key)
+            stmt.bindText(2, value)
+            stmt.step()
+        }
+    }
+
+    suspend fun getLocalOpFiles(): List<OpFileEntry> {
+        val raw = getMeta(META_OP_FILES) ?: return emptyList()
+        return runCatching {
+            json.decodeFromString<List<OpFileEntry>>(raw)
+        }.getOrDefault(emptyList())
+    }
+
+    suspend fun setLocalOpFiles(entries: List<OpFileEntry>) {
+        setMeta(META_OP_FILES, json.encodeToString(entries))
+    }
+
+    suspend fun getEntityClock(entityKey: String): Long? = mutex.withLock {
+        val conn = openLocked()
+        conn.prepare("SELECT updated_at FROM sync_entity_clocks WHERE entity_key = ?").use { stmt ->
+            stmt.bindText(1, entityKey)
+            if (stmt.step()) stmt.getLong(0) else null
+        }
+    }
+
+    suspend fun recordEntityClock(entityKey: String, updatedAt: Long) = mutex.withLock {
+        val conn = openLocked()
+        conn.prepare(
+            """
+            INSERT INTO sync_entity_clocks (entity_key, updated_at)
+            VALUES (?, ?)
+            ON CONFLICT(entity_key) DO UPDATE SET
+                updated_at = MAX(sync_entity_clocks.updated_at, excluded.updated_at)
+            """.trimIndent(),
+        ).use { stmt ->
+            stmt.bindText(1, entityKey)
+            stmt.bindLong(2, updatedAt)
+            stmt.step()
+        }
+    }
+
+    suspend fun clearAllState() = mutex.withLock {
+        val conn = openLocked()
+        conn.execSQL("DELETE FROM sync_outbox")
+        conn.execSQL("DELETE FROM sync_peer_cursors")
+        conn.execSQL("DELETE FROM sync_tombstones")
+        conn.execSQL("DELETE FROM sync_applied_ops")
+        conn.execSQL("DELETE FROM sync_meta")
+        conn.execSQL("DELETE FROM sync_entity_clocks")
+    }
+
+    suspend fun close() = mutex.withLock {
+        connection?.close()
+        connection = null
+    }
+
+    companion object {
+        const val DB_NAME = "sync_state.db"
+        const val META_HEAD_SEQ = "local_head_seq"
+        const val META_SNAPSHOT_SEQ = "local_snapshot_seq"
+        const val META_SNAPSHOT_FILE = "local_snapshot_file"
+        const val META_OP_FILES = "local_op_files"
+        const val META_BOOTSTRAPPED = "local_bootstrapped"
+    }
+}

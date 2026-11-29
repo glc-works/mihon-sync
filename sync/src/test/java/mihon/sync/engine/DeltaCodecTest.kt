@@ -1,0 +1,104 @@
+package mihon.sync.engine
+
+import io.kotest.matchers.collections.shouldHaveSize
+import io.kotest.matchers.ints.shouldBeLessThan
+import io.kotest.matchers.shouldBe
+import kotlinx.serialization.json.Json
+import mihon.sync.model.SyncChapterMetadata
+import mihon.sync.model.SyncMangaMetadata
+import mihon.sync.model.SyncMangaRef
+import mihon.sync.model.SyncOpType
+import mihon.sync.model.SyncOperation
+import org.junit.jupiter.api.Test
+
+class DeltaCodecTest {
+
+    private val json = Json {
+        ignoreUnknownKeys = true
+        explicitNulls = false
+    }
+
+    @Test
+    fun `gzip jsonl round-trip keeps delta payloads tiny under 2 KB`() {
+        val ops = listOf(
+            SyncOperation(
+                opId = "op-1",
+                deviceId = "dev-a",
+                seq = 1,
+                timestamp = 1_700_000_000_000L,
+                type = SyncOpType.CHAPTER_PROGRESS,
+                manga = SyncMangaRef(12345L, "/manga/one-piece"),
+                mangaMeta = SyncMangaMetadata(title = "One Piece", thumbnailUrl = "https://cdn.example/op.jpg"),
+                chapter = SyncChapterMetadata(url = "/ch/1100", name = "Chapter 1100", chapterNumber = 1100.0),
+                read = false,
+                bookmark = false,
+                lastPageRead = 12,
+            ),
+            SyncOperation(
+                opId = "op-2",
+                deviceId = "dev-a",
+                seq = 2,
+                timestamp = 1_700_000_005_000L,
+                type = SyncOpType.HISTORY_UPSERT,
+                manga = SyncMangaRef(12345L, "/manga/one-piece"),
+                mangaMeta = SyncMangaMetadata(title = "One Piece"),
+                chapter = SyncChapterMetadata(url = "/ch/1100", name = "Chapter 1100", chapterNumber = 1100.0),
+                readAtMs = 1_700_000_005_000L,
+                readDurationMs = 95_000L,
+            ),
+        )
+
+        val encoded = DeltaCodec.encodeGzipJsonl(ops, json)
+        encoded.size shouldBeLessThan 2048
+        DeltaCodec.decodeGzipJsonl(encoded, json) shouldBe ops
+    }
+
+    @Test
+    fun `compaction collapses repeated chapter progress and removes superseded old favorite after migration`() {
+        val oldRef = SyncMangaRef(1L, "/old/manga")
+        val newRef = SyncMangaRef(2L, "/new/manga")
+        val ch = SyncChapterMetadata(url = "/ch/1", name = "Ch. 1", chapterNumber = 1.0)
+
+        val ops = listOf(
+            SyncOperation("1", "dev-a", 1, 1000L, SyncOpType.MANGA_FAVORITE, manga = oldRef, favorite = true),
+            SyncOperation(
+                "2",
+                "dev-a",
+                2,
+                1100L,
+                SyncOpType.CHAPTER_PROGRESS,
+                manga = oldRef,
+                chapter = ch,
+                lastPageRead = 3,
+            ),
+            SyncOperation(
+                "3",
+                "dev-a",
+                3,
+                1200L,
+                SyncOpType.CHAPTER_PROGRESS,
+                manga = oldRef,
+                chapter = ch,
+                lastPageRead = 9,
+                read = true,
+            ),
+            SyncOperation(
+                "4",
+                "dev-a",
+                4,
+                2000L,
+                SyncOpType.MANGA_MIGRATED,
+                manga = oldRef,
+                targetManga = newRef,
+                replaceOld = true,
+            ),
+        )
+
+        val compacted = DeltaCodec.compactOperations(ops)
+        compacted shouldHaveSize 2
+        compacted[0].opId shouldBe "3"
+        compacted[0].lastPageRead shouldBe 9
+        compacted[1].opId shouldBe "4"
+        compacted[1].type shouldBe SyncOpType.MANGA_MIGRATED
+    }
+}
