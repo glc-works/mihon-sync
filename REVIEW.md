@@ -30,9 +30,8 @@ Write down the tag or commit and the package before starting.
 
 Each scenario passes only if its check holds and the log shows no `FATAL EXCEPTION` or `ANR` for the package.
 
-1. **Install and onboarding**: finish onboarding (theme, storage folder, permissions). The crash-report and
-   analytics toggles are shown only when telemetry is included (`useForkTelemetry` in `app/build.gradle.kts`,
-   currently off for every build). The library opens.
+1. **Install and onboarding**: finish onboarding (theme, storage folder, permissions). On nightly builds the
+   crash-report and analytics toggles are shown (dev builds have no telemetry). The library opens.
 2. **GLC sign-in**: Settings → Cloud Sync → Sign in with GLC Account → allow. The browser returns to the app and
    the status shows the account as connected. The log has no `did not call finish() prior to onResume()` and no
    `Duplicate finish request` for `SyncOAuthCallbackActivity`.
@@ -47,9 +46,9 @@ Each scenario passes only if its check holds and the log shows no `FATAL EXCEPTI
    is kept and nothing crashes.
 8. **Updates** (nightly only): More → About → Check for updates finds the newest `r*` release, or reports none if
    this is it.
-9. **Crash reporting** (builds with telemetry included and signed with the release key only): with the crash-report
-   toggle on, the app starts without Firebase errors in the log. Optionally force a test crash and confirm it reaches
-   Crashlytics for the package.
+9. **Crash reporting** (builds signed with the release key only): with the crash-report toggle on, the app starts
+   without Firebase errors in the log. Optionally force a test crash and confirm it reaches Crashlytics for the
+   package.
 
 ## Report
 
