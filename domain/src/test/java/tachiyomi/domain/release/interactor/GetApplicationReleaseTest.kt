@@ -6,6 +6,8 @@ import io.mockk.mockk
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.params.ParameterizedTest
+import org.junit.jupiter.params.provider.CsvSource
 import tachiyomi.domain.release.model.Release
 import tachiyomi.domain.release.service.ReleaseService
 
@@ -95,5 +97,35 @@ class GetApplicationReleaseTest {
         )
 
         result shouldBe GetApplicationRelease.Result.NoNewUpdate
+    }
+
+    @ParameterizedTest
+    @CsvSource(
+        "v0.21.3-sync.2, 0.21.3, true",
+        "v0.21.3-sync.3, 0.21.3-sync.2, true",
+        "v0.21.3-sync.2, 0.21.3-sync.2, false",
+        "v0.21.3-sync.1, 0.21.3-sync.2, false",
+        "v0.21.4, 0.21.3-sync.9, true",
+        "v0.21.3-sync.9, 0.22.0, false",
+        "v0.21.3, 0.21.3-sync.1, false",
+    )
+    fun `Stable compares the sync revision after upstream components`(
+        tag: String,
+        versionName: String,
+        expectUpdate: Boolean,
+    ) = runTest {
+        coEvery { releaseService.latest(any()) } returns Release(tag, "info", "link", "link.apk")
+
+        val result = getApplicationRelease.await(
+            GetApplicationRelease.Arguments(
+                isFoss = false,
+                isNightly = false,
+                commitCount = 0,
+                versionName = versionName,
+                repository = "test",
+            ),
+        )
+
+        (result is GetApplicationRelease.Result.NewUpdate) shouldBe expectUpdate
     }
 }

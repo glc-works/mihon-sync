@@ -1,5 +1,6 @@
 package mihon.sync.auth
 
+import android.content.Context
 import dev.zacsweers.metro.AppScope
 import dev.zacsweers.metro.Inject
 import dev.zacsweers.metro.SingleIn
@@ -47,11 +48,15 @@ sealed interface GlcPairingResult {
 @Inject
 @SingleIn(AppScope::class)
 class GlcOidcAuthClient(
+    context: Context,
     @SyncHttpClient private val httpClient: OkHttpClient,
     private val json: Json,
     private val preferences: SyncPreferences,
     private val credentialStore: SyncCredentialStore,
 ) {
+    // Scheme follows the applicationId so side-by-side builds each receive their own callback.
+    private val redirectUri = "${context.packageName}:/oauth/callback"
+
     fun beginAuthorization(): Result<String> {
         val clientId = preferences.glcClientId.get().trim().ifEmpty { SyncPreferences.DEFAULT_GLC_CLIENT_ID }
         if (clientId.isEmpty()) {
@@ -64,7 +69,7 @@ class GlcOidcAuthClient(
         val url = PkceHelper.buildAuthorizeUrl(
             issuerUrl = issuer,
             clientId = clientId,
-            redirectUri = SyncPreferences.DEFAULT_GLC_REDIRECT_URI,
+            redirectUri = redirectUri,
             session = session,
         )
         return Result.success(url)
@@ -96,7 +101,7 @@ class GlcOidcAuthClient(
             .add("grant_type", "authorization_code")
             .add("client_id", clientId)
             .add("code", code)
-            .add("redirect_uri", SyncPreferences.DEFAULT_GLC_REDIRECT_URI)
+            .add("redirect_uri", redirectUri)
             .add("code_verifier", verifier)
             .build()
 

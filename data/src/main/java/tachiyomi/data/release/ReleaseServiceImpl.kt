@@ -25,20 +25,30 @@ class ReleaseServiceImpl(
 ) : ReleaseService {
 
     override suspend fun latest(arguments: GetApplicationRelease.Arguments): Release? {
+        val releasesUrl = "https://api.github.com/repos/${arguments.repository}/releases"
         val release = withContext(Dispatchers.IO) {
             with(json) {
-                networkService.client
-                    .newCall(GET("https://api.github.com/repos/${arguments.repository}/releases/latest"))
-                    .awaitSuccess()
-                    .parseAs<GithubRelease>()
+                if (arguments.isNightly) {
+                    // Nightly and stable share one repo; /releases/latest skips the nightly pre-releases.
+                    networkService.client
+                        .newCall(GET(releasesUrl))
+                        .awaitSuccess()
+                        .parseAs<List<GithubRelease>>()
+                        .firstOrNull { it.version.startsWith("r") }
+                } else {
+                    networkService.client
+                        .newCall(GET("$releasesUrl/latest"))
+                        .awaitSuccess()
+                        .parseAs<GithubRelease>()
+                }
             }
-        }
+        } ?: return null
 
         val downloadLink = getDownloadLink(release = release, isFoss = arguments.isFoss) ?: return null
 
         return Release(
             version = release.version,
-            info = release.info.substringBeforeLast("<!-->").replace(gitHubUsernameMentionRegex) { mention ->
+            info = release.info.orEmpty().substringBeforeLast("<!-->").replace(gitHubUsernameMentionRegex) { mention ->
                 "[${mention.value}](https://github.com/${mention.value.substring(1)})"
             },
             releaseLink = release.releaseLink,

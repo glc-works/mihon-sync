@@ -3,13 +3,12 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: Release tag (e.g. v0.21.3-sync.1)
+        description: Release tag, must equal v<versionName> (e.g. v0.21.3-sync.3)
         required: true
-        default: v0.21.3-sync.1
       prerelease:
         description: Mark as pre-release
         type: boolean
-        default: true
+        default: false
   push:
     tags:
       - 'v*-sync.*'
@@ -40,7 +39,13 @@ jobs:
             PRERELEASE="${{ inputs.prerelease }}"
           else
             TAG="${GITHUB_REF_NAME}"
-            PRERELEASE="true"
+            PRERELEASE="false"
+          fi
+          # The update checker compares the installed versionName with the tag.
+          VERSION_NAME="$(grep -oP '^\s*versionName = "\K[^"]+' app/build.gradle.kts)"
+          if [ "$TAG" != "v${VERSION_NAME}" ]; then
+            echo "::error::Tag ${TAG} does not match versionName v${VERSION_NAME} in app/build.gradle.kts"
+            exit 1
           fi
           echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
           echo "prerelease=${PRERELEASE}" >> "$GITHUB_OUTPUT"
@@ -65,13 +70,17 @@ jobs:
 
       - name: Build release APKs
         shell: bash
+        env:
+          KEY_STORE_PASSWORD: ${{ secrets.KEY_STORE_PASSWORD }}
+          ALIAS: ${{ secrets.ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
-          if [ -f "${{ runner.temp }}/release.keystore" ]; then
+          if [ -f "$RUNNER_TEMP/release.keystore" ]; then
             export MIHON_GITHUB_RELEASE=true
-            export storeFile="${{ runner.temp }}/release.keystore"
-            export storePassword="${{ secrets.KEY_STORE_PASSWORD }}"
-            export keyAlias="${{ secrets.ALIAS }}"
-            export keyPassword="${{ secrets.KEY_PASSWORD }}"
+            export storeFile="$RUNNER_TEMP/release.keystore"
+            export storePassword="$KEY_STORE_PASSWORD"
+            export keyAlias="$ALIAS"
+            export keyPassword="$KEY_PASSWORD"
           fi
           ./gradlew :app:assembleRelease -Pdist=ci
 

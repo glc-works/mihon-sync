@@ -223,7 +223,7 @@
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
 
-                <data android:scheme="id.glcode.mihonsync" />
+                <data android:scheme="${applicationId}" />
                 <data android:path="/oauth/callback" />
             </intent-filter>
         </activity>

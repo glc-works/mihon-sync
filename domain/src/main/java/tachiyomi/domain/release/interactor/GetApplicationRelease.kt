@@ -33,25 +33,28 @@ class GetApplicationRelease(
         // Removes prefixes like "r" or "v"
         val newVersion = versionTag.replace("[^\\d.]".toRegex(), "")
         return if (isNightly) {
-            // Nightly builds: based on releases in "mihonapp/mihon-preview" repo
-            // tagged as something like "r1234"
+            // Nightly builds: pre-releases tagged as something like "r1234"
             newVersion.toInt() > commitCount
         } else {
-            // Release builds: based on releases in "mihonapp/mihon" repo
-            // tagged as something like "v0.1.2"
-            val oldVersion = versionName.replace("[^\\d.]".toRegex(), "")
-
-            val newSemVer = newVersion.split(".").map { it.toInt() }
-            val oldSemVer = oldVersion.split(".").map { it.toInt() }
-
-            oldSemVer.mapIndexed { index, i ->
-                if (newSemVer[index] > i) {
-                    return true
-                }
-            }
-
-            false
+            // Release builds: the latest non-pre-release, tagged as something like "v0.1.2-sync.3"
+            compareStable(versionTag, versionName) > 0
         }
+    }
+
+    /** Orders upstream components first, then the sync revision, which is 0 when absent. */
+    private fun compareStable(a: String, b: String): Int {
+        val partsA = stableParts(a)
+        val partsB = stableParts(b)
+        val upstreamSize = maxOf(partsA.first.size, partsB.first.size)
+        val listA = partsA.first + List(upstreamSize - partsA.first.size) { 0 } + partsA.second
+        val listB = partsB.first + List(upstreamSize - partsB.first.size) { 0 } + partsB.second
+        return listA.zip(listB).firstOrNull { (x, y) -> x != y }?.let { (x, y) -> x.compareTo(y) } ?: 0
+    }
+
+    private fun stableParts(version: String): Pair<List<Int>, Int> {
+        val upstream = version.substringBefore("-").replace("[^\\d.]".toRegex(), "").split(".").map { it.toInt() }
+        val sync = syncRevisionRegex.find(version)?.groupValues?.get(1)?.toInt() ?: 0
+        return upstream to sync
     }
 
     data class Arguments(
@@ -67,5 +70,9 @@ class GetApplicationRelease(
         data class NewUpdate(val release: Release) : Result
         data object NoNewUpdate : Result
         data object OsTooOld : Result
+    }
+
+    private companion object {
+        val syncRevisionRegex = "-sync\\.(\\d+)".toRegex()
     }
 }
