@@ -1,60 +1,69 @@
 <div align="center">
 
-<a href="https://mihon.app">
-    <img src="./.github/assets/logo.png" alt="Mihon logo" title="Mihon logo" width="80"/>
+<a href="https://glc-works.github.io/mihon-sync/">
+    <img src="./.github/assets/logo.png" alt="Mihon Sync logo" title="Mihon Sync" width="80"/>
 </a>
 
-# Mihon [App](#)
+# Mihon Sync
 
-### Full-featured reader
-Discover and read manga, webtoons, comics, and more – easier than ever on your Android device.
+### Seamless multi-device sync & smooth source migration — a fork of [Mihon](https://github.com/mihonapp/mihon)
 
-[![Discord server](https://img.shields.io/discord/1195734228319617024.svg?label=&labelColor=6A7EC2&color=7389D8&logo=discord&logoColor=FFFFFF)](https://discord.gg/mihon)
-[![GitHub downloads](https://img.shields.io/github/downloads/mihonapp/mihon/total?label=downloads&labelColor=27303D&color=0D1117&logo=github&logoColor=FFFFFF&style=flat)](https://mihon.app/download)
+Read manga, webtoons, and comics across your Android phone and tablet with zero-server delta sync and full Mihon extension compatibility.
 
-[![CI](https://img.shields.io/github/actions/workflow/status/mihonapp/mihon/build.yml?labelColor=27303D)](https://github.com/mihonapp/mihon/actions/workflows/build_push.yml)
-[![License: Apache-2.0](https://img.shields.io/github/license/mihonapp/mihon?labelColor=27303D&color=0877d2)](/LICENSE)
-[![Translation status](https://img.shields.io/weblate/progress/mihon?labelColor=27303D&color=946300)](https://hosted.weblate.org/engage/mihon/)
+[![Download](https://img.shields.io/badge/Download-glc--works.github.io%2Fmihon--sync-C93B2B?style=for-the-badge)](https://glc-works.github.io/mihon-sync/)
+[![Releases](https://img.shields.io/github/v/release/glc-works/mihon-sync?include_prereleases&label=Release&style=for-the-badge&color=27303D)](https://github.com/glc-works/mihon-sync/releases)
 
-## Download
-
-[![Mihon Stable](https://img.shields.io/github/release/mihonapp/mihon.svg?maxAge=3600&label=Stable&labelColor=06599d&color=043b69)](https://mihon.app/download)
-[![Mihon Beta](https://img.shields.io/github/v/release/mihonapp/mihon-preview.svg?maxAge=3600&label=Beta&labelColor=2c2c47&color=1c1c39)](https://mihon.app/download)
-
-*Requires Android 8.0 or higher.*
-
-## Features
-
-<div align="left">
-
-* Local reading of content.
-* A configurable reader with multiple viewers, reading directions and other settings.
-* Tracker support: [MangaBaka](https://mangabaka.org), [MyAnimeList](https://myanimelist.net/), [AniList](https://anilist.co/), [Kitsu](https://kitsu.app/), [MangaUpdates](https://mangaupdates.com), [Shikimori](https://shikimori.one), [Bangumi](https://bgm.tv/), and [Hikka](https://hikka.io/) support.
-* Categories to organize your library.
-* Light and dark themes.
-* Schedule updating your library for new chapters.
-* Create backups locally to read offline or to your desired cloud service.
-* Plus much more...
+[![Build & Test](https://img.shields.io/github/actions/workflow/status/glc-works/mihon-sync/build.yml?branch=main&labelColor=27303D)](https://github.com/glc-works/mihon-sync/actions/workflows/build.yml)
+[![License: Apache-2.0](https://img.shields.io/github/license/glc-works/mihon-sync?labelColor=27303D&color=0877d2)](/LICENSE)
 
 </div>
 
-## Contributing
+> **Fork notice:** **Mihon Sync** is an independent public fork of [mihonapp/mihon](https://github.com/mihonapp/mihon) maintained by [GLC Works](https://github.com/glc-works). Please report bugs or sync-related issues in [this repository's issue tracker](https://github.com/glc-works/mihon-sync/issues) rather than upstream Mihon.
 
-[Code of conduct](./CODE_OF_CONDUCT.md) · [Contributing guide](./CONTRIBUTING.md)
+## Download
 
-Pull requests are welcome. For major changes, please open an issue first to discuss what you would like to change.
+- **Landing page (easiest on Android):** <https://glc-works.github.io/mihon-sync/>
+- **GitHub Releases:** <https://github.com/glc-works/mihon-sync/releases>
+- **Package ID:** `id.glcode.mihonsync` (installs cleanly side-by-side with official Mihon `app.mihon`)
+- **Requires:** Android 8.0 (API 26) or higher
 
-Before reporting a new issue, take a look at the [FAQ](https://mihon.app/docs/faq/general), the [changelog](https://mihon.app/changelogs/) and the already opened [issues](https://github.com/mihonapp/mihon/issues); if you got any questions, join our [Discord server](https://discord.gg/mihon).
+## What's Added Over Upstream Mihon
 
+### 1. Zero-Server Per-Device Delta Sync (`:sync`)
+- **No sync server required:** each device only writes to its own remote folder (`devices/<device_id>/head.json`, `ops/*.jsonl.gz`, and periodic `snapshot-*.jsonl.gz` compaction) — zero cross-device write races and `< 2 KB` gzipped deltas.
+- **Storage backends:**
+  - **1-click GLC Account → GLC Drive** (OIDC PKCE via `account.glcode.id`, with multi-mailbox selection and device token revocation on disconnect)
+  - **Custom WebDAV** (Basic Auth)
+  - **Custom S3-compatible** (AWS SigV4 — works with Cloudflare R2, MinIO, AWS S3, Backblaze B2, etc.)
+- **Encrypted credentials at rest:** tokens, passwords, and secret keys are stored with AndroidKeyStore AES-256-GCM.
+- **v1 Sync Scope:**
+  - Reading history (`read_at`, `read_duration`) + delete & clear-all tombstones (anti-zombie)
+  - Chapter progress (`read`, debounced mid-chapter `last_page_read`, `bookmark`) + LWW conflict protection + lightweight metadata stubs so history renders immediately on new devices
+  - Library favorites (+ un-favorite tombstones) & Categories (create, rename, reorder, delete)
+  - Extension Stores (`ExtensionStoreRepository`)
 
-### Repositories
+### 2. Smooth Source Migration (`MigrateMangaUseCase`)
+- Migrates **reading history** and mid-chapter **`last_page_read`** alongside read/bookmark flags and fetch dates.
+- Adds **fallback chapter matching** (`ChapterMigrationMatcher`) for unnumbered/special chapters (normalized title matching), single-chapter oneshots, and scanlator tie-breaking.
+- Isolates tracker and custom cover failures as non-fatal so chapter/history migration completes reliably.
+- Publishes a single atomic **`MANGA_MIGRATED`** sync event with a `MANGA_MIGRATED_FROM` tombstone so stale deltas from peer devices never resurrect the old source entry as a zombie.
 
-[![mihonapp/website - GitHub](https://github-stats-extended.vercel.app/api/pin/?username=mihonapp&repo=website&bg_color=161B22&text_color=c9d1d9&title_color=0877d2&icon_color=0877d2&border_radius=8&hide_border=true&description_lines_count=2)](https://github.com/mihonapp/website/)
-[![mihonapp/bitmap.kt - GitHub](https://github-stats-extended.vercel.app/api/pin/?username=mihonapp&repo=bitmap.kt&bg_color=161B22&text_color=c9d1d9&title_color=0877d2&icon_color=0877d2&border_radius=8&hide_border=true&description_lines_count=2)](https://github.com/mihonapp/bitmap.kt/)
+### 3. Low-Conflict Architecture & 100% Extension Compatibility
+- **Zero edits** to `:source-api`, `:domain`, `:data`, `NetworkHelper`/Cloudflare, `MetroInjektRegistrar` (7 `Injekt` bindings), `ExtensionLoader`, core `.sqm` migrations, or `.tachibk` backup/restore.
+- Isolated into `:sync`, `:i18n-fork`, `gradle/fork.versions.toml`, and a separate local SQLite database (`sync_state.db`) using Metro `@ContributesBinding(replaces = [...])` repository decorators and minimal `// FORK -->` hooks in `:app`.
+- Upstream Mihon Firebase/Crashlytics telemetry is disabled by default for the fork package.
 
-### Credits
+## Quick Setup
 
-Thank you to all the people who have contributed!
+1. Install **Mihon Sync** from <https://glc-works.github.io/mihon-sync/>.
+2. Open **Settings → Cloud Sync** and tap **Sign in with GLC Account** (or configure Custom WebDAV / S3).
+3. Sign in with the same account on your tablet or second Android device — library, categories, reading history, and exact page progress sync automatically.
+
+## Upstream & Credits
+
+Mihon Sync builds directly on top of the incredible work of the **[Mihon Open Source Project](https://github.com/mihonapp/mihon)** and its contributors.
+
+<div align="center">
 
 <a href="https://github.com/mihonapp/mihon/graphs/contributors">
     <img src="https://contrib.rocks/image?repo=mihonapp/mihon" alt="Mihon app contributors" title="Mihon app contributors" width="800"/>
@@ -62,13 +71,14 @@ Thank you to all the people who have contributed!
 
 ### Disclaimer
 
-The developer(s) of this application does not have any affiliation with the content providers available, and this application hosts zero content.
+The developers of this application have no affiliation with any content providers, and this application hosts zero content.
 
 ### License
 
 <pre>
 Copyright © 2015 Javier Tomás
 Copyright © 2024 Mihon Open Source Project
+Copyright © 2026 GLC Works (Mihon Sync modifications)
 
 Licensed under the Apache License, Version 2.0 (the "License");
 you may not use this file except in compliance with the License.
