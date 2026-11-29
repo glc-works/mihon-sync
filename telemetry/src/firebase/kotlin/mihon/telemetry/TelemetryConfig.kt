@@ -65,6 +65,8 @@ object TelemetryConfig {
     }
 }
 
-private val MIHON_PACKAGES = hashSetOf("app.mihon", "app.mihon.debug")
+// FORK -->
+private val MIHON_PACKAGES = hashSetOf("id.glcode.mihonsync", "id.glcode.mihonsync.debug")
 private const val MIHON_CERTIFICATE_FINGERPRINT =
-    "9A:DD:65:5A:78:E9:6C:4E:C7:A5:3E:F8:9D:CC:B5:57:CB:5D:76:74:89:FA:C5:E7:85:D6:71:A5:A7:5D:4D:A2"
+    "50:16:5A:84:66:F6:FF:B3:69:71:C7:A7:51:1D:E8:6E:64:BE:3D:1F:AC:4B:85:B6:1F:F5:2B:D7:A9:48:E6:55"
+// <-- FORK

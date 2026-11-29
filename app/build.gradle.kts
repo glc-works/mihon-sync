@@ -22,15 +22,12 @@ plugins {
     alias(libs.plugins.apollo)
 }
 
-// FORK -->
-val useForkTelemetry = false
-if (useForkTelemetry && Config.includeTelemetry) {
+if (Config.includeTelemetry) {
     pluginManager.apply {
         apply(libs.plugins.google.services.get().pluginId)
         apply(libs.plugins.firebase.crashlytics.get().pluginId)
     }
 }
-// <-- FORK
 
 val keystorePropertiesFile = layout.settingsDirectory.file("keystore.properties").asFile
 
@@ -45,9 +42,7 @@ android {
         versionCode = 39
         versionName = "0.21.3"
 
-        // FORK -->
-        buildConfigField("boolean", "TELEMETRY_INCLUDED", "$useForkTelemetry")
-        // <-- FORK
+        buildConfigField("boolean", "TELEMETRY_INCLUDED", "${Config.includeTelemetry}")
         buildConfigField("boolean", "UPDATER_ENABLED", "${Config.enableUpdater}")
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
@@ -116,15 +111,13 @@ android {
             matchingFallbacks.addAll(commonMatchingFallbacks)
         }
 
-        // FORK -->
-        if (useForkTelemetry && Config.includeTelemetry) {
+        if (Config.includeTelemetry) {
             configureEach {
                 configure<CrashlyticsExtension> {
                     mappingFileUploadEnabled = Config.uploadCrashlyticsMapping
                 }
             }
         }
-        // <-- FORK
     }
 
     sourceSets {
