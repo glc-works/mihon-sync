@@ -110,6 +110,11 @@ class App : Application(), DefaultLifecycleObserver, SingletonImageLoader.Factor
     @Inject @AppCoroutineScope
     private lateinit var scope: CoroutineScope
 
+    // FORK -->
+    @Inject
+    private lateinit var syncCoordinator: mihon.sync.engine.SyncCoordinator
+    // <-- FORK
+
     private val disableIncognitoReceiver = DisableIncognitoReceiver()
 
     @SuppressLint("LaunchActivityFromNotification")
@@ -200,6 +205,10 @@ class App : Application(), DefaultLifecycleObserver, SingletonImageLoader.Factor
         }
 
         initializeMigrator()
+
+        // FORK -->
+        syncCoordinator.start()
+        // <-- FORK
     }
 
     private fun initializeMigrator() {
@@ -262,10 +271,16 @@ class App : Application(), DefaultLifecycleObserver, SingletonImageLoader.Factor
 
     override fun onStart(owner: LifecycleOwner) {
         SecureActivityDelegate.onApplicationStart(this)
+        // FORK -->
+        syncCoordinator.onAppForeground()
+        // <-- FORK
     }
 
     override fun onStop(owner: LifecycleOwner) {
         SecureActivityDelegate.onApplicationStopped(this)
+        // FORK -->
+        syncCoordinator.onAppBackground()
+        // <-- FORK
     }
 
     override fun getPackageName(): String {

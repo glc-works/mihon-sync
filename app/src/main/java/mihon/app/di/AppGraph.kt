@@ -44,6 +44,10 @@ import mihon.core.metro.IsDebugBuild
 import mihon.data.cache.ChapterCache
 import mihon.domain.extension.interactor.GetExtensionStoreCountAsFlow
 import mihon.domain.extension.repository.ExtensionStoreRepository
+import mihon.feature.sync.SyncOAuthCallbackActivity
+import mihon.sync.config.SyncPreferences
+import mihon.sync.engine.SyncCoordinator
+import mihon.sync.engine.SyncWorkerInjector
 import nl.adaptivity.xmlutil.serialization.XML
 import tachiyomi.domain.backup.service.BackupPreferences
 import tachiyomi.domain.category.interactor.GetCategories
@@ -60,7 +64,7 @@ import tachiyomi.domain.track.interactor.UpsertTrack
     scope = AppScope::class,
     bindingContainers = [AppBindings::class],
 )
-interface AppGraph : ViewModelGraph {
+interface AppGraph : ViewModelGraph, SyncWorkerInjector {
     fun inject(app: App)
     fun inject(mainActivity: MainActivity)
     fun inject(readerActivity: ReaderActivity)
@@ -74,6 +78,10 @@ interface AppGraph : ViewModelGraph {
     fun inject(notificationReceiver: NotificationReceiver)
     fun inject(notificationReceiver: SecureActivityDelegateImpl)
     fun inject(extensionInstallActivity: ExtensionInstallActivity)
+
+    // FORK -->
+    fun inject(syncOAuthCallbackActivity: SyncOAuthCallbackActivity)
+    // <-- FORK
 
     val context: Context
 
@@ -91,6 +99,11 @@ interface AppGraph : ViewModelGraph {
     val privacyPreferences: PrivacyPreferences
     val securityPreferences: SecurityPreferences
     val downloadPreferences: DownloadPreferences
+
+    // FORK -->
+    val syncPreferences: SyncPreferences
+    val syncCoordinator: SyncCoordinator
+    // <-- FORK
 
     val crashLogUtil: CrashLogUtil
 

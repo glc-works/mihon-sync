@@ -1,0 +1,628 @@
+package mihon.feature.sync
+
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.widget.Toast
+import androidx.browser.customtabs.CustomTabsIntent
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.ListItem
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.rememberTopAppBarState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.unit.dp
+import androidx.navigation3.runtime.NavKey
+import eu.kanade.presentation.components.AppBar
+import eu.kanade.tachiyomi.BuildConfig
+import kotlinx.coroutines.launch
+import kotlinx.serialization.Serializable
+import mihon.app.di.appGraph
+import mihon.core.navigation.LocalNavigator
+import mihon.sync.config.SyncPreferences
+import mihon.sync.model.SyncBackendType
+import tachiyomi.presentation.core.components.material.Scaffold
+import tachiyomi.presentation.core.util.collectAsState
+import java.text.DateFormat
+import java.util.Date
+import mihon.i18n.fork.R as ForkR
+
+@Serializable
+data object SettingsSyncScreen : NavKey {
+
+    @Composable
+    fun Content() {
+        val context = LocalContext.current
+        val navigator = LocalNavigator.current
+        val scope = rememberCoroutineScope()
+        val coordinator = remember { context.appGraph.syncCoordinator }
+        val preferences = remember { context.appGraph.syncPreferences }
+
+        val status by coordinator.status.collectAsState()
+        val pendingMailboxes by coordinator.pendingMailboxSelection.collectAsState()
+        val autoSync by preferences.autoSyncEnabled.collectAsState()
+        val deviceName by preferences.deviceName.collectAsState()
+        val remotePrefix by preferences.remotePrefix.collectAsState()
+
+        var showGlcConfigDialog by remember { mutableStateOf(false) }
+        var showWebDavDialog by remember { mutableStateOf(false) }
+        var showS3Dialog by remember { mutableStateOf(false) }
+        var showDeviceNameDialog by remember { mutableStateOf(false) }
+
+        val topBarState = rememberTopAppBarState()
+
+        Scaffold(
+            topBarScrollBehavior = TopAppBarDefaults.pinnedScrollBehavior(topBarState),
+            topBar = { scrollBehavior ->
+                AppBar(
+                    title = stringResource(ForkR.string.pref_category_sync),
+                    navigateUp = navigator::pop,
+                    scrollBehavior = scrollBehavior,
+                )
+            },
+        ) { contentPadding ->
+            LazyColumn(
+                contentPadding = contentPadding,
+                modifier = Modifier.padding(horizontal = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                item {
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Card(modifier = Modifier.fillMaxWidth()) {
+                        Column(
+                            modifier = Modifier.padding(16.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            Text(
+                                text = stringResource(ForkR.string.sync_status_title),
+                                style = MaterialTheme.typography.titleMedium,
+                            )
+                            val connectionText = when {
+                                status.isSyncing -> stringResource(ForkR.string.sync_status_syncing)
+                                status.backend == SyncBackendType.GLC_DRIVE ->
+                                    stringResource(ForkR.string.sync_status_connected_glc, status.accountLabel)
+                                status.backend == SyncBackendType.CUSTOM_WEBDAV ->
+                                    stringResource(ForkR.string.sync_status_connected_webdav, status.accountLabel)
+                                status.backend == SyncBackendType.CUSTOM_S3 ->
+                                    stringResource(ForkR.string.sync_status_connected_s3, status.accountLabel)
+                                else -> stringResource(ForkR.string.sync_status_not_configured)
+                            }
+                            Text(text = connectionText, style = MaterialTheme.typography.bodyMedium)
+
+                            val lastSyncText = if (status.lastSyncAtMs > 0L) {
+                                val formatted = DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT)
+                                    .format(Date(status.lastSyncAtMs))
+                                stringResource(ForkR.string.sync_last_synced, formatted)
+                            } else {
+                                stringResource(ForkR.string.sync_never_synced)
+                            }
+                            Text(
+                                text = lastSyncText,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+
+                            if (status.isConnected) {
+                                Text(
+                                    text = stringResource(ForkR.string.sync_pending_ops, status.pendingOutboxCount),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+
+                            status.lastError?.let { err ->
+                                Text(
+                                    text = stringResource(ForkR.string.sync_error_prefix, err),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.error,
+                                )
+                            }
+
+                            if (status.isConnected) {
+                                Spacer(modifier = Modifier.height(6.dp))
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Button(
+                                        enabled = !status.isSyncing,
+                                        onClick = { scope.launch { coordinator.syncNow() } },
+                                    ) {
+                                        if (status.isSyncing) {
+                                            CircularProgressIndicator(
+                                                modifier = Modifier.height(16.dp),
+                                                strokeWidth = 2.dp,
+                                            )
+                                        } else {
+                                            Text(stringResource(ForkR.string.sync_action_now))
+                                        }
+                                    }
+                                    OutlinedButton(
+                                        enabled = !status.isSyncing,
+                                        onClick = {
+                                            scope.launch {
+                                                coordinator.disconnect()
+                                                Toast.makeText(
+                                                    context,
+                                                    ForkR.string.sync_disconnected_toast,
+                                                    Toast.LENGTH_SHORT,
+                                                ).show()
+                                            }
+                                        },
+                                    ) {
+                                        Text(stringResource(ForkR.string.sync_action_disconnect))
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                item {
+                    ListItem(
+                        headlineContent = { Text(stringResource(ForkR.string.sync_auto_enabled)) },
+                        supportingContent = { Text(stringResource(ForkR.string.sync_auto_enabled_summary)) },
+                        trailingContent = {
+                            Switch(
+                                checked = autoSync,
+                                onCheckedChange = { enabled ->
+                                    preferences.autoSyncEnabled.set(enabled)
+                                    coordinator.updatePeriodicSchedule()
+                                },
+                            )
+                        },
+                    )
+                    HorizontalDivider()
+                }
+
+                item {
+                    Text(
+                        text = stringResource(ForkR.string.sync_provider_section),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                }
+
+                item {
+                    ListItem(
+                        headlineContent = { Text(stringResource(ForkR.string.sync_glc_login)) },
+                        supportingContent = { Text(stringResource(ForkR.string.sync_glc_login_summary)) },
+                        modifier = Modifier.clickable {
+                            val result = coordinator.beginGlcOidcSignIn()
+                            result.onSuccess { authUrl ->
+                                openAuthUrl(context, authUrl)
+                            }.onFailure {
+                                Toast.makeText(
+                                    context,
+                                    ForkR.string.sync_error_client_id_missing,
+                                    Toast.LENGTH_LONG,
+                                ).show()
+                                showGlcConfigDialog = true
+                            }
+                        },
+                    )
+                }
+
+                item {
+                    ListItem(
+                        headlineContent = { Text(stringResource(ForkR.string.sync_glc_config)) },
+                        supportingContent = { Text(stringResource(ForkR.string.sync_glc_config_summary)) },
+                        modifier = Modifier.clickable { showGlcConfigDialog = true },
+                    )
+                }
+
+                item {
+                    ListItem(
+                        headlineContent = { Text(stringResource(ForkR.string.sync_custom_webdav)) },
+                        supportingContent = { Text(stringResource(ForkR.string.sync_custom_webdav_summary)) },
+                        modifier = Modifier.clickable { showWebDavDialog = true },
+                    )
+                }
+
+                item {
+                    ListItem(
+                        headlineContent = { Text(stringResource(ForkR.string.sync_custom_s3)) },
+                        supportingContent = { Text(stringResource(ForkR.string.sync_custom_s3_summary)) },
+                        modifier = Modifier.clickable { showS3Dialog = true },
+                    )
+                    HorizontalDivider()
+                }
+
+                item {
+                    ListItem(
+                        headlineContent = { Text(stringResource(ForkR.string.sync_device_name)) },
+                        supportingContent = { Text("$deviceName · /$remotePrefix") },
+                        modifier = Modifier.clickable { showDeviceNameDialog = true },
+                    )
+                    Spacer(modifier = Modifier.height(16.dp))
+                }
+            }
+        }
+
+        if (showGlcConfigDialog) {
+            GlcConfigDialog(
+                preferences = preferences,
+                onDismiss = { showGlcConfigDialog = false },
+                onSave = { issuer, panelUrl, clientId ->
+                    preferences.glcIssuerUrl.set(issuer.trim().ifEmpty { SyncPreferences.DEFAULT_GLC_ISSUER })
+                    preferences.glcPanelUrl.set(panelUrl.trim().ifEmpty { SyncPreferences.DEFAULT_GLC_PANEL_URL })
+                    preferences.glcClientId.set(clientId.trim())
+                    showGlcConfigDialog = false
+                },
+            )
+        }
+
+        if (showWebDavDialog) {
+            WebDavConfigDialog(
+                initialUrl = preferences.webdavUrl.get(),
+                initialUsername = preferences.webdavUsername.get(),
+                initialPrefix = preferences.remotePrefix.get(),
+                onDismiss = { showWebDavDialog = false },
+                onConnect = { url, username, password, prefix ->
+                    scope.launch {
+                        val res = coordinator.configureCustomWebDav(url, username, password, prefix)
+                        if (res.isSuccess) {
+                            Toast.makeText(context, ForkR.string.sync_connected_toast, Toast.LENGTH_SHORT).show()
+                            showWebDavDialog = false
+                        } else {
+                            Toast.makeText(
+                                context,
+                                context.getString(
+                                    ForkR.string.sync_error_prefix,
+                                    res.exceptionOrNull()?.message.orEmpty(),
+                                ),
+                                Toast.LENGTH_LONG,
+                            ).show()
+                        }
+                    }
+                },
+            )
+        }
+
+        if (showS3Dialog) {
+            S3ConfigDialog(
+                preferences = preferences,
+                onDismiss = { showS3Dialog = false },
+                onConnect = { endpoint, bucket, region, accessKey, secretKey, prefix, pathStyle ->
+                    scope.launch {
+                        val res = coordinator.configureCustomS3(
+                            endpoint = endpoint,
+                            bucket = bucket,
+                            region = region,
+                            accessKeyId = accessKey,
+                            secretAccessKey = secretKey,
+                            prefix = prefix,
+                            pathStyle = pathStyle,
+                        )
+                        if (res.isSuccess) {
+                            Toast.makeText(context, ForkR.string.sync_connected_toast, Toast.LENGTH_SHORT).show()
+                            showS3Dialog = false
+                        } else {
+                            Toast.makeText(
+                                context,
+                                context.getString(
+                                    ForkR.string.sync_error_prefix,
+                                    res.exceptionOrNull()?.message.orEmpty(),
+                                ),
+                                Toast.LENGTH_LONG,
+                            ).show()
+                        }
+                    }
+                },
+            )
+        }
+
+        if (showDeviceNameDialog) {
+            DeviceMetaDialog(
+                initialName = deviceName,
+                initialPrefix = remotePrefix,
+                onDismiss = { showDeviceNameDialog = false },
+                onSave = { name, prefix ->
+                    if (name.isNotBlank()) preferences.deviceName.set(name.trim())
+                    preferences.remotePrefix.set(prefix.trim().ifEmpty { SyncPreferences.DEFAULT_PREFIX })
+                    showDeviceNameDialog = false
+                },
+            )
+        }
+
+        pendingMailboxes?.let { pending ->
+            AlertDialog(
+                onDismissRequest = { coordinator.dismissMailboxSelection() },
+                title = { Text(stringResource(ForkR.string.sync_choose_mailbox)) },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        pending.mailboxes.forEach { option ->
+                            OutlinedButton(
+                                modifier = Modifier.fillMaxWidth(),
+                                onClick = {
+                                    scope.launch {
+                                        coordinator.completeMailboxSelection(
+                                            mailboxAddress = option.address,
+                                            appVersion = BuildConfig.VERSION_NAME,
+                                        )
+                                    }
+                                },
+                            ) {
+                                Text(
+                                    text = if (!option.tenant.isNullOrBlank()) {
+                                        "${option.address} (${option.tenant})"
+                                    } else {
+                                        option.address
+                                    },
+                                )
+                            }
+                        }
+                    }
+                },
+                confirmButton = {},
+                dismissButton = {
+                    TextButton(onClick = { coordinator.dismissMailboxSelection() }) {
+                        Text(stringResource(ForkR.string.sync_cancel))
+                    }
+                },
+            )
+        }
+    }
+
+    private fun openAuthUrl(context: Context, url: String) {
+        val uri = Uri.parse(url)
+        runCatching {
+            CustomTabsIntent.Builder().build().launchUrl(context, uri)
+        }.onFailure {
+            context.startActivity(Intent(Intent.ACTION_VIEW, uri))
+        }
+    }
+}
+
+@Composable
+private fun GlcConfigDialog(
+    preferences: SyncPreferences,
+    onDismiss: () -> Unit,
+    onSave: (issuer: String, panelUrl: String, clientId: String) -> Unit,
+) {
+    var issuer by remember { mutableStateOf(preferences.glcIssuerUrl.get()) }
+    var panelUrl by remember { mutableStateOf(preferences.glcPanelUrl.get()) }
+    var clientId by remember { mutableStateOf(preferences.glcClientId.get()) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(ForkR.string.sync_glc_config)) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(
+                    value = issuer,
+                    onValueChange = { issuer = it },
+                    label = { Text(stringResource(ForkR.string.sync_field_issuer)) },
+                    singleLine = true,
+                )
+                OutlinedTextField(
+                    value = panelUrl,
+                    onValueChange = { panelUrl = it },
+                    label = { Text(stringResource(ForkR.string.sync_field_panel_url)) },
+                    singleLine = true,
+                )
+                OutlinedTextField(
+                    value = clientId,
+                    onValueChange = { clientId = it },
+                    label = { Text(stringResource(ForkR.string.sync_field_client_id)) },
+                    singleLine = true,
+                )
+            }
+        },
+        confirmButton = {
+            Button(onClick = { onSave(issuer, panelUrl, clientId) }) {
+                Text(stringResource(ForkR.string.sync_save_and_connect))
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text(stringResource(ForkR.string.sync_cancel)) }
+        },
+    )
+}
+
+@Composable
+private fun WebDavConfigDialog(
+    initialUrl: String,
+    initialUsername: String,
+    initialPrefix: String,
+    onDismiss: () -> Unit,
+    onConnect: (url: String, username: String, password: String, prefix: String) -> Unit,
+) {
+    var url by remember { mutableStateOf(initialUrl) }
+    var username by remember { mutableStateOf(initialUsername) }
+    var password by remember { mutableStateOf("") }
+    var prefix by remember { mutableStateOf(initialPrefix) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(ForkR.string.sync_custom_webdav)) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(
+                    value = url,
+                    onValueChange = { url = it },
+                    label = { Text(stringResource(ForkR.string.sync_field_url)) },
+                    singleLine = true,
+                )
+                OutlinedTextField(
+                    value = username,
+                    onValueChange = { username = it },
+                    label = { Text(stringResource(ForkR.string.sync_field_username)) },
+                    singleLine = true,
+                )
+                OutlinedTextField(
+                    value = password,
+                    onValueChange = { password = it },
+                    label = { Text(stringResource(ForkR.string.sync_field_password)) },
+                    visualTransformation = PasswordVisualTransformation(),
+                    singleLine = true,
+                )
+                OutlinedTextField(
+                    value = prefix,
+                    onValueChange = { prefix = it },
+                    label = { Text(stringResource(ForkR.string.sync_remote_prefix)) },
+                    singleLine = true,
+                )
+            }
+        },
+        confirmButton = {
+            Button(onClick = { onConnect(url, username, password, prefix) }) {
+                Text(stringResource(ForkR.string.sync_save_and_connect))
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text(stringResource(ForkR.string.sync_cancel)) }
+        },
+    )
+}
+
+@Composable
+private fun S3ConfigDialog(
+    preferences: SyncPreferences,
+    onDismiss: () -> Unit,
+    onConnect: (
+        endpoint: String,
+        bucket: String,
+        region: String,
+        accessKey: String,
+        secretKey: String,
+        prefix: String,
+        pathStyle: Boolean,
+    ) -> Unit,
+) {
+    var endpoint by remember { mutableStateOf(preferences.s3Endpoint.get()) }
+    var bucket by remember { mutableStateOf(preferences.s3Bucket.get()) }
+    var region by remember { mutableStateOf(preferences.s3Region.get()) }
+    var accessKey by remember { mutableStateOf(preferences.s3AccessKeyId.get()) }
+    var secretKey by remember { mutableStateOf("") }
+    var prefix by remember { mutableStateOf(preferences.remotePrefix.get()) }
+    var pathStyle by remember { mutableStateOf(preferences.s3PathStyle.get()) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(ForkR.string.sync_custom_s3)) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(
+                    value = endpoint,
+                    onValueChange = { endpoint = it },
+                    label = { Text(stringResource(ForkR.string.sync_field_endpoint)) },
+                    singleLine = true,
+                )
+                OutlinedTextField(
+                    value = bucket,
+                    onValueChange = { bucket = it },
+                    label = { Text(stringResource(ForkR.string.sync_field_bucket)) },
+                    singleLine = true,
+                )
+                OutlinedTextField(
+                    value = region,
+                    onValueChange = { region = it },
+                    label = { Text(stringResource(ForkR.string.sync_field_region)) },
+                    singleLine = true,
+                )
+                OutlinedTextField(
+                    value = accessKey,
+                    onValueChange = { accessKey = it },
+                    label = { Text(stringResource(ForkR.string.sync_field_access_key)) },
+                    singleLine = true,
+                )
+                OutlinedTextField(
+                    value = secretKey,
+                    onValueChange = { secretKey = it },
+                    label = { Text(stringResource(ForkR.string.sync_field_secret_key)) },
+                    visualTransformation = PasswordVisualTransformation(),
+                    singleLine = true,
+                )
+                OutlinedTextField(
+                    value = prefix,
+                    onValueChange = { prefix = it },
+                    label = { Text(stringResource(ForkR.string.sync_remote_prefix)) },
+                    singleLine = true,
+                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.clickable { pathStyle = !pathStyle },
+                ) {
+                    Checkbox(checked = pathStyle, onCheckedChange = { pathStyle = it })
+                    Text(stringResource(ForkR.string.sync_field_path_style))
+                }
+            }
+        },
+        confirmButton = {
+            Button(onClick = { onConnect(endpoint, bucket, region, accessKey, secretKey, prefix, pathStyle) }) {
+                Text(stringResource(ForkR.string.sync_save_and_connect))
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text(stringResource(ForkR.string.sync_cancel)) }
+        },
+    )
+}
+
+@Composable
+private fun DeviceMetaDialog(
+    initialName: String,
+    initialPrefix: String,
+    onDismiss: () -> Unit,
+    onSave: (name: String, prefix: String) -> Unit,
+) {
+    var name by remember { mutableStateOf(initialName) }
+    var prefix by remember { mutableStateOf(initialPrefix) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(ForkR.string.sync_device_name)) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(
+                    value = name,
+                    onValueChange = { name = it },
+                    label = { Text(stringResource(ForkR.string.sync_device_name)) },
+                    singleLine = true,
+                )
+                OutlinedTextField(
+                    value = prefix,
+                    onValueChange = { prefix = it },
+                    label = { Text(stringResource(ForkR.string.sync_remote_prefix)) },
+                    singleLine = true,
+                )
+            }
+        },
+        confirmButton = {
+            Button(onClick = { onSave(name, prefix) }) {
+                Text(stringResource(ForkR.string.sync_save_and_connect))
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text(stringResource(ForkR.string.sync_cancel)) }
+        },
+    )
+}

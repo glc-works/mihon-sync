@@ -220,6 +220,10 @@ dependencies {
     implementation(projects.presentationCore)
     implementation(projects.presentationWidget)
     implementation(projects.telemetry)
+    // FORK -->
+    implementation(projects.i18nFork)
+    implementation(projects.sync)
+    // <-- FORK
 
     // Compose
     implementation(libs.androidx.activity.compose)

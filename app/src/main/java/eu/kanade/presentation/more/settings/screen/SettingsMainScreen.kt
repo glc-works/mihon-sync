@@ -148,7 +148,7 @@ data object SettingsMainScreen : NavKey {
                         CompositionLocalProvider(LocalContentColor provides contentColor) {
                             TextPreferenceWidget(
                                 modifier = modifier,
-                                title = stringResource(item.titleRes),
+                                title = item.formatTitle(),
                                 subtitle = item.formatSubtitle(),
                                 icon = item.icon,
                                 onPreferenceClick = { navigator.navigate(item.screen, twoPane) },
@@ -166,7 +166,8 @@ data object SettingsMainScreen : NavKey {
     }
 
     private data class Item(
-        val titleRes: StringResource,
+        val titleRes: StringResource? = null,
+        val formatTitle: @Composable () -> String = { titleRes?.let { stringResource(it) }.orEmpty() },
         val subtitleRes: StringResource? = null,
         val formatSubtitle: @Composable () -> String? = { subtitleRes?.let { stringResource(it) } },
         val icon: ImageVector,
@@ -216,6 +217,14 @@ data object SettingsMainScreen : NavKey {
             icon = MaterialSymbols.Rounded.Storage,
             screen = SettingsDataScreen,
         ),
+        // FORK -->
+        Item(
+            formatTitle = { androidx.compose.ui.res.stringResource(mihon.i18n.fork.R.string.pref_category_sync) },
+            formatSubtitle = { androidx.compose.ui.res.stringResource(mihon.i18n.fork.R.string.pref_sync_summary) },
+            icon = MaterialSymbols.Rounded.Sync,
+            screen = mihon.feature.sync.SettingsSyncScreen,
+        ),
+        // <-- FORK
         Item(
             titleRes = MR.strings.pref_category_security,
             subtitleRes = MR.strings.pref_security_summary,
