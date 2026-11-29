@@ -77,7 +77,9 @@ data object SettingsDataScreen : SearchableSettings {
 
     val restorePreferenceKeyString = MR.strings.label_backup
 
-    const val HELP_URL = "https://mihon.app/docs/faq/storage"
+    // FORK -->
+    const val HELP_URL = "https://glc-works.github.io/mihon-sync/#migrate"
+    // <-- FORK
 
     @ReadOnlyComposable
     @Composable

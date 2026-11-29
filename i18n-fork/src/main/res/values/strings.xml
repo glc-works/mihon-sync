@@ -46,4 +46,8 @@
     <string name="sync_disconnected_toast">Sync disconnected</string>
     <string name="sync_error_prefix">Error: %1$s</string>
     <string name="sync_error_client_id_missing">Set a GLC OIDC Client ID first (create a public PKCE app at account.glcode.id/developer)</string>
+    <string name="sync_migrate_mihon_title">Migrate from Mihon (.tachibk)</string>
+    <string name="sync_migrate_mihon_summary">Pick a Mihon backup (.tachibk) to import library, history, categories &amp; repos — then auto-sync to your cloud</string>
+    <string name="sync_onboarding_cloud_title">Already using Mihon Sync on another device?</string>
+    <string name="sync_onboarding_cloud_action">Sign in with Cloud Sync</string>
 </resources>

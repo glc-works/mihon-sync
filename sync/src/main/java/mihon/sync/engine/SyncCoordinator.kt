@@ -97,6 +97,16 @@ class SyncCoordinator(
         }
     }
 
+    fun onBackupRestored() {
+        if (preferences.backendType.get() == SyncBackendType.NONE) return
+        scope.launch {
+            runCatching { engine.reseedLocalState() }
+                .onFailure { e -> logcat(LogPriority.WARN, e) { "Failed to reseed sync state after backup restore" } }
+            refreshStatus()
+            syncNow()
+        }
+    }
+
     fun scheduleDebouncedSync() {
         scheduledPushJob?.cancel()
         scheduledPushJob = scope.launch {

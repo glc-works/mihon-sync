@@ -87,6 +87,11 @@ class SyncEngine(
         )
     }
 
+    suspend fun reseedLocalState() = syncMutex.withLock {
+        seedLocalSnapshotToOutbox()
+        syncDb.setMeta(SyncStateDatabase.META_BOOTSTRAPPED, "1")
+    }
+
     private suspend fun pushLocalOutbox(storage: SyncRemoteStorage): Pair<Int, Boolean> {
         val pending = syncDb.getPendingOutbox()
         if (pending.isEmpty()) return 0 to false

@@ -4,6 +4,8 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.browser.customtabs.CustomTabsIntent
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -49,6 +51,7 @@ import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
 import mihon.app.di.appGraph
 import mihon.core.navigation.LocalNavigator
+import mihon.core.navigation.RestoreBackupRoute
 import mihon.sync.config.SyncPreferences
 import mihon.sync.model.SyncBackendType
 import tachiyomi.presentation.core.components.material.Scaffold
@@ -78,6 +81,19 @@ data object SettingsSyncScreen : NavKey {
         var showWebDavDialog by remember { mutableStateOf(false) }
         var showS3Dialog by remember { mutableStateOf(false) }
         var showDeviceNameDialog by remember { mutableStateOf(false) }
+
+        val chooseMihonBackup = rememberLauncherForActivityResult(
+            ActivityResultContracts.OpenDocument(),
+        ) { uri ->
+            if (uri == null) return@rememberLauncherForActivityResult
+            runCatching {
+                context.contentResolver.takePersistableUriPermission(
+                    uri,
+                    Intent.FLAG_GRANT_READ_URI_PERMISSION,
+                )
+            }
+            navigator.push(RestoreBackupRoute(uri.toString()))
+        }
 
         val topBarState = rememberTopAppBarState()
 
@@ -251,6 +267,17 @@ data object SettingsSyncScreen : NavKey {
                         headlineContent = { Text(stringResource(ForkR.string.sync_custom_s3)) },
                         supportingContent = { Text(stringResource(ForkR.string.sync_custom_s3_summary)) },
                         modifier = Modifier.clickable { showS3Dialog = true },
+                    )
+                    HorizontalDivider()
+                }
+
+                item {
+                    ListItem(
+                        headlineContent = { Text(stringResource(ForkR.string.sync_migrate_mihon_title)) },
+                        supportingContent = { Text(stringResource(ForkR.string.sync_migrate_mihon_summary)) },
+                        modifier = Modifier.clickable {
+                            chooseMihonBackup.launch(arrayOf("*/*"))
+                        },
                     )
                     HorizontalDivider()
                 }

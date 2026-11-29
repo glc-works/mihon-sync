@@ -77,7 +77,9 @@ data object SettingsTrackingScreen : SearchableSettings {
     @Composable
     override fun RowScope.AppBarAction() {
         val uriHandler = LocalUriHandler.current
-        IconButton(onClick = { uriHandler.openUri("https://mihon.app/docs/guides/tracking") }) {
+        // FORK -->
+        IconButton(onClick = { uriHandler.openUri("https://glc-works.github.io/mihon-sync/#faq") }) {
+            // <-- FORK
             Icon(
                 imageVector = MaterialSymbols.AutoMirroredRounded.Help,
                 contentDescription = stringResource(MR.strings.tracking_guide),

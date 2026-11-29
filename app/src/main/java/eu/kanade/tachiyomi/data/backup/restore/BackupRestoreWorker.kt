@@ -24,6 +24,7 @@ import kotlinx.coroutines.withContext
 import logcat.LogPriority
 import mihon.app.di.AppGraph
 import mihon.core.metro.metroGraph
+import mihon.sync.engine.SyncCoordinator
 import tachiyomi.core.common.i18n.stringResource
 import tachiyomi.core.common.util.system.logcat
 import tachiyomi.i18n.MR
@@ -36,6 +37,10 @@ class BackupRestoreWorker(private val context: Context, workerParams: WorkerPara
     @Inject private lateinit var backupRestorerFactory: BackupRestorer.Factory
 
     @Inject private lateinit var notifier: BackupNotifier
+
+    // FORK -->
+    @Inject private lateinit var syncCoordinator: SyncCoordinator
+    // <-- FORK
 
     override suspend fun doWork(): Result {
         graph.inject(this)
@@ -55,6 +60,9 @@ class BackupRestoreWorker(private val context: Context, workerParams: WorkerPara
             withContext(Dispatchers.IO) {
                 backupRestorerFactory.create(notifier = notifier, isSync = isSync).restore(uri, options)
             }
+            // FORK -->
+            syncCoordinator.onBackupRestored()
+            // <-- FORK
             Result.success()
         } catch (e: Exception) {
             if (e is CancellationException) {

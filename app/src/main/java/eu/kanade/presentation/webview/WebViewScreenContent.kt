@@ -318,7 +318,9 @@ fun WebViewScreenContent(
                                     .clip(MaterialTheme.shapes.small)
                                     .clickable {
                                         uriHandler.openUri(
-                                            "https://mihon.app/docs/guides/troubleshooting/#cloudflare",
+                                            // FORK -->
+                                            "https://glc-works.github.io/mihon-sync/#faq",
+                                            // <-- FORK
                                         )
                                     },
                             )

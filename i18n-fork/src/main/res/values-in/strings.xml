@@ -45,4 +45,8 @@
     <string name="sync_disconnected_toast">Sinkronisasi diputus</string>
     <string name="sync_error_prefix">Galat: %1$s</string>
     <string name="sync_error_client_id_missing">Isi Client ID OIDC GLC dulu (buat klien publik PKCE di account.glcode.id/developer)</string>
+    <string name="sync_migrate_mihon_title">Migrasi dari Mihon (.tachibk)</string>
+    <string name="sync_migrate_mihon_summary">Pilih file backup Mihon (.tachibk) untuk impor pustaka, riwayat, kategori &amp; repo — lalu otomatis sync ke cloud</string>
+    <string name="sync_onboarding_cloud_title">Sudah pakai Mihon Sync di perangkat lain?</string>
+    <string name="sync_onboarding_cloud_action">Masuk dengan Sinkronisasi Cloud</string>
 </resources>
