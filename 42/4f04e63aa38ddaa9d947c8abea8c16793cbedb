@@ -1,0 +1,23 @@
+app.js
+  s_8608365a626732::t_9be5c40b4c4b42 20-21,112-113,258-259
+index.html
+  s_8608365a626732::t_cbc5a7b90be7d6 66-69
+styles.css
+  s_8608365a626732::t_2ea9184f5402a2 271-283
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "424f04e63aa38ddaa9d947c8abea8c16793cbedb",
+  "prompts": {},
+  "sessions": {
+    "s_8608365a626732": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "s_8608365a626732",
+        "model": "unknown"
+      },
+      "human_author": "Cid <308343041+convergenceID@users.noreply.github.com>"
+    }
+  }
+}
