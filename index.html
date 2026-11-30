@@ -58,15 +58,24 @@
           </div>
 
           <aside class="download-panel" aria-label="Unduh Mihon Sync">
+            <div class="channel-switch" role="group" aria-label="Channel">
+              <button type="button" class="channel-btn" data-channel="stable" aria-pressed="true" data-i18n="ch_stable">Stable</button>
+              <button type="button" class="channel-btn" data-channel="nightly" aria-pressed="false" data-i18n="ch_nightly">Nightly</button>
+            </div>
+            <p id="channel-note" class="channel-note" data-i18n="ch_stable_note">Versi yang sudah diuji. Disarankan untuk dipakai sehari-hari.</p>
+            <p id="upgrade-note" class="upgrade-note" data-i18n="upgrade_note">
+              Dari v0.21.3-sync.1 atau sync.2? Copot dulu aplikasinya, lalu pasang versi ini: kunci tanda tangan berubah, jadi
+              Android menolak pembaruan langsung. Data yang sudah tersinkron kembali setelah login lagi.
+            </p>
             <div class="release-top">
-              <span id="release-version" class="release-version">v0.21.3-sync.1 · Pre-release</span>
+              <span id="release-version" class="release-version">v0.21.3-sync.3 · Rilis stabil</span>
               <span id="release-date" class="release-date" data-i18n="loading_date">Memuat rilis terbaru…</span>
             </div>
 
             <a
               id="btn-download-primary"
               class="btn-primary"
-              href="https://github.com/glc-works/mihon-sync/releases/download/v0.21.3-sync.1/mihon-sync-v0.21.3-sync.1-arm64-v8a.apk"
+              href="https://github.com/glc-works/mihon-sync/releases/download/v0.21.3-sync.3/mihon-sync-v0.21.3-sync.3-arm64-v8a.apk"
             >
               <span class="btn-primary-meta">
                 <span data-i18n="dl_primary_title">Unduh APK (ARM64)</span>
@@ -89,7 +98,7 @@
               <a
                 id="btn-download-universal"
                 class="btn-secondary"
-                href="https://github.com/glc-works/mihon-sync/releases/download/v0.21.3-sync.1/mihon-sync-v0.21.3-sync.1-universal.apk"
+                href="https://github.com/glc-works/mihon-sync/releases/download/v0.21.3-sync.3/mihon-sync-v0.21.3-sync.3-universal.apk"
               >
                 <strong data-i18n="dl_universal_title">Universal APK</strong>
                 <span id="btn-download-universal-sub" data-i18n="dl_universal_sub">Semua arsitektur CPU</span>
@@ -109,7 +118,7 @@
             <div class="apk-facts">
               <div class="apk-fact-row">
                 <span data-i18n="fact_package">Package ID</span>
-                <code>id.glcode.mihonsync</code>
+                <code id="package-id">id.glcode.mihonsync</code>
               </div>
               <div class="apk-fact-row">
                 <span data-i18n="fact_android">Minimal Android</span>
