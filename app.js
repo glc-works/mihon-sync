@@ -1,11 +1,22 @@
 const REPO = "glc-works/mihon-sync";
-const FALLBACK_TAG = "v0.21.3-sync.1";
-const FALLBACK_RELEASE_URL = `https://github.com/${REPO}/releases/tag/${FALLBACK_TAG}`;
-const FALLBACK_ARM64_URL = `https://github.com/${REPO}/releases/download/${FALLBACK_TAG}/mihon-sync-${FALLBACK_TAG}-arm64-v8a.apk`;
-const FALLBACK_UNIVERSAL_URL = `https://github.com/${REPO}/releases/download/${FALLBACK_TAG}/mihon-sync-${FALLBACK_TAG}-universal.apk`;
+const RELEASES_URL = `https://github.com/${REPO}/releases`;
+const FALLBACK_TAG = "v0.21.3-sync.3";
+const FALLBACK_ARM64_URL = `${RELEASES_URL}/download/${FALLBACK_TAG}/mihon-sync-${FALLBACK_TAG}-arm64-v8a.apk`;
+const FALLBACK_UNIVERSAL_URL = `${RELEASES_URL}/download/${FALLBACK_TAG}/mihon-sync-${FALLBACK_TAG}-universal.apk`;
+
+// Stable releases are tagged v<versionName>, nightlies r<build>; they install as different packages.
+const CHANNELS = {
+  stable: { tag: /^v\d/, pkg: "id.glcode.mihonsync" },
+  nightly: { tag: /^r\d+$/, pkg: "id.glcode.mihonsync.debug" },
+};
 
 const COPY = {
   id: {
+    ch_stable: "Stable",
+    ch_nightly: "Nightly",
+    ch_stable_note: "Versi yang sudah diuji. Disarankan untuk dipakai sehari-hari.",
+    ch_nightly_note: "Build harian terbaru untuk mencoba fitur baru. Terpasang sebagai aplikasi terpisah (id.glcode.mihonsync.debug).",
+    ch_none: "Belum ada rilis di channel ini.",
     nav_features: "Fitur",
     nav_guide: "Cara Pasang",
     nav_releases: "Rilis",
@@ -91,6 +102,11 @@ const COPY = {
     release_tag: "Rilis stabil",
   },
   en: {
+    ch_stable: "Stable",
+    ch_nightly: "Nightly",
+    ch_stable_note: "Tested release. Recommended for everyday use.",
+    ch_nightly_note: "Latest daily build for trying new features. Installs as a separate app (id.glcode.mihonsync.debug).",
+    ch_none: "No release in this channel yet.",
     nav_features: "Features",
     nav_guide: "Install",
     nav_releases: "Releases",
@@ -178,7 +194,8 @@ const COPY = {
 };
 
 let currentLang = localStorage.getItem("mihon_sync_lang") || (navigator.language.startsWith("en") ? "en" : "id");
-let cachedRelease = null;
+let currentChannel = "stable";
+let releases = null;
 
 function formatBytes(bytes) {
   if (!bytes || Number.isNaN(bytes)) return "";
@@ -208,12 +225,13 @@ function applyCopy(lang) {
   });
   const langBtn = document.getElementById("lang-toggle");
   if (langBtn) langBtn.textContent = lang === "id" ? "EN" : "ID";
-  if (cachedRelease) renderRelease(cachedRelease);
+  renderRelease(pickRelease(currentChannel));
 }
 
 function renderRelease(release) {
   const dict = COPY[currentLang] || COPY.id;
-  const tag = release?.tag_name || FALLBACK_TAG;
+  const stable = currentChannel === "stable";
+  const tag = release?.tag_name || (stable ? FALLBACK_TAG : "");
   const assets = Array.isArray(release?.assets) ? release.assets : [];
 
   const arm64 = assets.find((a) => /arm64-v8a.*\.apk$/i.test(a.name));
@@ -229,22 +247,30 @@ function renderRelease(release) {
   const githubBtn = document.getElementById("btn-release-github");
   const assetsContainer = document.getElementById("all-assets");
 
+  const pkgEl = document.getElementById("package-id");
+  if (pkgEl) pkgEl.textContent = CHANNELS[currentChannel].pkg;
+  const noteEl = document.getElementById("channel-note");
+  if (noteEl) noteEl.textContent = stable ? dict.ch_stable_note : dict.ch_nightly_note;
+  document.querySelectorAll(".channel-btn").forEach((btn) => {
+    btn.setAttribute("aria-pressed", String(btn.dataset.channel === currentChannel));
+  });
+
   if (versionEl) {
-    const kind = release?.prerelease ? dict.prerelease_tag : dict.release_tag;
-    versionEl.textContent = `${tag} · ${kind}`;
+    const kind = stable ? dict.release_tag : dict.prerelease_tag;
+    versionEl.textContent = tag ? `${tag} · ${kind}` : dict.ch_none;
   }
   if (dateEl) {
     dateEl.textContent = release?.published_at ? formatDate(release.published_at, currentLang) : "";
   }
   if (primaryBtn) {
-    primaryBtn.href = primaryAsset?.browser_download_url || FALLBACK_ARM64_URL;
+    primaryBtn.href = primaryAsset?.browser_download_url || (stable ? FALLBACK_ARM64_URL : RELEASES_URL);
   }
   if (primarySub) {
     const sizeText = primaryAsset?.size ? ` · ${formatBytes(primaryAsset.size)}` : " · ~35 MB";
     primarySub.textContent = `${dict.dl_primary_sub}${sizeText}`;
   }
   if (universalBtn) {
-    universalBtn.href = universal?.browser_download_url || FALLBACK_UNIVERSAL_URL;
+    universalBtn.href = universal?.browser_download_url || (stable ? FALLBACK_UNIVERSAL_URL : RELEASES_URL);
   }
   if (universalSub) {
     universalSub.textContent = universal?.size
@@ -252,10 +278,10 @@ function renderRelease(release) {
       : dict.dl_universal_sub;
   }
   if (githubBtn) {
-    githubBtn.href = release?.html_url || FALLBACK_RELEASE_URL;
+    githubBtn.href = release?.html_url || RELEASES_URL;
   }
 
-  if (assetsContainer && assets.length > 0) {
+  if (assetsContainer) {
     assetsContainer.innerHTML = "";
     assets
       .filter((a) => /\.apk$/i.test(a.name))
@@ -269,22 +295,26 @@ function renderRelease(release) {
   }
 }
 
-async function fetchLatestRelease() {
+/** Newest published release of a channel; pre-releases are left out of Stable. */
+function pickRelease(channel) {
+  const { tag } = CHANNELS[channel];
+  return (releases || [])
+    .filter((r) => !r.draft && tag.test(r.tag_name) && (channel === "nightly" || !r.prerelease))
+    .sort((a, b) => new Date(b.published_at) - new Date(a.published_at))[0] || null;
+}
+
+async function fetchReleases() {
   try {
-    const res = await fetch(`https://api.github.com/repos/${REPO}/releases?per_page=5`, {
+    const res = await fetch(`https://api.github.com/repos/${REPO}/releases?per_page=50`, {
       headers: { Accept: "application/vnd.github+json" },
     });
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const list = await res.json();
-    if (Array.isArray(list) && list.length > 0) {
-      cachedRelease = list[0];
-      renderRelease(cachedRelease);
-      return;
-    }
+    if (Array.isArray(list)) releases = list;
   } catch {
-    // Fall back silently to baked-in release links so downloads always work.
+    // Fall back silently to baked-in stable links so downloads always work.
   }
-  renderRelease(null);
+  renderRelease(pickRelease(currentChannel));
 }
 
 function initTheme() {
@@ -316,7 +346,14 @@ function initTheme() {
 document.addEventListener("DOMContentLoaded", () => {
   initTheme();
   applyCopy(currentLang);
-  fetchLatestRelease();
+  fetchReleases();
+
+  document.querySelectorAll(".channel-btn").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      currentChannel = btn.dataset.channel;
+      renderRelease(pickRelease(currentChannel));
+    });
+  });
 
   document.getElementById("lang-toggle")?.addEventListener("click", () => {
     currentLang = currentLang === "id" ? "en" : "id";
