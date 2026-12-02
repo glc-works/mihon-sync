@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -52,6 +53,7 @@ import kotlinx.serialization.Serializable
 import mihon.app.di.appGraph
 import mihon.core.navigation.LocalNavigator
 import mihon.core.navigation.RestoreBackupRoute
+import mihon.sync.auth.GlcPairingResult
 import mihon.sync.config.SyncPreferences
 import mihon.sync.model.SyncBackendType
 import tachiyomi.presentation.core.components.material.Scaffold
@@ -173,7 +175,7 @@ data object SettingsSyncScreen : NavKey {
                                     ) {
                                         if (status.isSyncing) {
                                             CircularProgressIndicator(
-                                                modifier = Modifier.height(16.dp),
+                                                modifier = Modifier.size(16.dp),
                                                 strokeWidth = 2.dp,
                                             )
                                         } else {
@@ -390,10 +392,27 @@ data object SettingsSyncScreen : NavKey {
                                 modifier = Modifier.fillMaxWidth(),
                                 onClick = {
                                     scope.launch {
-                                        coordinator.completeMailboxSelection(
+                                        val res = coordinator.completeMailboxSelection(
                                             mailboxAddress = option.address,
                                             appVersion = BuildConfig.VERSION_NAME,
                                         )
+                                        when (res) {
+                                            is GlcPairingResult.Connected -> {
+                                                Toast.makeText(
+                                                    context,
+                                                    ForkR.string.sync_connected_toast,
+                                                    Toast.LENGTH_SHORT,
+                                                ).show()
+                                            }
+                                            is GlcPairingResult.Error -> {
+                                                Toast.makeText(
+                                                    context,
+                                                    context.getString(ForkR.string.sync_error_prefix, res.message),
+                                                    Toast.LENGTH_LONG,
+                                                ).show()
+                                            }
+                                            is GlcPairingResult.SelectMailbox -> Unit
+                                        }
                                     }
                                 },
                             ) {
@@ -420,10 +439,22 @@ data object SettingsSyncScreen : NavKey {
 
     private fun openAuthUrl(context: Context, url: String) {
         val uri = Uri.parse(url)
-        runCatching {
+        val launched = runCatching {
             CustomTabsIntent.Builder().build().launchUrl(context, uri)
-        }.onFailure {
-            context.startActivity(Intent(Intent.ACTION_VIEW, uri))
+        }.isSuccess
+        if (!launched) {
+            runCatching {
+                val intent = Intent(Intent.ACTION_VIEW, uri).apply {
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
+                context.startActivity(intent)
+            }.onFailure { e ->
+                Toast.makeText(
+                    context,
+                    context.getString(ForkR.string.sync_error_prefix, e.message ?: "No browser available"),
+                    Toast.LENGTH_LONG,
+                ).show()
+            }
         }
     }
 }

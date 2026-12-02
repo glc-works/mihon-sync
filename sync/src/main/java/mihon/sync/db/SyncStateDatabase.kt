@@ -3,8 +3,10 @@ package mihon.sync.db
 import androidx.sqlite.SQLiteConnection
 import androidx.sqlite.SQLiteDriver
 import androidx.sqlite.execSQL
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import mihon.sync.model.OpFileEntry
 import mihon.sync.model.SyncOpType
@@ -40,13 +42,18 @@ class SyncStateDatabase(
     private val mutex = Mutex()
     private var connection: SQLiteConnection? = null
 
+    private suspend inline fun <T> withDbLock(crossinline block: () -> T): T =
+        withContext(Dispatchers.IO) {
+            mutex.withLock { block() }
+        }
+
     private fun openLocked(): SQLiteConnection {
         connection?.let { return it }
         return driver.open(path).also { conn ->
             if (path != ":memory:") {
-                conn.execSQL("PRAGMA journal_mode = WAL")
+                runCatching { conn.execSQL("PRAGMA journal_mode = WAL") }
             }
-            conn.execSQL("PRAGMA busy_timeout = 3000")
+            runCatching { conn.execSQL("PRAGMA busy_timeout = 3000") }
             conn.execSQL(
                 """
                 CREATE TABLE IF NOT EXISTS sync_outbox (
@@ -120,7 +127,7 @@ class SyncStateDatabase(
         entityKey: String,
         operation: SyncOperation,
         coalesce: Boolean = true,
-    ): Long = mutex.withLock {
+    ): Long = withDbLock {
         val conn = openLocked()
         val payload = json.encodeToString(SyncOperation.serializer(), operation)
         if (coalesce) {
@@ -147,7 +154,7 @@ class SyncStateDatabase(
         }
     }
 
-    suspend fun getPendingOutbox(limit: Int = 500): List<OutboxRow> = mutex.withLock {
+    suspend fun getPendingOutbox(limit: Int = 500): List<OutboxRow> = withDbLock {
         val conn = openLocked()
         val rows = mutableListOf<OutboxRow>()
         conn.prepare(
@@ -167,7 +174,7 @@ class SyncStateDatabase(
         rows
     }
 
-    suspend fun getAllOutbox(limit: Int = 50_000): List<SyncOperation> = mutex.withLock {
+    suspend fun getAllOutbox(limit: Int = 50_000): List<SyncOperation> = withDbLock {
         val conn = openLocked()
         val ops = mutableListOf<SyncOperation>()
         conn.prepare(
@@ -182,14 +189,14 @@ class SyncStateDatabase(
         ops
     }
 
-    suspend fun getPendingOutboxCount(): Int = mutex.withLock {
+    suspend fun getPendingOutboxCount(): Int = withDbLock {
         val conn = openLocked()
         conn.prepare("SELECT COUNT(*) FROM sync_outbox WHERE pushed_at IS NULL").use { stmt ->
             if (stmt.step()) stmt.getLong(0).toInt() else 0
         }
     }
 
-    suspend fun markOutboxPushed(maxSeq: Long, pushedAtMs: Long) = mutex.withLock {
+    suspend fun markOutboxPushed(maxSeq: Long, pushedAtMs: Long) = withDbLock {
         val conn = openLocked()
         conn.prepare("UPDATE sync_outbox SET pushed_at = ? WHERE seq <= ? AND pushed_at IS NULL").use { stmt ->
             stmt.bindLong(1, pushedAtMs)
@@ -198,7 +205,7 @@ class SyncStateDatabase(
         }
     }
 
-    suspend fun prunePushedOutboxUpTo(maxSeq: Long) = mutex.withLock {
+    suspend fun prunePushedOutboxUpTo(maxSeq: Long) = withDbLock {
         val conn = openLocked()
         conn.prepare("DELETE FROM sync_outbox WHERE seq <= ? AND pushed_at IS NOT NULL").use { stmt ->
             stmt.bindLong(1, maxSeq)
@@ -206,7 +213,7 @@ class SyncStateDatabase(
         }
     }
 
-    suspend fun getPeerCursor(deviceId: String): PeerCursor? = mutex.withLock {
+    suspend fun getPeerCursor(deviceId: String): PeerCursor? = withDbLock {
         val conn = openLocked()
         conn.prepare(
             "SELECT device_id, last_seq, last_head_updated_at, updated_at FROM sync_peer_cursors WHERE device_id = ?",
@@ -226,7 +233,7 @@ class SyncStateDatabase(
     }
 
     suspend fun setPeerCursor(deviceId: String, lastSeq: Long, lastHeadUpdatedAt: Long, updatedAt: Long) =
-        mutex.withLock {
+        withDbLock {
             val conn = openLocked()
             conn.prepare(
                 """
@@ -246,7 +253,7 @@ class SyncStateDatabase(
             }
         }
 
-    suspend fun recordTombstone(entityKey: String, kind: TombstoneKind, deletedAt: Long) = mutex.withLock {
+    suspend fun recordTombstone(entityKey: String, kind: TombstoneKind, deletedAt: Long) = withDbLock {
         val conn = openLocked()
         conn.prepare(
             """
@@ -263,7 +270,7 @@ class SyncStateDatabase(
         }
     }
 
-    suspend fun getTombstone(entityKey: String, kind: TombstoneKind): Long? = mutex.withLock {
+    suspend fun getTombstone(entityKey: String, kind: TombstoneKind): Long? = withDbLock {
         val conn = openLocked()
         conn.prepare(
             "SELECT deleted_at FROM sync_tombstones WHERE entity_key = ? AND kind = ?",
@@ -274,7 +281,7 @@ class SyncStateDatabase(
         }
     }
 
-    suspend fun isOpApplied(opId: String): Boolean = mutex.withLock {
+    suspend fun isOpApplied(opId: String): Boolean = withDbLock {
         val conn = openLocked()
         conn.prepare("SELECT 1 FROM sync_applied_ops WHERE op_id = ?").use { stmt ->
             stmt.bindText(1, opId)
@@ -282,7 +289,7 @@ class SyncStateDatabase(
         }
     }
 
-    suspend fun markOpApplied(opId: String, appliedAt: Long) = mutex.withLock {
+    suspend fun markOpApplied(opId: String, appliedAt: Long) = withDbLock {
         val conn = openLocked()
         conn.prepare(
             "INSERT OR IGNORE INTO sync_applied_ops (op_id, applied_at) VALUES (?, ?)",
@@ -293,7 +300,7 @@ class SyncStateDatabase(
         }
     }
 
-    suspend fun getMeta(key: String): String? = mutex.withLock {
+    suspend fun getMeta(key: String): String? = withDbLock {
         val conn = openLocked()
         conn.prepare("SELECT value FROM sync_meta WHERE key = ?").use { stmt ->
             stmt.bindText(1, key)
@@ -301,7 +308,7 @@ class SyncStateDatabase(
         }
     }
 
-    suspend fun setMeta(key: String, value: String) = mutex.withLock {
+    suspend fun setMeta(key: String, value: String) = withDbLock {
         val conn = openLocked()
         conn.prepare(
             "INSERT INTO sync_meta (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
@@ -323,7 +330,7 @@ class SyncStateDatabase(
         setMeta(META_OP_FILES, json.encodeToString(entries))
     }
 
-    suspend fun getEntityClock(entityKey: String): Long? = mutex.withLock {
+    suspend fun getEntityClock(entityKey: String): Long? = withDbLock {
         val conn = openLocked()
         conn.prepare("SELECT updated_at FROM sync_entity_clocks WHERE entity_key = ?").use { stmt ->
             stmt.bindText(1, entityKey)
@@ -331,7 +338,7 @@ class SyncStateDatabase(
         }
     }
 
-    suspend fun recordEntityClock(entityKey: String, updatedAt: Long) = mutex.withLock {
+    suspend fun recordEntityClock(entityKey: String, updatedAt: Long) = withDbLock {
         val conn = openLocked()
         conn.prepare(
             """
@@ -347,7 +354,7 @@ class SyncStateDatabase(
         }
     }
 
-    suspend fun clearAllState() = mutex.withLock {
+    suspend fun clearAllState() = withDbLock {
         val conn = openLocked()
         conn.execSQL("DELETE FROM sync_outbox")
         conn.execSQL("DELETE FROM sync_peer_cursors")
@@ -357,7 +364,7 @@ class SyncStateDatabase(
         conn.execSQL("DELETE FROM sync_entity_clocks")
     }
 
-    suspend fun close() = mutex.withLock {
+    suspend fun close() = withDbLock {
         connection?.close()
         connection = null
     }

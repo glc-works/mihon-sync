@@ -29,11 +29,12 @@ class SyncCredentialStore(
             remove(key)
             return
         }
-        val cipher = Cipher.getInstance(TRANSFORMATION)
-        cipher.init(Cipher.ENCRYPT_MODE, getOrCreateSecretKey())
-        val iv = cipher.iv
-        val ciphertext = cipher.doFinal(value.toByteArray(Charsets.UTF_8))
-        val encoded = Base64.encodeToString(iv + ciphertext, Base64.NO_WRAP)
+        val encoded = try {
+            encrypt(value, forceRecreateKey = false)
+        } catch (_: Throwable) {
+            // OEM AndroidKeyStore keys can become invalidated after lockscreen or OS updates; recreate once.
+            encrypt(value, forceRecreateKey = true)
+        }
         prefs.edit().putString(key, encoded).apply()
     }
 
@@ -45,7 +46,11 @@ class SyncCredentialStore(
             val iv = combined.copyOfRange(0, GCM_IV_LENGTH)
             val ciphertext = combined.copyOfRange(GCM_IV_LENGTH, combined.size)
             val cipher = Cipher.getInstance(TRANSFORMATION)
-            cipher.init(Cipher.DECRYPT_MODE, getOrCreateSecretKey(), GCMParameterSpec(GCM_TAG_BITS, iv))
+            cipher.init(
+                Cipher.DECRYPT_MODE,
+                getOrCreateSecretKey(forceRecreate = false),
+                GCMParameterSpec(GCM_TAG_BITS, iv),
+            )
             String(cipher.doFinal(ciphertext), Charsets.UTF_8)
         }.getOrNull()
     }
@@ -58,10 +63,22 @@ class SyncCredentialStore(
         prefs.edit().clear().apply()
     }
 
-    private fun getOrCreateSecretKey(): SecretKey {
+    private fun encrypt(value: String, forceRecreateKey: Boolean): String {
+        val cipher = Cipher.getInstance(TRANSFORMATION)
+        cipher.init(Cipher.ENCRYPT_MODE, getOrCreateSecretKey(forceRecreate = forceRecreateKey))
+        val iv = cipher.iv
+        val ciphertext = cipher.doFinal(value.toByteArray(Charsets.UTF_8))
+        return Base64.encodeToString(iv + ciphertext, Base64.NO_WRAP)
+    }
+
+    private fun getOrCreateSecretKey(forceRecreate: Boolean): SecretKey {
         val keyStore = KeyStore.getInstance(ANDROID_KEYSTORE).apply { load(null) }
-        val existing = keyStore.getKey(KEY_ALIAS, null) as? SecretKey
-        if (existing != null) return existing
+        if (forceRecreate) {
+            runCatching { keyStore.deleteEntry(KEY_ALIAS) }
+        } else {
+            val existing = runCatching { keyStore.getKey(KEY_ALIAS, null) as? SecretKey }.getOrNull()
+            if (existing != null) return existing
+        }
         val generator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, ANDROID_KEYSTORE)
         val spec = KeyGenParameterSpec.Builder(
             KEY_ALIAS,
