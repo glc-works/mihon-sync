@@ -115,7 +115,9 @@ class GlcOidcAuthClient(
             httpClient.newCall(tokenRequest).execute().use { response ->
                 val body = response.body.string()
                 if (!response.isSuccessful) {
-                    throw IllegalStateException("Token exchange failed (HTTP ${response.code})")
+                    val detail = extractServerError(body)
+                    val suffix = if (detail != null) ": $detail" else ""
+                    throw IllegalStateException("Token exchange failed (HTTP ${response.code})$suffix")
                 }
                 json.decodeFromString(OidcTokenResponse.serializer(), body)
             }
@@ -162,17 +164,18 @@ class GlcOidcAuthClient(
                 when (response.code) {
                     201 -> {
                         val paired = json.decodeFromString(DrivePairSuccessResponse.serializer(), body)
+                        val displayLabel = paired.email?.takeIf { it.isNotBlank() } ?: paired.username
                         preferences.webdavUrl.set(paired.webdavUrl)
                         preferences.webdavUsername.set(paired.username)
                         preferences.glcSub.set(paired.sub)
-                        preferences.accountLabel.set(paired.username)
+                        preferences.accountLabel.set(displayLabel)
                         preferences.backendType.set(SyncBackendType.GLC_DRIVE)
                         credentialStore.putSecret(SyncCredentialStore.KEY_WEBDAV_PASSWORD, paired.token)
                         if (!refreshToken.isNullOrBlank()) {
                             credentialStore.putSecret(SyncCredentialStore.KEY_OIDC_REFRESH_TOKEN, refreshToken)
                         }
                         GlcPairingResult.Connected(
-                            username = paired.username,
+                            username = displayLabel,
                             webdavUrl = paired.webdavUrl,
                             sub = paired.sub,
                         )
@@ -188,12 +191,28 @@ class GlcOidcAuthClient(
                                 mailboxes = conflict.mailboxes,
                             )
                         } else {
-                            GlcPairingResult.Error(conflict?.error ?: "Too many connected Drive devices (409)")
+                            GlcPairingResult.Error(
+                                conflict?.error?.ifBlank {
+                                    null
+                                } ?: "Too many connected Drive devices (409)",
+                            )
                         }
                     }
-                    403 -> GlcPairingResult.Error("This GLC account does not have an active Drive mailbox")
+                    403 -> {
+                        val detail = extractServerError(body)
+                        val msg = if (detail == null || detail == "no_drive_access" || detail == "denied") {
+                            "This GLC account does not have an active Drive mailbox"
+                        } else {
+                            "Drive access denied ($detail)"
+                        }
+                        GlcPairingResult.Error(msg)
+                    }
                     401 -> GlcPairingResult.Error("OIDC session expired or missing drive permission")
-                    else -> GlcPairingResult.Error("Drive pairing failed (HTTP ${response.code})")
+                    else -> {
+                        val detail = extractServerError(body)
+                        val suffix = if (detail != null) ": $detail" else ""
+                        GlcPairingResult.Error("Drive pairing failed (HTTP ${response.code})$suffix")
+                    }
                 }
             }
         }.getOrElse { e ->
@@ -214,6 +233,22 @@ class GlcOidcAuthClient(
         runCatching { httpClient.newCall(request).execute().close() }
     }
 
+    private fun extractServerError(body: String): String? {
+        val parsed = runCatching {
+            json.decodeFromString(ServerErrorPayload.serializer(), body)
+        }.getOrNull() ?: return null
+        return listOfNotNull(parsed.errorDescription, parsed.reason, parsed.message, parsed.error)
+            .firstOrNull { it.isNotBlank() }
+    }
+
+    @Serializable
+    private data class ServerErrorPayload(
+        val error: String? = null,
+        @SerialName("error_description") val errorDescription: String? = null,
+        val reason: String? = null,
+        val message: String? = null,
+    )
+
     @Serializable
     private data class OidcTokenResponse(
         @SerialName("access_token") val accessToken: String,
@@ -232,6 +267,7 @@ class GlcOidcAuthClient(
     private data class DrivePairSuccessResponse(
         val token: String,
         val username: String,
+        val email: String? = null,
         @SerialName("webdav_url") val webdavUrl: String,
         val sub: String,
     )
