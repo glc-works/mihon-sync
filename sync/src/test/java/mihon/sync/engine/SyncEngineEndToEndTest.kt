@@ -227,4 +227,87 @@ class SyncEngineEndToEndTest {
         devA.syncDb.close()
         devC.syncDb.close()
     }
+
+    @Test
+    fun `initial bootstrap chunks queries over 500 favorites and drains all outbox batches`() = runTest {
+        val remote = InMemoryRemoteStorage()
+        val devA = createDevice("dev-a")
+
+        val totalManga = 1_050
+        val favorites = (1..totalManga).map { idx ->
+            Manga.create().copy(
+                id = idx.toLong(),
+                source = 99L,
+                url = "/m/$idx",
+                title = "Series $idx",
+                favoriteAt = Instant.fromEpochMilliseconds(1_700_000_000_000L + idx),
+            )
+        }
+        val observedChunkSizes = mutableListOf<Int>()
+        coEvery { devA.mangaRepo.getFavorites() } returns favorites
+        coEvery { devA.chapterRepo.getChaptersByMangaIds(any()) } answers {
+            val ids = firstArg<List<Long>>()
+            observedChunkSizes += ids.size
+            emptyMap()
+        }
+        coEvery { devA.historyRepo.getHistoryByMangaIds(any()) } answers {
+            val ids = firstArg<List<Long>>()
+            observedChunkSizes += ids.size
+            emptyMap()
+        }
+
+        val result = devA.engine.syncNow(remote)
+
+        result.pushedOps shouldBe totalManga
+        observedChunkSizes.isNotEmpty() shouldBe true
+        observedChunkSizes.all { it <= SyncEngine.SQLITE_IN_CHUNK_SIZE } shouldBe true
+        devA.syncDb.getPendingOutboxCount() shouldBe 0
+
+        devA.syncDb.close()
+    }
+
+    @Test
+    fun `corrupt peer delta files are skipped without crashing sync`() = runTest {
+        val remote = InMemoryRemoteStorage()
+        val devB = createDevice("dev-b")
+
+        val peerHead = DeviceHead(
+            schemaVersion = DeviceHead.SCHEMA_VERSION,
+            deviceId = "dev-corrupt",
+            deviceName = "Broken Peer",
+            headSeq = 5L,
+            snapshotSeq = 2L,
+            snapshotFile = "snapshot-00000002.jsonl.gz",
+            opFiles = listOf(
+                mihon.sync.model.OpFileEntry(
+                    file = "ops/00000003-00000005.jsonl.gz",
+                    startSeq = 3L,
+                    endSeq = 5L,
+                    count = 3,
+                ),
+            ),
+            updatedAt = 1_700_000_000_000L,
+        )
+        remote.putBytes(
+            "devices/dev-corrupt/head.json",
+            json.encodeToString(DeviceHead.serializer(), peerHead).toByteArray(Charsets.UTF_8),
+            "application/json",
+        )
+        remote.putBytes(
+            "devices/dev-corrupt/snapshot-00000002.jsonl.gz",
+            byteArrayOf(0x01, 0x02, 0x03, 0x04),
+            "application/gzip",
+        )
+        remote.putBytes(
+            "devices/dev-corrupt/ops/00000003-00000005.jsonl.gz",
+            byteArrayOf(0x05, 0x06, 0x07, 0x08),
+            "application/gzip",
+        )
+
+        val result = devB.engine.syncNow(remote)
+        result.pulledOps shouldBe 0
+        devB.syncDb.getPeerCursor("dev-corrupt")?.lastSeq shouldBe 5L
+
+        devB.syncDb.close()
+    }
 }

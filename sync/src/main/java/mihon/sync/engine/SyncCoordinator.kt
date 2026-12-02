@@ -10,6 +10,7 @@ import dev.zacsweers.metro.AppScope
 import dev.zacsweers.metro.Inject
 import dev.zacsweers.metro.SingleIn
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -17,6 +18,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import logcat.LogPriority
 import mihon.core.metro.AppCoroutineScope
 import mihon.sync.auth.GlcMailboxOption
@@ -90,9 +92,13 @@ class SyncCoordinator(
     fun onAppBackground() {
         if (preferences.backendType.get() == SyncBackendType.NONE) return
         scope.launch {
-            eventRecorder.flushPending()
-            if (preferences.autoSyncEnabled.get() && syncDb.getPendingOutboxCount() > 0) {
-                syncNow()
+            runCatching {
+                eventRecorder.flushPending()
+                if (preferences.autoSyncEnabled.get() && syncDb.getPendingOutboxCount() > 0) {
+                    syncNow()
+                }
+            }.onFailure { e ->
+                logcat(LogPriority.WARN, e) { "Background sync flush failed" }
             }
         }
     }
@@ -115,9 +121,9 @@ class SyncCoordinator(
         }
     }
 
-    suspend fun syncNow(): Result<SyncCycleResult> {
+    suspend fun syncNow(): Result<SyncCycleResult> = withContext(Dispatchers.IO) {
         if (preferences.backendType.get() == SyncBackendType.NONE) {
-            return Result.failure(IllegalStateException("Sync is not configured"))
+            return@withContext Result.failure(IllegalStateException("Sync is not configured"))
         }
         _status.update { it.copy(isSyncing = true, lastError = null) }
         val result = runCatching { engine.syncNow() }
@@ -132,7 +138,7 @@ class SyncCoordinator(
                 lastError = result.exceptionOrNull()?.message,
             )
         }
-        return result
+        result
     }
 
     fun beginGlcOidcSignIn(): Result<String> = glcAuthClient.beginAuthorization()
@@ -142,8 +148,13 @@ class SyncCoordinator(
         state: String?,
         error: String?,
         appVersion: String,
-    ): GlcPairingResult {
-        val result = glcAuthClient.handleCallback(code, state, error, appVersion)
+    ): GlcPairingResult = withContext(Dispatchers.IO) {
+        val result = runCatching {
+            glcAuthClient.handleCallback(code, state, error, appVersion)
+        }.getOrElse { e ->
+            logcat(LogPriority.ERROR, e) { "Unexpected failure completing GLC OIDC callback" }
+            GlcPairingResult.Error(e.message ?: "Unexpected login error")
+        }
         when (result) {
             is GlcPairingResult.Connected -> {
                 _pendingMailboxSelection.value = null
@@ -162,28 +173,34 @@ class SyncCoordinator(
                 _status.update { it.copy(lastError = result.message) }
             }
         }
-        return result
+        result
     }
 
-    suspend fun completeMailboxSelection(mailboxAddress: String, appVersion: String): GlcPairingResult {
-        val pending = _pendingMailboxSelection.value
-            ?: return GlcPairingResult.Error("No pending mailbox selection")
-        val result = glcAuthClient.pairDriveDevice(
-            accessToken = pending.accessToken,
-            refreshToken = pending.refreshToken,
-            mailbox = mailboxAddress,
-            appVersion = appVersion,
-        )
-        if (result is GlcPairingResult.Connected) {
-            _pendingMailboxSelection.value = null
-            refreshStatus()
-            updatePeriodicSchedule()
-            scope.launch { syncNow() }
-        } else if (result is GlcPairingResult.Error) {
-            _status.update { it.copy(lastError = result.message) }
+    suspend fun completeMailboxSelection(mailboxAddress: String, appVersion: String): GlcPairingResult =
+        withContext(Dispatchers.IO) {
+            val pending = _pendingMailboxSelection.value
+                ?: return@withContext GlcPairingResult.Error("No pending mailbox selection")
+            val result = runCatching {
+                glcAuthClient.pairDriveDevice(
+                    accessToken = pending.accessToken,
+                    refreshToken = pending.refreshToken,
+                    mailbox = mailboxAddress,
+                    appVersion = appVersion,
+                )
+            }.getOrElse { e ->
+                logcat(LogPriority.ERROR, e) { "Unexpected failure pairing GLC Drive mailbox" }
+                GlcPairingResult.Error(e.message ?: "Unexpected pairing error")
+            }
+            if (result is GlcPairingResult.Connected) {
+                _pendingMailboxSelection.value = null
+                refreshStatus()
+                updatePeriodicSchedule()
+                scope.launch { syncNow() }
+            } else if (result is GlcPairingResult.Error) {
+                _status.update { it.copy(lastError = result.message) }
+            }
+            result
         }
-        return result
-    }
 
     fun dismissMailboxSelection() {
         _pendingMailboxSelection.value = null
@@ -194,27 +211,27 @@ class SyncCoordinator(
         username: String,
         password: String,
         prefix: String,
-    ): Result<Unit> {
-        preferences.webdavUrl.set(url.trim())
-        preferences.webdavUsername.set(username.trim())
-        preferences.remotePrefix.set(prefix.trim().ifEmpty { SyncPreferences.DEFAULT_PREFIX })
-        preferences.accountLabel.set(username.trim())
-        preferences.backendType.set(SyncBackendType.CUSTOM_WEBDAV)
-        credentialStore.putSecret(SyncCredentialStore.KEY_WEBDAV_PASSWORD, password)
+    ): Result<Unit> = withContext(Dispatchers.IO) {
+        runCatching {
+            preferences.webdavUrl.set(url.trim())
+            preferences.webdavUsername.set(username.trim())
+            preferences.remotePrefix.set(prefix.trim().ifEmpty { SyncPreferences.DEFAULT_PREFIX })
+            preferences.accountLabel.set(username.trim())
+            preferences.backendType.set(SyncBackendType.CUSTOM_WEBDAV)
+            credentialStore.putSecret(SyncCredentialStore.KEY_WEBDAV_PASSWORD, password)
 
-        val storage = storageFactory.currentStorage()
-            ?: return Result.failure(IllegalArgumentException("WebDAV configuration is incomplete"))
-        val test = storage.testConnection()
-        if (test.isFailure) {
+            val storage = storageFactory.currentStorage()
+                ?: throw IllegalArgumentException("WebDAV configuration is incomplete")
+            storage.testConnection().getOrThrow()
+            refreshStatus()
+            updatePeriodicSchedule()
+            scope.launch { syncNow() }
+            Unit
+        }.onFailure { e ->
             preferences.backendType.set(SyncBackendType.NONE)
             credentialStore.remove(SyncCredentialStore.KEY_WEBDAV_PASSWORD)
-            _status.update { readBaseStatus().copy(lastError = test.exceptionOrNull()?.message) }
-            return test
+            _status.update { readBaseStatus().copy(lastError = e.message) }
         }
-        refreshStatus()
-        updatePeriodicSchedule()
-        scope.launch { syncNow() }
-        return Result.success(Unit)
     }
 
     suspend fun configureCustomS3(
@@ -225,33 +242,33 @@ class SyncCoordinator(
         secretAccessKey: String,
         prefix: String,
         pathStyle: Boolean,
-    ): Result<Unit> {
-        preferences.s3Endpoint.set(endpoint.trim())
-        preferences.s3Bucket.set(bucket.trim())
-        preferences.s3Region.set(region.trim().ifEmpty { "auto" })
-        preferences.s3AccessKeyId.set(accessKeyId.trim())
-        preferences.s3PathStyle.set(pathStyle)
-        preferences.remotePrefix.set(prefix.trim().ifEmpty { SyncPreferences.DEFAULT_PREFIX })
-        preferences.accountLabel.set("$bucket (${region.trim().ifEmpty { "auto" }})")
-        preferences.backendType.set(SyncBackendType.CUSTOM_S3)
-        credentialStore.putSecret(SyncCredentialStore.KEY_S3_SECRET_KEY, secretAccessKey)
+    ): Result<Unit> = withContext(Dispatchers.IO) {
+        runCatching {
+            preferences.s3Endpoint.set(endpoint.trim())
+            preferences.s3Bucket.set(bucket.trim())
+            preferences.s3Region.set(region.trim().ifEmpty { "auto" })
+            preferences.s3AccessKeyId.set(accessKeyId.trim())
+            preferences.s3PathStyle.set(pathStyle)
+            preferences.remotePrefix.set(prefix.trim().ifEmpty { SyncPreferences.DEFAULT_PREFIX })
+            preferences.accountLabel.set("$bucket (${region.trim().ifEmpty { "auto" }})")
+            preferences.backendType.set(SyncBackendType.CUSTOM_S3)
+            credentialStore.putSecret(SyncCredentialStore.KEY_S3_SECRET_KEY, secretAccessKey)
 
-        val storage = storageFactory.currentStorage()
-            ?: return Result.failure(IllegalArgumentException("S3 configuration is incomplete"))
-        val test = storage.testConnection()
-        if (test.isFailure) {
+            val storage = storageFactory.currentStorage()
+                ?: throw IllegalArgumentException("S3 configuration is incomplete")
+            storage.testConnection().getOrThrow()
+            refreshStatus()
+            updatePeriodicSchedule()
+            scope.launch { syncNow() }
+            Unit
+        }.onFailure { e ->
             preferences.backendType.set(SyncBackendType.NONE)
             credentialStore.remove(SyncCredentialStore.KEY_S3_SECRET_KEY)
-            _status.update { readBaseStatus().copy(lastError = test.exceptionOrNull()?.message) }
-            return test
+            _status.update { readBaseStatus().copy(lastError = e.message) }
         }
-        refreshStatus()
-        updatePeriodicSchedule()
-        scope.launch { syncNow() }
-        return Result.success(Unit)
     }
 
-    suspend fun disconnect() {
+    suspend fun disconnect() = withContext(Dispatchers.IO) {
         scheduledPushJob?.cancel()
         if (preferences.backendType.get() == SyncBackendType.GLC_DRIVE) {
             glcAuthClient.revokeCurrentDevice()
@@ -261,31 +278,36 @@ class SyncCoordinator(
         preferences.lastSyncAtMs.set(0L)
         preferences.glcSub.set("")
         credentialStore.clearAll()
-        syncDb.clearAllState()
+        runCatching { syncDb.clearAllState() }
+            .onFailure { e -> logcat(LogPriority.WARN, e) { "Failed to clear sync state DB on disconnect" } }
         updatePeriodicSchedule()
         _status.value = readBaseStatus()
     }
 
     fun updatePeriodicSchedule() {
-        val workManager = WorkManager.getInstance(context)
-        if (preferences.backendType.get() != SyncBackendType.NONE && preferences.autoSyncEnabled.get()) {
-            val constraints = Constraints.Builder()
-                .setRequiredNetworkType(NetworkType.CONNECTED)
-                .build()
-            val request = PeriodicWorkRequestBuilder<SyncWorker>(15, TimeUnit.MINUTES)
-                .setConstraints(constraints)
-                .build()
-            workManager.enqueueUniquePeriodicWork(
-                SyncWorker.WORK_NAME,
-                ExistingPeriodicWorkPolicy.UPDATE,
-                request,
-            )
-        } else {
-            workManager.cancelUniqueWork(SyncWorker.WORK_NAME)
+        runCatching {
+            val workManager = WorkManager.getInstance(context)
+            if (preferences.backendType.get() != SyncBackendType.NONE && preferences.autoSyncEnabled.get()) {
+                val constraints = Constraints.Builder()
+                    .setRequiredNetworkType(NetworkType.CONNECTED)
+                    .build()
+                val request = PeriodicWorkRequestBuilder<SyncWorker>(15, TimeUnit.MINUTES)
+                    .setConstraints(constraints)
+                    .build()
+                workManager.enqueueUniquePeriodicWork(
+                    SyncWorker.WORK_NAME,
+                    ExistingPeriodicWorkPolicy.UPDATE,
+                    request,
+                )
+            } else {
+                workManager.cancelUniqueWork(SyncWorker.WORK_NAME)
+            }
+        }.onFailure { e ->
+            logcat(LogPriority.WARN, e) { "Failed to update periodic sync WorkManager schedule" }
         }
     }
 
-    suspend fun refreshStatus() {
+    suspend fun refreshStatus() = withContext(Dispatchers.IO) {
         val pending = runCatching { syncDb.getPendingOutboxCount() }.getOrDefault(0)
         _status.update { current ->
             readBaseStatus().copy(
