@@ -421,6 +421,40 @@ class SyncStateDatabase(
         setMeta(META_OP_FILES, json.encodeToString(entries))
     }
 
+    suspend fun getAllPeerCursors(): List<PeerCursor> = withDbLock {
+        val conn = openLocked()
+        val cursors = mutableListOf<PeerCursor>()
+        conn.prepare(
+            "SELECT device_id, last_seq, last_head_updated_at, updated_at FROM sync_peer_cursors ORDER BY updated_at DESC",
+        ).use { stmt ->
+            while (stmt.step()) {
+                cursors += PeerCursor(
+                    deviceId = stmt.getText(0),
+                    lastSeq = stmt.getLong(1),
+                    lastHeadUpdatedAt = stmt.getLong(2),
+                    updatedAt = stmt.getLong(3),
+                )
+            }
+        }
+        cursors
+    }
+
+    suspend fun getPeerNames(): Map<String, String> {
+        val raw = getMeta(META_PEER_NAMES) ?: return emptyMap()
+        return runCatching {
+            json.decodeFromString<Map<String, String>>(raw)
+        }.getOrDefault(emptyMap())
+    }
+
+    suspend fun setPeerName(deviceId: String, deviceName: String) {
+        val cleanName = deviceName.trim()
+        if (cleanName.isEmpty()) return
+        val updated = getPeerNames().toMutableMap()
+        if (updated[deviceId] == cleanName) return
+        updated[deviceId] = cleanName
+        setMeta(META_PEER_NAMES, json.encodeToString(updated))
+    }
+
     suspend fun getEntityClock(entityKey: String): Long? = withDbLock {
         val conn = openLocked()
         conn.prepare("SELECT updated_at FROM sync_entity_clocks WHERE entity_key = ?").use { stmt ->
@@ -467,5 +501,6 @@ class SyncStateDatabase(
         const val META_SNAPSHOT_FILE = "local_snapshot_file"
         const val META_OP_FILES = "local_op_files"
         const val META_BOOTSTRAPPED = "local_bootstrapped"
+        const val META_PEER_NAMES = "peer_device_names"
     }
 }

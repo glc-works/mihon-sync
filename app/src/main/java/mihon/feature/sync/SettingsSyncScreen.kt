@@ -1,5 +1,7 @@
 package mihon.feature.sync
 
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -83,6 +85,7 @@ data object SettingsSyncScreen : NavKey {
         var showWebDavDialog by remember { mutableStateOf(false) }
         var showS3Dialog by remember { mutableStateOf(false) }
         var showDeviceNameDialog by remember { mutableStateOf(false) }
+        var showReseedDialog by remember { mutableStateOf(false) }
 
         val chooseMihonBackup = rememberLauncherForActivityResult(
             ActivityResultContracts.OpenDocument(),
@@ -176,12 +179,52 @@ data object SettingsSyncScreen : NavKey {
                                 )
                             }
 
-                            status.lastError?.let { err ->
+                            if (status.requiresReauth && status.isConnected) {
                                 Text(
-                                    text = stringResource(ForkR.string.sync_error_prefix, err),
+                                    text = stringResource(ForkR.string.sync_reauth_banner),
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.error,
                                 )
+                                Button(
+                                    enabled = !status.isSyncing,
+                                    onClick = {
+                                        when (status.backend) {
+                                            SyncBackendType.GLC_DRIVE -> {
+                                                coordinator.beginGlcOidcSignIn()
+                                                    .onSuccess { authUrl -> openAuthUrl(context, authUrl) }
+                                                    .onFailure {
+                                                        Toast.makeText(
+                                                            context,
+                                                            ForkR.string.sync_error_client_id_missing,
+                                                            Toast.LENGTH_LONG,
+                                                        ).show()
+                                                        showGlcConfigDialog = true
+                                                    }
+                                            }
+                                            SyncBackendType.CUSTOM_WEBDAV -> showWebDavDialog = true
+                                            SyncBackendType.CUSTOM_S3 -> showS3Dialog = true
+                                            SyncBackendType.NONE -> Unit
+                                        }
+                                    },
+                                ) {
+                                    Text(
+                                        stringResource(
+                                            if (status.backend == SyncBackendType.GLC_DRIVE) {
+                                                ForkR.string.sync_action_sign_in_again
+                                            } else {
+                                                ForkR.string.sync_action_update_credentials
+                                            },
+                                        ),
+                                    )
+                                }
+                            } else {
+                                status.lastError?.let { err ->
+                                    Text(
+                                        text = stringResource(ForkR.string.sync_error_prefix, err),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.error,
+                                    )
+                                }
                             }
 
                             if (status.isConnected) {
@@ -329,9 +372,139 @@ data object SettingsSyncScreen : NavKey {
                         supportingContent = { Text("$deviceName · /$remotePrefix") },
                         modifier = Modifier.clickable { showDeviceNameDialog = true },
                     )
+                }
+
+                if (status.isConnected) {
+                    item {
+                        HorizontalDivider()
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Text(
+                            text = stringResource(ForkR.string.sync_devices_section),
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                    }
+
+                    item {
+                        ListItem(
+                            headlineContent = { Text(deviceName.ifBlank { "Android Device" }) },
+                            supportingContent = { Text(stringResource(ForkR.string.sync_device_this)) },
+                        )
+                    }
+
+                    if (status.peers.isEmpty()) {
+                        item {
+                            Text(
+                                text = stringResource(ForkR.string.sync_devices_no_peers),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+                            )
+                        }
+                    } else {
+                        status.peers.forEach { peer ->
+                            item(key = "peer_${peer.deviceId}") {
+                                val seenText = if (peer.lastSeenAtMs > 0L) {
+                                    DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT)
+                                        .format(Date(peer.lastSeenAtMs))
+                                } else {
+                                    stringResource(ForkR.string.sync_never_synced)
+                                }
+                                ListItem(
+                                    headlineContent = { Text(peer.deviceName) },
+                                    supportingContent = {
+                                        Text(
+                                            stringResource(
+                                                ForkR.string.sync_device_peer_meta,
+                                                peer.lastSeq,
+                                                seenText,
+                                            ),
+                                        )
+                                    },
+                                )
+                            }
+                        }
+                    }
+
+                    item {
+                        HorizontalDivider()
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Text(
+                            text = stringResource(ForkR.string.sync_diagnostics_section),
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                    }
+
+                    item {
+                        ListItem(
+                            headlineContent = { Text(stringResource(ForkR.string.sync_reseed_title)) },
+                            supportingContent = { Text(stringResource(ForkR.string.sync_reseed_summary)) },
+                            modifier = Modifier.clickable(enabled = !status.isSyncing) {
+                                showReseedDialog = true
+                            },
+                        )
+                    }
+                }
+
+                item {
+                    ListItem(
+                        headlineContent = { Text(stringResource(ForkR.string.sync_copy_diagnostics_title)) },
+                        supportingContent = { Text(stringResource(ForkR.string.sync_copy_diagnostics_summary)) },
+                        modifier = Modifier.clickable {
+                            scope.launch {
+                                val report = coordinator.buildDiagnosticsReport(BuildConfig.VERSION_NAME)
+                                val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                                clipboard?.setPrimaryClip(ClipData.newPlainText("Mihon Sync Diagnostics", report))
+                                Toast.makeText(
+                                    context,
+                                    ForkR.string.sync_diagnostics_copied_toast,
+                                    Toast.LENGTH_SHORT,
+                                ).show()
+                            }
+                        },
+                    )
                     Spacer(modifier = Modifier.height(16.dp))
                 }
             }
+        }
+
+        if (showReseedDialog) {
+            AlertDialog(
+                onDismissRequest = { showReseedDialog = false },
+                title = { Text(stringResource(ForkR.string.sync_reseed_confirm_title)) },
+                text = { Text(stringResource(ForkR.string.sync_reseed_confirm_body)) },
+                confirmButton = {
+                    Button(
+                        onClick = {
+                            showReseedDialog = false
+                            scope.launch {
+                                val res = coordinator.forceReseedAndSync()
+                                res.onSuccess { cycle ->
+                                    val msg = "Reseed complete: ↑${cycle.pushedOps}, ↓${cycle.pulledOps}"
+                                    Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+                                }.onFailure { e ->
+                                    val reason = e.message?.takeIf { it.isNotBlank() }
+                                        ?: e::class.simpleName
+                                        ?: "Sync failed"
+                                    Toast.makeText(
+                                        context,
+                                        context.getString(ForkR.string.sync_error_prefix, reason),
+                                        Toast.LENGTH_LONG,
+                                    ).show()
+                                }
+                            }
+                        },
+                    ) {
+                        Text(stringResource(ForkR.string.sync_reseed_confirm_action))
+                    }
+                },
+                dismissButton = {
+                    TextButton(onClick = { showReseedDialog = false }) {
+                        Text(stringResource(ForkR.string.sync_cancel))
+                    }
+                },
+            )
         }
 
         if (showGlcConfigDialog) {

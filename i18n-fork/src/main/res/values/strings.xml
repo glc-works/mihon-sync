@@ -50,4 +50,20 @@
     <string name="sync_migrate_mihon_summary">Pick a Mihon backup (.tachibk) to import library, history, categories &amp; repos — then auto-sync to your cloud</string>
     <string name="sync_onboarding_cloud_title">Already using Mihon Sync on another device?</string>
     <string name="sync_onboarding_cloud_action">Sign in with Cloud Sync</string>
+    <string name="sync_reauth_banner">Session expired or revoked on server. Sign in again to resume syncing (local data is kept).</string>
+    <string name="sync_action_sign_in_again">Sign in again</string>
+    <string name="sync_action_update_credentials">Update credentials</string>
+    <string name="sync_devices_section">Synced devices</string>
+    <string name="sync_device_this">This device</string>
+    <string name="sync_device_peer_meta">Seq #%1$d · %2$s</string>
+    <string name="sync_devices_no_peers">No other devices synced yet</string>
+    <string name="sync_diagnostics_section">Diagnostics &amp; maintenance</string>
+    <string name="sync_reseed_title">Force full re-upload (Reseed)</string>
+    <string name="sync_reseed_summary">Re-scan local library, history &amp; categories and upload a fresh snapshot</string>
+    <string name="sync_reseed_confirm_title">Re-upload full local snapshot?</string>
+    <string name="sync_reseed_confirm_body">This will re-scan your local library, categories, chapter progress, and reading history, then upload a fresh snapshot to your cloud storage. Existing remote peer data is not deleted.</string>
+    <string name="sync_reseed_confirm_action">Re-upload now</string>
+    <string name="sync_copy_diagnostics_title">Copy sync diagnostics</string>
+    <string name="sync_copy_diagnostics_summary">Copy non-sensitive sync status, device cursors, and last error to clipboard</string>
+    <string name="sync_diagnostics_copied_toast">Sync diagnostics copied to clipboard</string>
 </resources>

@@ -28,7 +28,9 @@ import mihon.sync.config.SyncCredentialStore
 import mihon.sync.config.SyncPreferences
 import mihon.sync.db.SyncStateDatabase
 import mihon.sync.model.SyncBackendType
+import mihon.sync.model.SyncPeerDevice
 import mihon.sync.model.SyncStatus
+import mihon.sync.remote.SyncRemoteException
 import mihon.sync.remote.SyncStorageFactory
 import tachiyomi.core.common.util.system.logcat
 import java.util.concurrent.TimeUnit
@@ -122,7 +124,11 @@ class SyncCoordinator(
         }
     }
 
-    suspend fun syncNow(): Result<SyncCycleResult> = withContext(Dispatchers.IO) {
+    suspend fun syncNow(): Result<SyncCycleResult> = runSyncCycle(reseedFirst = false)
+
+    suspend fun forceReseedAndSync(): Result<SyncCycleResult> = runSyncCycle(reseedFirst = true)
+
+    private suspend fun runSyncCycle(reseedFirst: Boolean): Result<SyncCycleResult> = withContext(Dispatchers.IO) {
         if (preferences.backendType.get() == SyncBackendType.NONE) {
             return@withContext Result.failure(IllegalStateException("Sync is not configured"))
         }
@@ -130,30 +136,39 @@ class SyncCoordinator(
             return@withContext Result.success(SyncCycleResult(pushedOps = 0, pulledOps = 0, compacted = false))
         }
         try {
+            val reportProgress: (String) -> Unit = { msg ->
+                _status.update { current ->
+                    if (current.isSyncing) current.copy(progressMessage = msg) else current
+                }
+            }
             _status.update {
                 it.copy(
                     isSyncing = true,
-                    progressMessage = "Starting sync…",
+                    progressMessage = if (reseedFirst) "Rescanning local library…" else "Starting sync…",
                     lastError = null,
                 )
             }
             val result = runCatching {
-                engine.syncNow(
-                    onProgress = { msg ->
-                        _status.update { current ->
-                            if (current.isSyncing) current.copy(progressMessage = msg) else current
-                        }
-                    },
-                )
+                if (reseedFirst) {
+                    engine.reseedLocalState(onProgress = reportProgress)
+                }
+                engine.syncNow(onProgress = reportProgress)
             }
             result.onFailure { e ->
                 logcat(LogPriority.WARN, e) { "Sync cycle failed" }
             }
             val pendingCount = runCatching { syncDb.getPendingOutboxCount() }.getOrDefault(0)
-            val errorText = result.exceptionOrNull()?.let { e ->
-                e.message?.takeIf { it.isNotBlank() }
-                    ?: e::class.simpleName?.let { "$it (no details)" }
-                    ?: "Sync failed"
+            val peers = loadPeers()
+            val failure = result.exceptionOrNull()
+            val needsReauth = isAuthFailure(failure)
+            val errorText = failure?.let { e ->
+                if (needsReauth) {
+                    "Session expired or revoked (HTTP 401). Sign in again to resume syncing."
+                } else {
+                    e.message?.takeIf { it.isNotBlank() }
+                        ?: e::class.simpleName?.let { "$it (no details)" }
+                        ?: "Sync failed"
+                }
             }
             val resultSummary = result.getOrNull()?.let { cycle ->
                 if (cycle.pushedOps == 0 && cycle.pulledOps == 0) {
@@ -169,6 +184,8 @@ class SyncCoordinator(
                     lastResultSummary = resultSummary,
                     pendingOutboxCount = pendingCount,
                     lastError = errorText,
+                    requiresReauth = needsReauth,
+                    peers = peers,
                 )
             }
             result
@@ -194,6 +211,7 @@ class SyncCoordinator(
         when (result) {
             is GlcPairingResult.Connected -> {
                 _pendingMailboxSelection.value = null
+                _status.update { it.copy(requiresReauth = false, lastError = null) }
                 refreshStatus()
                 updatePeriodicSchedule()
                 scope.launch { syncNow() }
@@ -229,6 +247,7 @@ class SyncCoordinator(
             }
             if (result is GlcPairingResult.Connected) {
                 _pendingMailboxSelection.value = null
+                _status.update { it.copy(requiresReauth = false, lastError = null) }
                 refreshStatus()
                 updatePeriodicSchedule()
                 scope.launch { syncNow() }
@@ -259,6 +278,7 @@ class SyncCoordinator(
             val storage = storageFactory.currentStorage()
                 ?: throw IllegalArgumentException("WebDAV configuration is incomplete")
             storage.testConnection().getOrThrow()
+            _status.update { it.copy(requiresReauth = false, lastError = null) }
             refreshStatus()
             updatePeriodicSchedule()
             scope.launch { syncNow() }
@@ -293,6 +313,7 @@ class SyncCoordinator(
             val storage = storageFactory.currentStorage()
                 ?: throw IllegalArgumentException("S3 configuration is incomplete")
             storage.testConnection().getOrThrow()
+            _status.update { it.copy(requiresReauth = false, lastError = null) }
             refreshStatus()
             updatePeriodicSchedule()
             scope.launch { syncNow() }
@@ -345,6 +366,7 @@ class SyncCoordinator(
 
     suspend fun refreshStatus() = withContext(Dispatchers.IO) {
         val pending = runCatching { syncDb.getPendingOutboxCount() }.getOrDefault(0)
+        val peers = loadPeers()
         _status.update { current ->
             readBaseStatus().copy(
                 isSyncing = current.isSyncing,
@@ -352,8 +374,80 @@ class SyncCoordinator(
                 lastResultSummary = current.lastResultSummary,
                 pendingOutboxCount = pending,
                 lastError = current.lastError,
+                requiresReauth = current.requiresReauth,
+                peers = peers,
             )
         }
+    }
+
+    /**
+     * Builds a plain-text diagnostics summary for troubleshooting without including any credentials,
+     * tokens, passwords, or secret keys.
+     */
+    suspend fun buildDiagnosticsReport(appVersion: String): String = withContext(Dispatchers.IO) {
+        val current = _status.value
+        val pending = runCatching { syncDb.getPendingOutboxCount() }.getOrDefault(0)
+        val headSeq = runCatching { syncDb.getMeta(SyncStateDatabase.META_HEAD_SEQ) }.getOrNull() ?: "0"
+        val snapshotSeq = runCatching { syncDb.getMeta(SyncStateDatabase.META_SNAPSHOT_SEQ) }.getOrNull() ?: "0"
+        val bootstrapped = runCatching { syncDb.getMeta(SyncStateDatabase.META_BOOTSTRAPPED) }.getOrNull() == "1"
+        val peers = loadPeers()
+        val shortDeviceId = preferences.deviceId().take(8)
+
+        buildString {
+            appendLine("Mihon Sync Diagnostics")
+            appendLine("App version: $appVersion")
+            appendLine("Backend: ${current.backend.name}")
+            if (current.accountLabel.isNotBlank()) {
+                appendLine("Account: ${current.accountLabel}")
+            }
+            appendLine("Device: ${preferences.deviceName.get()} ($shortDeviceId)")
+            appendLine("Prefix: /${preferences.remotePrefix.get()}")
+            appendLine("Auto sync: ${preferences.autoSyncEnabled.get()}")
+            appendLine("Bootstrapped: $bootstrapped")
+            appendLine("Local headSeq: $headSeq, snapshotSeq: $snapshotSeq")
+            appendLine("Pending outbox: $pending")
+            appendLine("Last sync (epoch ms): ${current.lastSyncAtMs}")
+            appendLine("Requires re-auth: ${current.requiresReauth}")
+            current.lastResultSummary?.let { appendLine("Last result: $it") }
+            current.lastError?.let { appendLine("Last error: $it") }
+            if (peers.isEmpty()) {
+                appendLine("Peers: none")
+            } else {
+                appendLine("Peers (${peers.size}):")
+                peers.forEach { peer ->
+                    appendLine(
+                        "  - ${peer.deviceName} (${peer.deviceId.take(
+                            8,
+                        )}): seq=${peer.lastSeq}, seenMs=${peer.lastSeenAtMs}",
+                    )
+                }
+            }
+        }.trimEnd()
+    }
+
+    private suspend fun loadPeers(): List<SyncPeerDevice> {
+        val cursors = runCatching { syncDb.getAllPeerCursors() }.getOrDefault(emptyList())
+        if (cursors.isEmpty()) return emptyList()
+        val names = runCatching { syncDb.getPeerNames() }.getOrDefault(emptyMap())
+        return cursors.map { cursor ->
+            SyncPeerDevice(
+                deviceId = cursor.deviceId,
+                deviceName = names[cursor.deviceId]?.takeIf { it.isNotBlank() } ?: "Device ${cursor.deviceId.take(8)}",
+                lastSeq = cursor.lastSeq,
+                lastSeenAtMs = cursor.updatedAt,
+            )
+        }
+    }
+
+    private fun isAuthFailure(error: Throwable?): Boolean {
+        var current = error
+        while (current != null) {
+            if (current is SyncRemoteException && current.httpStatus == 401) {
+                return true
+            }
+            current = current.cause
+        }
+        return false
     }
 
     private fun readBaseStatus(): SyncStatus = SyncStatus(

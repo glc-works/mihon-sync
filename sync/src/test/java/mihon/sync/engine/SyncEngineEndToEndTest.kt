@@ -171,6 +171,8 @@ class SyncEngineEndToEndTest {
         val secondPull = devB.engine.syncNow(remote)
         secondPull.pulledOps shouldBe 0
         secondPull.pushedOps shouldBe 0
+        devB.syncDb.getPeerNames()["dev-a"] shouldBe "Device dev-a"
+        devB.syncDb.getAllPeerCursors().map { it.deviceId } shouldContainExactly listOf("dev-a")
 
         devA.syncDb.close()
         devB.syncDb.close()
