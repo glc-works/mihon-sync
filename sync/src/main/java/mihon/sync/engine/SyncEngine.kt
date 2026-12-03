@@ -63,7 +63,10 @@ class SyncEngine(
 ) {
     private val syncMutex = Mutex()
 
-    suspend fun syncNow(storageOverride: SyncRemoteStorage? = null): SyncCycleResult =
+    suspend fun syncNow(
+        storageOverride: SyncRemoteStorage? = null,
+        onProgress: (String) -> Unit = {},
+    ): SyncCycleResult =
         withContext(Dispatchers.IO) {
             syncMutex.withLock {
                 val storage = storageOverride ?: storageFactory.currentStorage()
@@ -73,14 +76,14 @@ class SyncEngine(
 
                 // First-time connect: pull peers first, then seed existing local library/history/repos once.
                 val needsBootstrap = syncDb.getMeta(SyncStateDatabase.META_BOOTSTRAPPED) != "1"
-                val pulledFirst = pullPeers(storage)
+                val pulledFirst = pullPeers(storage, onProgress)
                 if (needsBootstrap) {
-                    seedLocalSnapshotToOutbox()
+                    seedLocalSnapshotToOutbox(onProgress)
                     syncDb.setMeta(SyncStateDatabase.META_BOOTSTRAPPED, "1")
                 }
 
-                val (pushedOps, compacted) = pushLocalOutbox(storage)
-                val pulledAfter = if (needsBootstrap) 0 else pullPeers(storage)
+                val (pushedOps, compacted) = pushLocalOutbox(storage, onProgress)
+                val pulledAfter = if (needsBootstrap) 0 else pullPeers(storage, onProgress)
                 preferences.lastSyncAtMs.set(System.currentTimeMillis())
 
                 SyncCycleResult(
@@ -91,87 +94,91 @@ class SyncEngine(
             }
         }
 
-    suspend fun reseedLocalState() = withContext(Dispatchers.IO) {
+    suspend fun reseedLocalState(onProgress: (String) -> Unit = {}) = withContext(Dispatchers.IO) {
         syncMutex.withLock {
-            seedLocalSnapshotToOutbox()
+            seedLocalSnapshotToOutbox(onProgress)
             syncDb.setMeta(SyncStateDatabase.META_BOOTSTRAPPED, "1")
         }
     }
 
-    private suspend fun pushLocalOutbox(storage: SyncRemoteStorage): Pair<Int, Boolean> {
-        var totalPushed = 0
-        var anyCompacted = false
+    private suspend fun pushLocalOutbox(
+        storage: SyncRemoteStorage,
+        onProgress: (String) -> Unit,
+    ): Pair<Int, Boolean> {
+        val pendingCount = syncDb.getPendingOutboxCount()
+        if (pendingCount == 0) return 0 to false
+
         val deviceId = preferences.deviceId()
         val deviceDir = "devices/$deviceId"
         val opsDir = "$deviceDir/ops"
-        var dirEnsured = false
+        storage.ensureDirectory(opsDir)
 
-        while (true) {
-            val pending = syncDb.getPendingOutbox(limit = OUTBOX_BATCH_SIZE)
-            if (pending.isEmpty()) break
+        val existingEntries = syncDb.getLocalOpFiles().toMutableList()
+        val uncompactedOpsAfterPush = existingEntries.sumOf { it.count } + pendingCount
 
-            if (!dirEnsured) {
-                storage.ensureDirectory(opsDir)
-                dirEnsured = true
+        // Large backlog (initial bootstrap, backup restore, or compaction threshold hit): publish one
+        // compacted snapshot directly instead of uploading dozens of op batches and compacting repeatedly.
+        if (pendingCount >= COMPACTION_OPS_THRESHOLD ||
+            existingEntries.size + 1 >= COMPACTION_FILE_THRESHOLD ||
+            uncompactedOpsAfterPush >= COMPACTION_OPS_THRESHOLD
+        ) {
+            onProgress("Uploading $pendingCount changes…")
+            val allOps = syncDb.getAllOutbox()
+            if (allOps.isEmpty()) return 0 to false
+            val endSeq = allOps.last().seq
+            val compactedOps = DeltaCodec.compactOperations(allOps)
+            val newSnapshotName = "snapshot-${endSeq.toString().padStart(8, '0')}.jsonl.gz"
+            val newSnapshotBytes = DeltaCodec.encodeGzipJsonl(compactedOps, json)
+            storage.putBytes("$deviceDir/$newSnapshotName", newSnapshotBytes, CONTENT_TYPE_GZIP)
+
+            val oldSnapshot = syncDb.getMeta(SyncStateDatabase.META_SNAPSHOT_FILE)
+            val obsoleteOpFiles = existingEntries.map { it.file }
+            existingEntries.clear()
+
+            writeHead(storage, deviceDir, endSeq, endSeq, newSnapshotName, existingEntries)
+            syncDb.setMeta(SyncStateDatabase.META_SNAPSHOT_SEQ, endSeq.toString())
+            syncDb.setMeta(SyncStateDatabase.META_SNAPSHOT_FILE, newSnapshotName)
+            syncDb.setLocalOpFiles(existingEntries)
+            syncDb.setMeta(SyncStateDatabase.META_HEAD_SEQ, endSeq.toString())
+            syncDb.markOutboxPushed(endSeq, System.currentTimeMillis())
+
+            // Clean up old op batches and previous snapshot after head.json points to the new snapshot.
+            obsoleteOpFiles.forEach { rel -> runCatching { storage.delete("$deviceDir/$rel") } }
+            if (oldSnapshot != null && oldSnapshot != newSnapshotName) {
+                runCatching { storage.delete("$deviceDir/$oldSnapshot") }
             }
-
-            val operations = pending.map { it.operation }
-            val startSeq = pending.first().seq
-            val endSeq = pending.last().seq
-            val fileName = "${startSeq.toString().padStart(8, '0')}-${endSeq.toString().padStart(8, '0')}.jsonl.gz"
-            val opFilePath = "$opsDir/$fileName"
-            val encoded = DeltaCodec.encodeGzipJsonl(operations, json)
-            storage.putBytes(opFilePath, encoded, CONTENT_TYPE_GZIP)
-
-            val existingEntries = syncDb.getLocalOpFiles().toMutableList()
-            existingEntries += OpFileEntry(
-                file = "ops/$fileName",
-                startSeq = startSeq,
-                endSeq = endSeq,
-                count = operations.size,
-            )
-
-            var snapshotSeq = syncDb.getMeta(SyncStateDatabase.META_SNAPSHOT_SEQ)?.toLongOrNull() ?: 0L
-            var snapshotFile = syncDb.getMeta(SyncStateDatabase.META_SNAPSHOT_FILE)
-
-            val uncompactedOps = existingEntries.sumOf { it.count }
-            if (existingEntries.size >= COMPACTION_FILE_THRESHOLD || uncompactedOps >= COMPACTION_OPS_THRESHOLD) {
-                val compactedOps = DeltaCodec.compactOperations(syncDb.getAllOutbox())
-                val newSnapshotName = "snapshot-${endSeq.toString().padStart(8, '0')}.jsonl.gz"
-                val newSnapshotBytes = DeltaCodec.encodeGzipJsonl(compactedOps, json)
-                storage.putBytes("$deviceDir/$newSnapshotName", newSnapshotBytes, CONTENT_TYPE_GZIP)
-
-                val oldSnapshot = snapshotFile
-                val obsoleteOpFiles = existingEntries.map { it.file }
-
-                snapshotSeq = endSeq
-                snapshotFile = newSnapshotName
-                existingEntries.clear()
-                anyCompacted = true
-
-                writeHead(storage, deviceDir, endSeq, snapshotSeq, snapshotFile, existingEntries)
-                syncDb.setMeta(SyncStateDatabase.META_SNAPSHOT_SEQ, snapshotSeq.toString())
-                syncDb.setMeta(SyncStateDatabase.META_SNAPSHOT_FILE, newSnapshotName)
-                syncDb.setLocalOpFiles(existingEntries)
-                syncDb.setMeta(SyncStateDatabase.META_HEAD_SEQ, endSeq.toString())
-                syncDb.markOutboxPushed(endSeq, System.currentTimeMillis())
-
-                // Clean up old op batches and previous snapshot after head.json points to the new snapshot.
-                obsoleteOpFiles.forEach { rel -> runCatching { storage.delete("$deviceDir/$rel") } }
-                if (oldSnapshot != null && oldSnapshot != newSnapshotName) {
-                    runCatching { storage.delete("$deviceDir/$oldSnapshot") }
-                }
-            } else {
-                writeHead(storage, deviceDir, endSeq, snapshotSeq, snapshotFile, existingEntries)
-                syncDb.setLocalOpFiles(existingEntries)
-                syncDb.setMeta(SyncStateDatabase.META_HEAD_SEQ, endSeq.toString())
-                syncDb.markOutboxPushed(endSeq, System.currentTimeMillis())
-            }
-
-            totalPushed += operations.size
+            return pendingCount to true
         }
 
-        return totalPushed to anyCompacted
+        // Fast incremental path: small delta (< COMPACTION_OPS_THRESHOLD) uploaded as a single tiny gzip file.
+        onProgress("Uploading $pendingCount changes…")
+        val pending = syncDb.getPendingOutbox(limit = OUTBOX_BATCH_SIZE)
+        if (pending.isEmpty()) return 0 to false
+
+        val operations = pending.map { it.operation }
+        val startSeq = pending.first().seq
+        val endSeq = pending.last().seq
+        val fileName = "${startSeq.toString().padStart(8, '0')}-${endSeq.toString().padStart(8, '0')}.jsonl.gz"
+        val opFilePath = "$opsDir/$fileName"
+        val encoded = DeltaCodec.encodeGzipJsonl(operations, json)
+        storage.putBytes(opFilePath, encoded, CONTENT_TYPE_GZIP)
+
+        existingEntries += OpFileEntry(
+            file = "ops/$fileName",
+            startSeq = startSeq,
+            endSeq = endSeq,
+            count = operations.size,
+        )
+
+        val snapshotSeq = syncDb.getMeta(SyncStateDatabase.META_SNAPSHOT_SEQ)?.toLongOrNull() ?: 0L
+        val snapshotFile = syncDb.getMeta(SyncStateDatabase.META_SNAPSHOT_FILE)
+
+        writeHead(storage, deviceDir, endSeq, snapshotSeq, snapshotFile, existingEntries)
+        syncDb.setLocalOpFiles(existingEntries)
+        syncDb.setMeta(SyncStateDatabase.META_HEAD_SEQ, endSeq.toString())
+        syncDb.markOutboxPushed(endSeq, System.currentTimeMillis())
+
+        return operations.size to false
     }
 
     private suspend fun writeHead(
@@ -196,7 +203,11 @@ class SyncEngine(
         storage.putBytes("$deviceDir/head.json", bytes, CONTENT_TYPE_JSON)
     }
 
-    private suspend fun pullPeers(storage: SyncRemoteStorage): Int {
+    private suspend fun pullPeers(
+        storage: SyncRemoteStorage,
+        onProgress: (String) -> Unit,
+    ): Int {
+        onProgress("Checking remote devices…")
         val ownDeviceId = preferences.deviceId()
         val peerDirs = storage.listDirectories("devices").filter { it != ownDeviceId }
         var totalApplied = 0
@@ -213,6 +224,7 @@ class SyncEngine(
             val lastSeenSeq = cursor?.lastSeq ?: 0L
             if (head.headSeq <= lastSeenSeq) continue
 
+            onProgress("Downloading from ${head.deviceName}…")
             val toApply = mutableListOf<SyncOperation>()
             var effectiveStartSeq = lastSeenSeq
 
@@ -246,7 +258,9 @@ class SyncEngine(
             }
 
             if (toApply.isNotEmpty()) {
-                totalApplied += applier.applyOperations(toApply)
+                totalApplied += applier.applyOperations(toApply) { done, total ->
+                    onProgress("Applying $done / $total changes…")
+                }
             }
             syncDb.setPeerCursor(
                 deviceId = peerId,
@@ -262,16 +276,34 @@ class SyncEngine(
      * Captures existing local state on initial connection so a user connecting Device A for the first time
      * immediately publishes their categories, extension stores, library, chapter progress, and reading history.
      */
-    private suspend fun seedLocalSnapshotToOutbox() {
+    private suspend fun seedLocalSnapshotToOutbox(onProgress: (String) -> Unit) {
+        onProgress("Scanning local library…")
         val now = System.currentTimeMillis()
         val deviceId = preferences.deviceId()
+        val batch = ArrayList<Pair<String, SyncOperation>>(SEED_TX_BATCH_SIZE)
+        var totalQueued = 0
+
+        suspend fun flushBatch() {
+            if (batch.isEmpty()) return
+            syncDb.enqueueOutboxBatch(batch)
+            totalQueued += batch.size
+            batch.clear()
+            onProgress("Prepared $totalQueued local changes…")
+        }
+
+        suspend fun queue(entityKey: String, op: SyncOperation) {
+            batch += entityKey to op
+            if (batch.size >= SEED_TX_BATCH_SIZE) {
+                flushBatch()
+            }
+        }
 
         // 1. Categories
         val categories = categoryRepository.getAll().filterNot { it.isSystemCategory }
         for (cat in categories) {
-            syncDb.enqueueOutbox(
+            queue(
                 entityKey = "cat:${cat.name}",
-                operation = SyncOperation(
+                op = SyncOperation(
                     opId = UUID.randomUUID().toString(),
                     deviceId = deviceId,
                     timestamp = now,
@@ -283,9 +315,9 @@ class SyncEngine(
             )
         }
         if (categories.isNotEmpty()) {
-            syncDb.enqueueOutbox(
+            queue(
                 entityKey = "cat_reorder",
-                operation = SyncOperation(
+                op = SyncOperation(
                     opId = UUID.randomUUID().toString(),
                     deviceId = deviceId,
                     timestamp = now,
@@ -297,9 +329,9 @@ class SyncEngine(
 
         // 2. Extension stores
         for (store in extensionStoreRepository.getAll()) {
-            syncDb.enqueueOutbox(
+            queue(
                 entityKey = "ext:${store.indexUrl}",
-                operation = SyncOperation(
+                op = SyncOperation(
                     opId = UUID.randomUUID().toString(),
                     deviceId = deviceId,
                     timestamp = now,
@@ -321,9 +353,9 @@ class SyncEngine(
         for (manga in favorites) {
             trackedMangas[manga.id] = manga
             val ref = manga.toRef()
-            syncDb.enqueueOutbox(
+            queue(
                 entityKey = "fav:${ref.key()}",
-                operation = SyncOperation(
+                op = SyncOperation(
                     opId = UUID.randomUUID().toString(),
                     deviceId = deviceId,
                     timestamp = manga.favoriteAt?.toEpochMilliseconds() ?: now,
@@ -336,9 +368,9 @@ class SyncEngine(
             )
             val names = catsByManga[manga.id].orEmpty().filterNot { it.isSystemCategory }.map { it.name }
             if (names.isNotEmpty()) {
-                syncDb.enqueueOutbox(
+                queue(
                     entityKey = "mcats:${ref.key()}",
-                    operation = SyncOperation(
+                    op = SyncOperation(
                         opId = UUID.randomUUID().toString(),
                         deviceId = deviceId,
                         timestamp = now,
@@ -358,7 +390,10 @@ class SyncEngine(
 
         // 4. Chapter progress & reading history (chunked to avoid SQLITE_MAX_VARIABLE_NUMBER crashes)
         val mangaIds = trackedMangas.keys.toList()
-        if (mangaIds.isEmpty()) return
+        if (mangaIds.isEmpty()) {
+            flushBatch()
+            return
+        }
 
         for (chunk in mangaIds.chunked(SQLITE_IN_CHUNK_SIZE)) {
             val chaptersByManga = chapterRepository.getChaptersByMangaIds(chunk)
@@ -373,9 +408,9 @@ class SyncEngine(
 
                 for (ch in chapters) {
                     if (!ch.read && !ch.bookmark && ch.lastPageRead <= 0) continue
-                    syncDb.enqueueOutbox(
+                    queue(
                         entityKey = "chapter:${ref.key()}|${ch.url}",
-                        operation = SyncOperation(
+                        op = SyncOperation(
                             opId = UUID.randomUUID().toString(),
                             deviceId = deviceId,
                             timestamp = now,
@@ -393,9 +428,9 @@ class SyncEngine(
                 for (history in historiesByManga[mangaId].orEmpty()) {
                     val readAtMs = history.readAt?.toEpochMilliseconds() ?: continue
                     val ch = chaptersById[history.chapterId] ?: continue
-                    syncDb.enqueueOutbox(
+                    queue(
                         entityKey = "history:${ref.key()}|${ch.url}",
-                        operation = SyncOperation(
+                        op = SyncOperation(
                             opId = UUID.randomUUID().toString(),
                             deviceId = deviceId,
                             timestamp = readAtMs,
@@ -410,6 +445,7 @@ class SyncEngine(
                 }
             }
         }
+        flushBatch()
     }
 
     companion object {
@@ -417,6 +453,7 @@ class SyncEngine(
         const val COMPACTION_OPS_THRESHOLD = 200
         const val SQLITE_IN_CHUNK_SIZE = 500
         const val OUTBOX_BATCH_SIZE = 500
+        private const val SEED_TX_BATCH_SIZE = 1_000
         private const val CONTENT_TYPE_JSON = "application/json; charset=utf-8"
         private const val CONTENT_TYPE_GZIP = "application/gzip"
     }

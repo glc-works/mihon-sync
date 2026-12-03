@@ -65,6 +65,7 @@ class SyncCoordinator(
     private var started = false
     private var scheduledPushJob: Job? = null
     private var lastForegroundPullMs = 0L
+    private val syncInProgress = java.util.concurrent.atomic.AtomicBoolean(false)
 
     fun start() {
         if (started) return
@@ -125,20 +126,42 @@ class SyncCoordinator(
         if (preferences.backendType.get() == SyncBackendType.NONE) {
             return@withContext Result.failure(IllegalStateException("Sync is not configured"))
         }
-        _status.update { it.copy(isSyncing = true, lastError = null) }
-        val result = runCatching { engine.syncNow() }
-        result.onFailure { e ->
-            logcat(LogPriority.WARN, e) { "Sync cycle failed" }
+        if (!syncInProgress.compareAndSet(false, true)) {
+            return@withContext Result.success(SyncCycleResult(pushedOps = 0, pulledOps = 0, compacted = false))
         }
-        val pendingCount = runCatching { syncDb.getPendingOutboxCount() }.getOrDefault(0)
-        _status.update {
-            readBaseStatus().copy(
-                isSyncing = false,
-                pendingOutboxCount = pendingCount,
-                lastError = result.exceptionOrNull()?.message,
-            )
+        try {
+            _status.update {
+                it.copy(
+                    isSyncing = true,
+                    progressMessage = "Starting sync…",
+                    lastError = null,
+                )
+            }
+            val result = runCatching {
+                engine.syncNow(
+                    onProgress = { msg ->
+                        _status.update { current ->
+                            if (current.isSyncing) current.copy(progressMessage = msg) else current
+                        }
+                    },
+                )
+            }
+            result.onFailure { e ->
+                logcat(LogPriority.WARN, e) { "Sync cycle failed" }
+            }
+            val pendingCount = runCatching { syncDb.getPendingOutboxCount() }.getOrDefault(0)
+            _status.update {
+                readBaseStatus().copy(
+                    isSyncing = false,
+                    progressMessage = null,
+                    pendingOutboxCount = pendingCount,
+                    lastError = result.exceptionOrNull()?.message,
+                )
+            }
+            result
+        } finally {
+            syncInProgress.set(false)
         }
-        result
     }
 
     fun beginGlcOidcSignIn(): Result<String> = glcAuthClient.beginAuthorization()
