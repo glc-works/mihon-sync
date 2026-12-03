@@ -220,6 +220,8 @@ class SyncEngine(
                 logcat(LogPriority.WARN, e) { "Skipping unreadable head.json for peer $peerId" }
             }.getOrNull() ?: continue
 
+            syncDb.setPeerName(peerId, head.deviceName)
+
             val cursor = syncDb.getPeerCursor(peerId)
             val lastSeenSeq = cursor?.lastSeq ?: 0L
             if (head.headSeq <= lastSeenSeq) continue

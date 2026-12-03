@@ -49,4 +49,20 @@
     <string name="sync_migrate_mihon_summary">Pilih file backup Mihon (.tachibk) untuk impor pustaka, riwayat, kategori &amp; repo — lalu otomatis sync ke cloud</string>
     <string name="sync_onboarding_cloud_title">Sudah pakai Mihon Sync di perangkat lain?</string>
     <string name="sync_onboarding_cloud_action">Masuk dengan Sinkronisasi Cloud</string>
+    <string name="sync_reauth_banner">Sesi habis atau dicabut di server. Masuk ulang untuk melanjutkan sinkronisasi (data lokal tetap aman).</string>
+    <string name="sync_action_sign_in_again">Masuk ulang</string>
+    <string name="sync_action_update_credentials">Perbarui kredensial</string>
+    <string name="sync_devices_section">Perangkat tersinkron</string>
+    <string name="sync_device_this">Perangkat ini</string>
+    <string name="sync_device_peer_meta">Urutan #%1$d · %2$s</string>
+    <string name="sync_devices_no_peers">Belum ada perangkat lain yang tersinkron</string>
+    <string name="sync_diagnostics_section">Diagnostik &amp; pemeliharaan</string>
+    <string name="sync_reseed_title">Unggah ulang penuh (Reseed)</string>
+    <string name="sync_reseed_summary">Pindai ulang pustaka, riwayat &amp; kategori lokal lalu unggah snapshot baru</string>
+    <string name="sync_reseed_confirm_title">Unggah ulang snapshot lokal penuh?</string>
+    <string name="sync_reseed_confirm_body">Ini akan memindai ulang pustaka, kategori, progres chapter, dan riwayat baca lokal lalu mengunggah snapshot baru ke cloud. Data perangkat lain di cloud tidak dihapus.</string>
+    <string name="sync_reseed_confirm_action">Unggah ulang</string>
+    <string name="sync_copy_diagnostics_title">Salin diagnostik sync</string>
+    <string name="sync_copy_diagnostics_summary">Salin status sync, cursor perangkat, dan galat terakhir (tanpa token/kata sandi) ke papan klip</string>
+    <string name="sync_diagnostics_copied_toast">Diagnostik sync disalin ke papan klip</string>
 </resources>

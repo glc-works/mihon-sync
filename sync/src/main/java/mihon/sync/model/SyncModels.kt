@@ -121,6 +121,13 @@ data class DeviceHead(
     }
 }
 
+data class SyncPeerDevice(
+    val deviceId: String,
+    val deviceName: String,
+    val lastSeq: Long,
+    val lastSeenAtMs: Long,
+)
+
 data class SyncStatus(
     val backend: SyncBackendType = SyncBackendType.NONE,
     val accountLabel: String = "",
@@ -130,6 +137,8 @@ data class SyncStatus(
     val lastSyncAtMs: Long = 0L,
     val pendingOutboxCount: Int = 0,
     val lastError: String? = null,
+    val requiresReauth: Boolean = false,
+    val peers: List<SyncPeerDevice> = emptyList(),
 ) {
     val isConnected: Boolean
         get() = backend != SyncBackendType.NONE
