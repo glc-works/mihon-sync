@@ -137,6 +137,14 @@ data object SettingsSyncScreen : NavKey {
                             }
                             Text(text = connectionText, style = MaterialTheme.typography.bodyMedium)
 
+                            if (status.isSyncing && !status.progressMessage.isNullOrBlank()) {
+                                Text(
+                                    text = status.progressMessage.orEmpty(),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.primary,
+                                )
+                            }
+
                             val lastSyncText = if (status.lastSyncAtMs > 0L) {
                                 val formatted = DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT)
                                     .format(Date(status.lastSyncAtMs))

@@ -215,7 +215,7 @@ class SyncEngineEndToEndTest {
         val head = json.decodeFromString(DeviceHead.serializer(), headBytes!!.toString(Charsets.UTF_8))
         head.snapshotFile shouldNotBe null
         head.opFiles shouldContainExactly emptyList()
-        remote.deletedPaths.size shouldBe SyncEngine.COMPACTION_FILE_THRESHOLD
+        remote.deletedPaths.size shouldBe SyncEngine.COMPACTION_FILE_THRESHOLD - 1
 
         // Fresh Device C joins after compaction and hydrates directly from snapshot-*.jsonl.gz
         val hydrateResult = devC.engine.syncNow(remote)
@@ -229,7 +229,7 @@ class SyncEngineEndToEndTest {
     }
 
     @Test
-    fun `initial bootstrap chunks queries over 500 favorites and drains all outbox batches`() = runTest {
+    fun `initial bootstrap chunks queries over 500 favorites and uploads a single compacted snapshot`() = runTest {
         val remote = InMemoryRemoteStorage()
         val devA = createDevice("dev-a")
 
@@ -259,6 +259,9 @@ class SyncEngineEndToEndTest {
         val result = devA.engine.syncNow(remote)
 
         result.pushedOps shouldBe totalManga
+        result.compacted shouldBe true
+        // Single compacted snapshot + head.json only (no O(N^2) repeated batch/compaction uploads)
+        remote.writtenPaths.size shouldBe 2
         observedChunkSizes.isNotEmpty() shouldBe true
         observedChunkSizes.all { it <= SyncEngine.SQLITE_IN_CHUNK_SIZE } shouldBe true
         devA.syncDb.getPendingOutboxCount() shouldBe 0

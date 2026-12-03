@@ -41,41 +41,71 @@ class SyncApplier(
     private val categoryRepository: CategoryRepositoryImpl,
     private val extensionStoreRepository: ExtensionStoreRepositoryImpl,
 ) {
-    suspend fun applyOperations(operations: List<SyncOperation>): Int {
+    private class ApplyCache {
+        val mangaByKey = hashMapOf<String, Manga>()
+        val chapterByMangaAndUrl = hashMapOf<Pair<Long, String>, Chapter>()
+        val historyByMangaId = hashMapOf<Long, MutableMap<Long, tachiyomi.domain.history.model.History>>()
+    }
+
+    suspend fun applyOperations(
+        operations: List<SyncOperation>,
+        onProgress: (done: Int, total: Int) -> Unit = { _, _ -> },
+    ): Int {
+        if (operations.isEmpty()) return 0
+        val alreadyApplied = syncDb.getAppliedOpIds(operations.map { it.opId }).toMutableSet()
+        val pendingOps = operations.filter { it.opId !in alreadyApplied }
+        if (pendingOps.isEmpty()) return 0
+
         var applied = 0
+        val newlyAppliedIds = mutableListOf<String>()
+        val cache = ApplyCache()
+
         SyncApplyContext.suppress {
-            for (op in operations) {
-                if (syncDb.isOpApplied(op.opId)) continue
+            val total = pendingOps.size
+            pendingOps.forEachIndexed { index, op ->
+                if (!alreadyApplied.add(op.opId)) return@forEachIndexed
                 try {
-                    applySingle(op)
-                    syncDb.markOpApplied(op.opId, System.currentTimeMillis())
+                    applySingle(op, cache)
+                    newlyAppliedIds += op.opId
                     applied++
+                    if (newlyAppliedIds.size >= APPLIED_FLUSH_BATCH_SIZE) {
+                        syncDb.markOpsApplied(newlyAppliedIds, System.currentTimeMillis())
+                        newlyAppliedIds.clear()
+                    }
                 } catch (e: Throwable) {
                     logcat(LogPriority.ERROR, e) { "Failed to apply sync op ${op.opId} (${op.type})" }
                 }
+                val done = index + 1
+                if (done % PROGRESS_STEP == 0 || done == total) {
+                    onProgress(done, total)
+                }
+            }
+            if (newlyAppliedIds.isNotEmpty()) {
+                syncDb.markOpsApplied(newlyAppliedIds, System.currentTimeMillis())
+                newlyAppliedIds.clear()
             }
         }
         return applied
     }
 
-    private suspend fun applySingle(op: SyncOperation) {
+    private suspend fun applySingle(op: SyncOperation, cache: ApplyCache) {
         when (op.type) {
-            SyncOpType.HISTORY_UPSERT -> applyHistoryUpsert(op)
-            SyncOpType.HISTORY_DELETE -> applyHistoryDelete(op)
-            SyncOpType.HISTORY_CLEAR_ALL -> applyHistoryClearAll(op)
-            SyncOpType.CHAPTER_PROGRESS -> applyChapterProgress(op)
-            SyncOpType.MANGA_FAVORITE -> applyMangaFavorite(op)
-            SyncOpType.MANGA_CATEGORIES -> applyMangaCategories(op)
+            SyncOpType.HISTORY_UPSERT -> applyHistoryUpsert(op, cache)
+            SyncOpType.HISTORY_DELETE -> applyHistoryDelete(op, cache)
+            SyncOpType.HISTORY_CLEAR_ALL -> applyHistoryClearAll(op, cache)
+            SyncOpType.CHAPTER_PROGRESS -> applyChapterProgress(op, cache)
+            SyncOpType.MANGA_FAVORITE -> applyMangaFavorite(op, cache)
+            SyncOpType.MANGA_CATEGORIES -> applyMangaCategories(op, cache)
             SyncOpType.CATEGORY_UPSERT -> applyCategoryUpsert(op)
             SyncOpType.CATEGORY_DELETE -> applyCategoryDelete(op)
             SyncOpType.CATEGORY_REORDER -> applyCategoryReorder(op)
             SyncOpType.EXTENSION_STORE_UPSERT -> applyExtensionStoreUpsert(op)
             SyncOpType.EXTENSION_STORE_DELETE -> applyExtensionStoreDelete(op)
-            SyncOpType.MANGA_MIGRATED -> applyMangaMigrated(op)
+            SyncOpType.MANGA_MIGRATED -> applyMangaMigrated(op, cache)
         }
     }
 
-    private suspend fun applyHistoryUpsert(op: SyncOperation) {
+    private suspend fun applyHistoryUpsert(op: SyncOperation, cache: ApplyCache) {
         val mangaRef = op.manga ?: return
         val chapterMeta = op.chapter ?: return
         val readAtMs = op.readAtMs ?: op.timestamp
@@ -90,33 +120,54 @@ class SyncApplier(
         val migratedFrom = syncDb.getTombstone(mangaRef.key(), TombstoneKind.MANGA_MIGRATED_FROM)
         if (migratedFrom != null && op.timestamp <= migratedFrom) return
 
-        val manga = ensureManga(mangaRef, op.mangaMeta)
-        val chapter = ensureChapter(manga.id, chapterMeta)
-        val existing = historyRepository.getHistoryByMangaId(manga.id).firstOrNull { it.chapterId == chapter.id }
+        val manga = ensureManga(mangaRef, op.mangaMeta, cache)
+        val chapter = ensureChapter(manga.id, chapterMeta, cache)
+        val mangaHistoryMap = cache.historyByMangaId.getOrPut(manga.id) {
+            historyRepository.getHistoryByMangaId(manga.id).associateBy { it.chapterId }.toMutableMap()
+        }
+        val existing = mangaHistoryMap[chapter.id]
         val existingReadAtMs = existing?.readAt?.toEpochMilliseconds() ?: Long.MIN_VALUE
         if (readAtMs < existingReadAtMs) return
 
         val duration = maxOf(existing?.readDuration ?: 0L, op.readDurationMs ?: 0L)
+        val newReadAt = Instant.fromEpochMilliseconds(readAtMs)
         historyRepository.upsertHistory(
             HistoryUpdate(
                 chapterId = chapter.id,
-                readAt = Instant.fromEpochMilliseconds(readAtMs),
+                readAt = newReadAt,
                 sessionReadDuration = duration,
             ),
         )
+        mangaHistoryMap[chapter.id] = existing?.copy(
+            readAt = newReadAt,
+            readDuration = duration,
+        ) ?: tachiyomi.domain.history.model.History(
+            id = 0L,
+            chapterId = chapter.id,
+            readAt = newReadAt,
+            readDuration = duration,
+        )
     }
 
-    private suspend fun applyHistoryDelete(op: SyncOperation) {
+    private suspend fun applyHistoryDelete(op: SyncOperation, cache: ApplyCache) {
         val mangaRef = op.manga ?: return
-        val manga = mangaRepository.getMangaByUrlAndSourceId(mangaRef.url, mangaRef.source)
+        val manga = cache.mangaByKey[mangaRef.key()]
+            ?: mangaRepository.getMangaByUrlAndSourceId(mangaRef.url, mangaRef.source)?.also {
+                cache.mangaByKey[mangaRef.key()] = it
+            }
         val chapterMeta = op.chapter
         if (chapterMeta != null) {
             syncDb.recordTombstone("${mangaRef.key()}|${chapterMeta.url}", TombstoneKind.HISTORY_CHAPTER, op.timestamp)
             if (manga != null) {
-                val chapter = chapterRepository.getChapterByUrlAndMangaId(chapterMeta.url, manga.id) ?: return
+                val chapter = cache.chapterByMangaAndUrl[manga.id to chapterMeta.url]
+                    ?: chapterRepository.getChapterByUrlAndMangaId(chapterMeta.url, manga.id)?.also {
+                        cache.chapterByMangaAndUrl[manga.id to chapterMeta.url] = it
+                    }
+                    ?: return
                 val history = historyRepository.getHistoryByMangaId(manga.id).firstOrNull { it.chapterId == chapter.id }
                 if (history != null && (history.readAt?.toEpochMilliseconds() ?: 0L) <= op.timestamp) {
                     historyRepository.resetHistory(history.id)
+                    cache.historyByMangaId.remove(manga.id)
                 }
             }
         } else {
@@ -126,20 +177,22 @@ class SyncApplier(
                 val latestLocal = histories.mapNotNull { it.readAt?.toEpochMilliseconds() }.maxOrNull() ?: 0L
                 if (latestLocal <= op.timestamp) {
                     historyRepository.resetHistoryByMangaId(manga.id)
+                    cache.historyByMangaId.remove(manga.id)
                 }
             }
         }
     }
 
-    private suspend fun applyHistoryClearAll(op: SyncOperation) {
+    private suspend fun applyHistoryClearAll(op: SyncOperation, cache: ApplyCache) {
         val prev = syncDb.getTombstone("*", TombstoneKind.HISTORY_ALL)
         syncDb.recordTombstone("*", TombstoneKind.HISTORY_ALL, op.timestamp)
         if (prev == null || op.timestamp >= prev) {
             historyRepository.deleteAllHistory()
+            cache.historyByMangaId.clear()
         }
     }
 
-    private suspend fun applyChapterProgress(op: SyncOperation) {
+    private suspend fun applyChapterProgress(op: SyncOperation, cache: ApplyCache) {
         val mangaRef = op.manga ?: return
         val chapterMeta = op.chapter ?: return
         val migratedFrom = syncDb.getTombstone(mangaRef.key(), TombstoneKind.MANGA_MIGRATED_FROM)
@@ -149,8 +202,8 @@ class SyncApplier(
         val lastTs = syncDb.getEntityClock(clockKey)
         if (lastTs != null && op.timestamp < lastTs) return
 
-        val manga = ensureManga(mangaRef, op.mangaMeta)
-        val chapter = ensureChapter(manga.id, chapterMeta)
+        val manga = ensureManga(mangaRef, op.mangaMeta, cache)
+        val chapter = ensureChapter(manga.id, chapterMeta, cache)
         val update = ChapterUpdate(chapter.id) {
             op.read?.let { read = it }
             op.bookmark?.let { bookmark = it }
@@ -160,7 +213,7 @@ class SyncApplier(
         syncDb.recordEntityClock(clockKey, op.timestamp)
     }
 
-    private suspend fun applyMangaFavorite(op: SyncOperation) {
+    private suspend fun applyMangaFavorite(op: SyncOperation, cache: ApplyCache) {
         val mangaRef = op.manga ?: return
         val favorite = op.favorite ?: return
         val migratedFrom = syncDb.getTombstone(mangaRef.key(), TombstoneKind.MANGA_MIGRATED_FROM)
@@ -168,10 +221,15 @@ class SyncApplier(
 
         if (!favorite) {
             syncDb.recordTombstone(mangaRef.key(), TombstoneKind.MANGA_UNFAVORITE, op.timestamp)
-            val existing = mangaRepository.getMangaByUrlAndSourceId(mangaRef.url, mangaRef.source) ?: return
+            val existing = cache.mangaByKey[mangaRef.key()]
+                ?: mangaRepository.getMangaByUrlAndSourceId(mangaRef.url, mangaRef.source)?.also {
+                    cache.mangaByKey[mangaRef.key()] = it
+                }
+                ?: return
             val existingFavAt = existing.favoriteAt?.toEpochMilliseconds() ?: 0L
             if (existing.favorite && existingFavAt <= op.timestamp) {
                 mangaRepository.update(MangaUpdate(existing.id) { favoriteAt = null })
+                cache.mangaByKey[mangaRef.key()] = existing.copy(favoriteAt = null)
             }
             return
         }
@@ -179,14 +237,15 @@ class SyncApplier(
         val unfavoriteAt = syncDb.getTombstone(mangaRef.key(), TombstoneKind.MANGA_UNFAVORITE)
         if (unfavoriteAt != null && op.timestamp <= unfavoriteAt) return
 
-        val manga = ensureManga(mangaRef, op.mangaMeta)
+        val manga = ensureManga(mangaRef, op.mangaMeta, cache)
         val favInstant = Instant.fromEpochMilliseconds(op.favoriteAtMs ?: op.timestamp)
         if (!manga.favorite) {
             mangaRepository.update(MangaUpdate(manga.id) { favoriteAt = favInstant })
+            cache.mangaByKey[mangaRef.key()] = manga.copy(favoriteAt = favInstant)
         }
     }
 
-    private suspend fun applyMangaCategories(op: SyncOperation) {
+    private suspend fun applyMangaCategories(op: SyncOperation, cache: ApplyCache) {
         val mangaRef = op.manga ?: return
         val names = op.categoryNames ?: return
         val migratedFrom = syncDb.getTombstone(mangaRef.key(), TombstoneKind.MANGA_MIGRATED_FROM)
@@ -196,7 +255,7 @@ class SyncApplier(
         val lastTs = syncDb.getEntityClock(clockKey)
         if (lastTs != null && op.timestamp < lastTs) return
 
-        val manga = ensureManga(mangaRef, op.mangaMeta)
+        val manga = ensureManga(mangaRef, op.mangaMeta, cache)
         val categoryIds = resolveOrCreateCategoryIds(names)
         mangaRepository.setMangaCategories(manga.id, categoryIds)
         syncDb.recordEntityClock(clockKey, op.timestamp)
@@ -280,16 +339,17 @@ class SyncApplier(
      * - If `replaceOld == true`, un-favorites and resets history on the old source entry and records a
      *   `MANGA_MIGRATED_FROM` tombstone so stale ops from other devices never resurrect it as a zombie!
      */
-    private suspend fun applyMangaMigrated(op: SyncOperation) {
+    private suspend fun applyMangaMigrated(op: SyncOperation, cache: ApplyCache) {
         val oldRef = op.manga ?: return
         val targetRef = op.targetManga ?: return
         val replaceOld = op.replaceOld ?: true
 
-        val targetManga = ensureManga(targetRef, op.targetMangaMeta)
+        val targetManga = ensureManga(targetRef, op.targetMangaMeta, cache)
         val targetUnfavAt = syncDb.getTombstone(targetRef.key(), TombstoneKind.MANGA_UNFAVORITE)
         if (targetUnfavAt == null || op.timestamp > targetUnfavAt) {
             val favInstant = Instant.fromEpochMilliseconds(op.favoriteAtMs ?: op.timestamp)
             mangaRepository.update(MangaUpdate(targetManga.id) { favoriteAt = favInstant })
+            cache.mangaByKey[targetRef.key()] = targetManga.copy(favoriteAt = favInstant)
         }
 
         op.categoryNames?.takeIf { it.isNotEmpty() }?.let { names ->
@@ -298,7 +358,7 @@ class SyncApplier(
         }
 
         op.migratedChapters.orEmpty().forEach { state ->
-            val chapter = ensureChapter(targetManga.id, state.chapter)
+            val chapter = ensureChapter(targetManga.id, state.chapter, cache)
             chapterRepository.update(
                 ChapterUpdate(chapter.id) {
                     read = state.read
@@ -318,24 +378,32 @@ class SyncApplier(
                         sessionReadDuration = state.readDurationMs,
                     ),
                 )
+                cache.historyByMangaId.remove(targetManga.id)
             }
         }
 
         if (replaceOld) {
             syncDb.recordTombstone(oldRef.key(), TombstoneKind.MANGA_MIGRATED_FROM, op.timestamp)
             syncDb.recordTombstone(oldRef.key(), TombstoneKind.MANGA_UNFAVORITE, op.timestamp)
-            val oldManga = mangaRepository.getMangaByUrlAndSourceId(oldRef.url, oldRef.source)
+            val oldManga = cache.mangaByKey[oldRef.key()]
+                ?: mangaRepository.getMangaByUrlAndSourceId(oldRef.url, oldRef.source)
             if (oldManga != null) {
                 if (oldManga.favorite) {
                     mangaRepository.update(MangaUpdate(oldManga.id) { favoriteAt = null })
+                    cache.mangaByKey[oldRef.key()] = oldManga.copy(favoriteAt = null)
                 }
                 historyRepository.resetHistoryByMangaId(oldManga.id)
+                cache.historyByMangaId.remove(oldManga.id)
             }
         }
     }
 
-    private suspend fun ensureManga(ref: SyncMangaRef, meta: SyncMangaMetadata?): Manga {
-        mangaRepository.getMangaByUrlAndSourceId(ref.url, ref.source)?.let { return it }
+    private suspend fun ensureManga(ref: SyncMangaRef, meta: SyncMangaMetadata?, cache: ApplyCache): Manga {
+        cache.mangaByKey[ref.key()]?.let { return it }
+        mangaRepository.getMangaByUrlAndSourceId(ref.url, ref.source)?.let {
+            cache.mangaByKey[ref.key()] = it
+            return it
+        }
         val stub = Manga.create().copy(
             source = ref.source,
             url = ref.url,
@@ -346,13 +414,20 @@ class SyncApplier(
             status = meta?.status ?: 0L,
             initialized = false,
         )
-        return mangaRepository.insertNetworkManga(listOf(stub)).firstOrNull()
+        val created = mangaRepository.insertNetworkManga(listOf(stub)).firstOrNull()
             ?: mangaRepository.getMangaByUrlAndSourceId(ref.url, ref.source)
             ?: error("Failed to insert manga stub for ${ref.key()}")
+        cache.mangaByKey[ref.key()] = created
+        return created
     }
 
-    private suspend fun ensureChapter(mangaId: Long, meta: SyncChapterMetadata): Chapter {
-        chapterRepository.getChapterByUrlAndMangaId(meta.url, mangaId)?.let { return it }
+    private suspend fun ensureChapter(mangaId: Long, meta: SyncChapterMetadata, cache: ApplyCache): Chapter {
+        val key = mangaId to meta.url
+        cache.chapterByMangaAndUrl[key]?.let { return it }
+        chapterRepository.getChapterByUrlAndMangaId(meta.url, mangaId)?.let {
+            cache.chapterByMangaAndUrl[key] = it
+            return it
+        }
         val stub = Chapter.create().copy(
             mangaId = mangaId,
             url = meta.url,
@@ -366,8 +441,10 @@ class SyncApplier(
             added = listOf(stub),
             updated = emptyList(),
         )
-        return chapterRepository.getChapterByUrlAndMangaId(meta.url, mangaId)
+        val created = chapterRepository.getChapterByUrlAndMangaId(meta.url, mangaId)
             ?: error("Failed to insert chapter stub ${meta.url} for manga $mangaId")
+        cache.chapterByMangaAndUrl[key] = created
+        return created
     }
 
     private suspend fun resolveOrCreateCategoryIds(names: List<String>): List<Long> {
@@ -379,5 +456,10 @@ class SyncApplier(
             existing = categoryRepository.getAll().associateBy { it.name }
         }
         return names.mapNotNull { existing[it]?.id }.distinct()
+    }
+
+    companion object {
+        private const val APPLIED_FLUSH_BATCH_SIZE = 200
+        private const val PROGRESS_STEP = 25
     }
 }

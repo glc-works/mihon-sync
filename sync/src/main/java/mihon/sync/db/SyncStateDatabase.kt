@@ -52,6 +52,7 @@ class SyncStateDatabase(
         return driver.open(path).also { conn ->
             if (path != ":memory:") {
                 runCatching { conn.execSQL("PRAGMA journal_mode = WAL") }
+                runCatching { conn.execSQL("PRAGMA synchronous = NORMAL") }
             }
             runCatching { conn.execSQL("PRAGMA busy_timeout = 3000") }
             conn.execSQL(
@@ -154,6 +155,56 @@ class SyncStateDatabase(
         }
     }
 
+    /**
+     * Enqueues a batch of operations inside a single SQLite transaction so initial library seeding
+     * completes in milliseconds instead of thousands of individual commits.
+     */
+    suspend fun enqueueOutboxBatch(
+        items: List<Pair<String, SyncOperation>>,
+        coalesce: Boolean = true,
+    ) = withDbLock {
+        if (items.isEmpty()) return@withDbLock
+        val conn = openLocked()
+        conn.execSQL("BEGIN IMMEDIATE")
+        try {
+            val deleteStmt = if (coalesce) {
+                conn.prepare("DELETE FROM sync_outbox WHERE entity_key = ? AND op_type = ? AND pushed_at IS NULL")
+            } else {
+                null
+            }
+            val insertStmt = conn.prepare(
+                "INSERT INTO sync_outbox (op_id, entity_key, op_type, payload, created_at, pushed_at) VALUES (?, ?, ?, ?, ?, NULL)",
+            )
+            try {
+                for ((entityKey, operation) in items) {
+                    val payload = json.encodeToString(SyncOperation.serializer(), operation)
+                    if (deleteStmt != null) {
+                        deleteStmt.reset()
+                        deleteStmt.clearBindings()
+                        deleteStmt.bindText(1, entityKey)
+                        deleteStmt.bindText(2, operation.type.name)
+                        deleteStmt.step()
+                    }
+                    insertStmt.reset()
+                    insertStmt.clearBindings()
+                    insertStmt.bindText(1, operation.opId)
+                    insertStmt.bindText(2, entityKey)
+                    insertStmt.bindText(3, operation.type.name)
+                    insertStmt.bindText(4, payload)
+                    insertStmt.bindLong(5, operation.timestamp)
+                    insertStmt.step()
+                }
+            } finally {
+                deleteStmt?.close()
+                insertStmt.close()
+            }
+            conn.execSQL("COMMIT")
+        } catch (e: Throwable) {
+            runCatching { conn.execSQL("ROLLBACK") }
+            throw e
+        }
+    }
+
     suspend fun getPendingOutbox(limit: Int = 500): List<OutboxRow> = withDbLock {
         val conn = openLocked()
         val rows = mutableListOf<OutboxRow>()
@@ -174,7 +225,7 @@ class SyncStateDatabase(
         rows
     }
 
-    suspend fun getAllOutbox(limit: Int = 50_000): List<SyncOperation> = withDbLock {
+    suspend fun getAllOutbox(limit: Int = 200_000): List<SyncOperation> = withDbLock {
         val conn = openLocked()
         val ops = mutableListOf<SyncOperation>()
         conn.prepare(
@@ -297,6 +348,46 @@ class SyncStateDatabase(
             stmt.bindText(1, opId)
             stmt.bindLong(2, appliedAt)
             stmt.step()
+        }
+    }
+
+    suspend fun getAppliedOpIds(opIds: Collection<String>): Set<String> = withDbLock {
+        if (opIds.isEmpty()) return@withDbLock emptySet()
+        val conn = openLocked()
+        val applied = hashSetOf<String>()
+        for (chunk in opIds.distinct().chunked(500)) {
+            val placeholders = List(chunk.size) { "?" }.joinToString(",")
+            conn.prepare("SELECT op_id FROM sync_applied_ops WHERE op_id IN ($placeholders)").use { stmt ->
+                chunk.forEachIndexed { index, id -> stmt.bindText(index + 1, id) }
+                while (stmt.step()) {
+                    applied += stmt.getText(0)
+                }
+            }
+        }
+        applied
+    }
+
+    suspend fun markOpsApplied(opIds: Collection<String>, appliedAt: Long) = withDbLock {
+        if (opIds.isEmpty()) return@withDbLock
+        val conn = openLocked()
+        conn.execSQL("BEGIN IMMEDIATE")
+        try {
+            val stmt = conn.prepare("INSERT OR IGNORE INTO sync_applied_ops (op_id, applied_at) VALUES (?, ?)")
+            try {
+                for (opId in opIds) {
+                    stmt.reset()
+                    stmt.clearBindings()
+                    stmt.bindText(1, opId)
+                    stmt.bindLong(2, appliedAt)
+                    stmt.step()
+                }
+            } finally {
+                stmt.close()
+            }
+            conn.execSQL("COMMIT")
+        } catch (e: Throwable) {
+            runCatching { conn.execSQL("ROLLBACK") }
+            throw e
         }
     }
 

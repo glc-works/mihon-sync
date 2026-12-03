@@ -125,6 +125,7 @@ data class SyncStatus(
     val backend: SyncBackendType = SyncBackendType.NONE,
     val accountLabel: String = "",
     val isSyncing: Boolean = false,
+    val progressMessage: String? = null,
     val lastSyncAtMs: Long = 0L,
     val pendingOutboxCount: Int = 0,
     val lastError: String? = null,
