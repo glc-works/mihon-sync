@@ -150,12 +150,25 @@ class SyncCoordinator(
                 logcat(LogPriority.WARN, e) { "Sync cycle failed" }
             }
             val pendingCount = runCatching { syncDb.getPendingOutboxCount() }.getOrDefault(0)
+            val errorText = result.exceptionOrNull()?.let { e ->
+                e.message?.takeIf { it.isNotBlank() }
+                    ?: e::class.simpleName?.let { "$it (no details)" }
+                    ?: "Sync failed"
+            }
+            val resultSummary = result.getOrNull()?.let { cycle ->
+                if (cycle.pushedOps == 0 && cycle.pulledOps == 0) {
+                    "Up to date (0 uploaded, 0 downloaded)"
+                } else {
+                    "Synced: uploaded ${cycle.pushedOps}, downloaded ${cycle.pulledOps}"
+                }
+            }
             _status.update {
                 readBaseStatus().copy(
                     isSyncing = false,
                     progressMessage = null,
+                    lastResultSummary = resultSummary,
                     pendingOutboxCount = pendingCount,
-                    lastError = result.exceptionOrNull()?.message,
+                    lastError = errorText,
                 )
             }
             result
@@ -335,6 +348,8 @@ class SyncCoordinator(
         _status.update { current ->
             readBaseStatus().copy(
                 isSyncing = current.isSyncing,
+                progressMessage = current.progressMessage,
+                lastResultSummary = current.lastResultSummary,
                 pendingOutboxCount = pending,
                 lastError = current.lastError,
             )

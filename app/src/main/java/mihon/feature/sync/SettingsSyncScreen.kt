@@ -166,6 +166,16 @@ data object SettingsSyncScreen : NavKey {
                                 )
                             }
 
+                            if (!status.isSyncing && status.lastError == null &&
+                                !status.lastResultSummary.isNullOrBlank()
+                            ) {
+                                Text(
+                                    text = status.lastResultSummary.orEmpty(),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.primary,
+                                )
+                            }
+
                             status.lastError?.let { err ->
                                 Text(
                                     text = stringResource(ForkR.string.sync_error_prefix, err),
@@ -179,7 +189,28 @@ data object SettingsSyncScreen : NavKey {
                                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                     Button(
                                         enabled = !status.isSyncing,
-                                        onClick = { scope.launch { coordinator.syncNow() } },
+                                        onClick = {
+                                            scope.launch {
+                                                val res = coordinator.syncNow()
+                                                res.onSuccess { cycle ->
+                                                    val msg = if (cycle.pushedOps == 0 && cycle.pulledOps == 0) {
+                                                        "Sync complete · already up to date"
+                                                    } else {
+                                                        "Synced: ↑${cycle.pushedOps}, ↓${cycle.pulledOps}"
+                                                    }
+                                                    Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+                                                }.onFailure { e ->
+                                                    val reason = e.message?.takeIf { it.isNotBlank() }
+                                                        ?: e::class.simpleName
+                                                        ?: "Sync failed"
+                                                    Toast.makeText(
+                                                        context,
+                                                        context.getString(ForkR.string.sync_error_prefix, reason),
+                                                        Toast.LENGTH_LONG,
+                                                    ).show()
+                                                }
+                                            }
+                                        },
                                     ) {
                                         if (status.isSyncing) {
                                             CircularProgressIndicator(
