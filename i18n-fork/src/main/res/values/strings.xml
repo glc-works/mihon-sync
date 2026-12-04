@@ -71,4 +71,15 @@
     <string name="update_notif_ready_title">Mihon Sync %1$s ready to install</string>
     <string name="update_notif_ready_text">Tap to install the update</string>
     <string name="update_notif_failed_title">Update download failed</string>
+    <string name="search_recommended_tags">Recommended tags</string>
+    <string name="search_matching_tags">Matching tags</string>
+    <string name="search_recent_title">Recent searches</string>
+    <string name="search_clear_all">Clear</string>
+    <string name="search_clear_tags">Clear tags</string>
+    <string name="search_tag_hint">Tap to include · Tap active tag to exclude or remove</string>
+    <string name="search_tag_unsupported">Selected tags are not supported by this source</string>
+    <string name="search_tag_partial_match">%1$d/%2$d tags</string>
+    <string name="search_retry_source">Retry</string>
+    <string name="search_filter_tags_hint">Search filters &amp; tags…</string>
+    <string name="search_source_timeout">Search timed out</string>
 </resources>
