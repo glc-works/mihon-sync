@@ -86,4 +86,7 @@
     <string name="update_check_timeout_error">Update check timed out. Check your internet connection or download directly from Releases.</string>
     <string name="update_check_open_releases">Open releases</string>
     <string name="update_check_retry">Retry</string>
+    <string name="sync_huawei_bg_title">HarmonyOS / EMUI background sync</string>
+    <string name="sync_huawei_bg_summary">To keep auto-sync running reliably on Huawei/Honor devices, open App Settings → Battery → App launch, switch to Manage manually, and enable Auto-launch, Secondary launch, and Run in background.</string>
+    <string name="sync_huawei_bg_action">Open app settings</string>
 </resources>

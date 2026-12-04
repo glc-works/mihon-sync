@@ -5,9 +5,11 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.provider.Settings
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.browser.customtabs.CustomTabsClient
 import androidx.browser.customtabs.CustomTabsIntent
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -447,6 +449,42 @@ data object SettingsSyncScreen : NavKey {
                     }
                 }
 
+                if (DeviceVendorUtil.isHuaweiOrHonor()) {
+                    item {
+                        Card(modifier = Modifier.fillMaxWidth()) {
+                            Column(
+                                modifier = Modifier.padding(16.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                Text(
+                                    text = stringResource(ForkR.string.sync_huawei_bg_title),
+                                    style = MaterialTheme.typography.titleSmall,
+                                )
+                                Text(
+                                    text = stringResource(ForkR.string.sync_huawei_bg_summary),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                                OutlinedButton(
+                                    onClick = {
+                                        runCatching {
+                                            val intent = Intent(
+                                                Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                                                Uri.fromParts("package", context.packageName, null),
+                                            ).apply {
+                                                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                            }
+                                            context.startActivity(intent)
+                                        }
+                                    },
+                                ) {
+                                    Text(stringResource(ForkR.string.sync_huawei_bg_action))
+                                }
+                            }
+                        }
+                    }
+                }
+
                 item {
                     ListItem(
                         headlineContent = { Text(stringResource(ForkR.string.sync_copy_diagnostics_title)) },
@@ -651,9 +689,16 @@ data object SettingsSyncScreen : NavKey {
 
     private fun openAuthUrl(context: Context, url: String) {
         val uri = Uri.parse(url)
-        val launched = runCatching {
-            CustomTabsIntent.Builder().build().launchUrl(context, uri)
-        }.isSuccess
+        val hasCustomTabs = runCatching {
+            CustomTabsClient.getPackageName(context, null) != null
+        }.getOrDefault(false)
+        val launched = if (hasCustomTabs) {
+            runCatching {
+                CustomTabsIntent.Builder().build().launchUrl(context, uri)
+            }.isSuccess
+        } else {
+            false
+        }
         if (!launched) {
             runCatching {
                 val intent = Intent(Intent.ACTION_VIEW, uri).apply {

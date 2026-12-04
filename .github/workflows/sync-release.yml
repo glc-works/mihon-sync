@@ -91,6 +91,18 @@ jobs:
             DIST=github
           fi
           ./gradlew :app:assembleRelease -Pdist="$DIST" -Pinclude-telemetry
+          TAG="${{ steps.meta.outputs.tag }}"
+          mkdir -p dist
+          cp app/build/outputs/apk/release/app-arm64-v8a-release.apk "dist/mihon-sync-${TAG}-arm64-v8a.apk"
+          cp app/build/outputs/apk/release/app-universal-release.apk "dist/mihon-sync-${TAG}-universal.apk"
+          cp app/build/outputs/apk/release/app-armeabi-v7a-release.apk "dist/mihon-sync-${TAG}-armeabi-v7a.apk"
+
+          # Also build No-GMS APKs (no Firebase/Google Play Services) with the same applicationId
+          # so HarmonyOS 2-4 / Huawei devices keep GLC OIDC callbacks and in-place upgrades working.
+          # Underscore separator avoids colliding with ReleaseServiceImpl's "-arm64-v8a" asset matcher.
+          ./gradlew :app:assembleRelease -Pdist=ci -Pinclude-telemetry=false
+          cp app/build/outputs/apk/release/app-arm64-v8a-release.apk "dist/mihon-sync-${TAG}-nogms_arm64-v8a.apk"
+          cp app/build/outputs/apk/release/app-universal-release.apk "dist/mihon-sync-${TAG}-nogms_universal.apk"
 
       - name: Package & publish GitHub Release
         shell: bash
@@ -99,10 +111,6 @@ jobs:
         run: |
           set -euo pipefail
           TAG="${{ steps.meta.outputs.tag }}"
-          mkdir -p dist
-          cp app/build/outputs/apk/release/app-arm64-v8a-release.apk "dist/mihon-sync-${TAG}-arm64-v8a.apk"
-          cp app/build/outputs/apk/release/app-universal-release.apk "dist/mihon-sync-${TAG}-universal.apk"
-          cp app/build/outputs/apk/release/app-armeabi-v7a-release.apk "dist/mihon-sync-${TAG}-armeabi-v7a.apk"
 
           FLAGS=()
           if [ "${{ steps.meta.outputs.prerelease }}" = "true" ]; then
@@ -116,5 +124,5 @@ jobs:
               "${FLAGS[@]}" \
               --target "${{ github.sha }}" \
               --title "Mihon Sync ${TAG}" \
-              --notes "Mihon Sync (${TAG}) — package \`id.glcode.mihonsync\` (side-by-side with Mihon). Download via https://glc-works.github.io/mihon-sync/"
+              --notes "Mihon Sync (${TAG}) — package \`id.glcode.mihonsync\` (side-by-side with Mihon). Includes No-GMS APKs for Huawei / HarmonyOS 2–4 devices. Download via https://glc-works.github.io/mihon-sync/"
           fi

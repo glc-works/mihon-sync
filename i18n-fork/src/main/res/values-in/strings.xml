@@ -85,4 +85,7 @@
     <string name="update_check_timeout_error">Pemeriksaan pembaruan melebihi batas waktu. Periksa koneksi internet atau unduh langsung dari halaman Releases.</string>
     <string name="update_check_open_releases">Buka Releases</string>
     <string name="update_check_retry">Coba lagi</string>
+    <string name="sync_huawei_bg_title">Sinkronisasi latar belakang HarmonyOS / EMUI</string>
+    <string name="sync_huawei_bg_summary">Agar auto-sync tidak dihentikan sistem Huawei/Honor, buka Pengaturan Aplikasi → Baterai → Peluncuran aplikasi, ubah ke Kelola secara manual, lalu aktifkan Luncurkan otomatis, Peluncuran sekunder, dan Jalankan di latar belakang.</string>
+    <string name="sync_huawei_bg_action">Buka pengaturan aplikasi</string>
 </resources>

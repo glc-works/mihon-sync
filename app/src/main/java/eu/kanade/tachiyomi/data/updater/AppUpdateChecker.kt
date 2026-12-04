@@ -36,8 +36,9 @@ class AppUpdateChecker(
             GITHUB_REPO,
             forceCheck,
         )
+        val isNoGmsStable = !args.isNightly && !args.isFoss && !BuildConfig.TELEMETRY_INCLUDED
         return withContext(Dispatchers.IO) {
-            checkWithFallback(
+            val result = checkWithFallback(
                 primaryCheck = {
                     withTimeoutOrNull(UPDATE_CHECK_TIMEOUT_MS) {
                         getApplicationRelease.await(args)
@@ -50,6 +51,7 @@ class AppUpdateChecker(
                                 repository = args.repository,
                                 currentVersionName = args.versionName,
                                 supportedAbis = Build.SUPPORTED_ABIS.toList(),
+                                noGms = isNoGmsStable,
                             )
                         }
                     }
@@ -57,6 +59,17 @@ class AppUpdateChecker(
                     null
                 },
             )
+            if (isNoGmsStable && result is GetApplicationRelease.Result.NewUpdate) {
+                val noGmsUrl = AppUpdateFallbackResolver.buildAssetDownloadUrl(
+                    repository = args.repository,
+                    tag = result.release.version,
+                    supportedAbis = Build.SUPPORTED_ABIS.toList(),
+                    noGms = true,
+                )
+                GetApplicationRelease.Result.NewUpdate(result.release.copy(downloadLink = noGmsUrl))
+            } else {
+                result
+            }
         }
     }
 
@@ -64,6 +77,7 @@ class AppUpdateChecker(
         repository: String,
         currentVersionName: String,
         supportedAbis: List<String>,
+        noGms: Boolean = false,
     ): GetApplicationRelease.Result {
         val latestUrl = "https://github.com/$repository/releases/latest"
         // Use a dedicated short-timeout client with redirects disabled so GitHub's 302 Location header
@@ -100,6 +114,7 @@ class AppUpdateChecker(
             repository = repository,
             tag = tag,
             supportedAbis = supportedAbis,
+            noGms = noGms,
         )
         return GetApplicationRelease.Result.NewUpdate(
             Release(
@@ -187,7 +202,12 @@ object AppUpdateFallbackResolver {
         repository: String,
         tag: String,
         supportedAbis: List<String>,
+        noGms: Boolean = false,
     ): String {
+        if (noGms) {
+            val preferred = if ("arm64-v8a" in supportedAbis) "nogms_arm64-v8a" else "nogms_universal"
+            return "https://github.com/$repository/releases/download/$tag/mihon-sync-$tag-$preferred.apk"
+        }
         val preferredAbi = supportedAbis.firstOrNull { it in KNOWN_ABIS } ?: "universal"
         return "https://github.com/$repository/releases/download/$tag/mihon-sync-$tag-$preferredAbi.apk"
     }
