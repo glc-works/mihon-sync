@@ -36,14 +36,38 @@ class ProfileManager(
         get() = _state.value.activeProfile
 
     @Synchronized
+    fun validateCustomProfileId(rawId: String): Result<String> = runCatching {
+        val trimmed = rawId.trim()
+        require(trimmed.length in 3..64) {
+            "Sync Namespace ID must be 3-64 characters"
+        }
+        require(!trimmed.equals(DEFAULT_PROFILE_ID, ignoreCase = true)) {
+            "Sync Namespace ID cannot be '$DEFAULT_PROFILE_ID'"
+        }
+        require(trimmed.all { it in 'a'..'z' || it in 'A'..'Z' || it in '0'..'9' || it == '_' || it == '-' }) {
+            "Sync Namespace ID may only contain ASCII letters, digits, '_' or '-'"
+        }
+        require(_state.value.registry.findById(trimmed) == null) {
+            "Sync Namespace ID is already in use"
+        }
+        trimmed
+    }
+
+    @Synchronized
     fun validateNewProfile(
         displayName: String,
         authPolicy: ProfileAuthPolicy,
         pin: String?,
         isHidden: Boolean,
+        customProfileId: String? = null,
     ): Result<Unit> = runCatching {
         val cleanName = displayName.trim()
         require(cleanName.isNotEmpty()) { "Profile name cannot be blank" }
+
+        val customId = customProfileId?.trim().orEmpty()
+        if (customId.isNotEmpty()) {
+            validateCustomProfileId(customId).getOrThrow()
+        }
 
         val effectivePolicy = resolveEffectivePolicy(authPolicy, isHidden)
         val needsPin = effectivePolicy == ProfileAuthPolicy.APP_PIN ||
@@ -72,9 +96,9 @@ class ProfileManager(
         forceSecureScreen: Boolean = isNsfwVault || isHidden || authPolicy != ProfileAuthPolicy.NONE,
         autoLockOnBackground: Boolean = authPolicy != ProfileAuthPolicy.NONE,
         categoryIds: Set<Long> = emptySet(),
-        profileId: String = generateProfileId(),
+        profileId: String? = null,
     ): Result<ProfileConfig> = runCatching {
-        validateNewProfile(displayName, authPolicy, pin, isHidden).getOrThrow()
+        validateNewProfile(displayName, authPolicy, pin, isHidden, customProfileId = profileId).getOrThrow()
         val cleanName = displayName.trim()
         val effectivePolicy = resolveEffectivePolicy(authPolicy, isHidden)
         val needsPin = effectivePolicy == ProfileAuthPolicy.APP_PIN ||
@@ -82,8 +106,9 @@ class ProfileManager(
             isHidden
         val hashedPin = if (needsPin) PinHasher.hash(requireNotNull(pin).trim()) else null
 
-        val id = profileId.trim().takeIf { it.isNotEmpty() && it != DEFAULT_PROFILE_ID } ?: generateProfileId()
-        require(_state.value.registry.findById(id) == null) { "Profile ID already exists" }
+        val id = profileId?.trim()?.takeIf { it.isNotEmpty() }
+            ?.let { validateCustomProfileId(it).getOrThrow() }
+            ?: generateProfileId()
         val sanitizedCategoryIds = categoryIds.filter { it != 0L }.toSet()
         val lockedCategories = lockedProtectedCategoryIds(excludeProfileId = null)
         require(sanitizedCategoryIds.none { it in lockedCategories }) {

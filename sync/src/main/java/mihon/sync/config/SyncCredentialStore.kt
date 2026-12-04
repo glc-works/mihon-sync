@@ -57,6 +57,20 @@ class SyncCredentialStore(
 
     fun hasSecret(key: String): Boolean = prefs.contains(key)
 
+    fun getProfileE2eDisabledAt(profileId: String): Long? {
+        val key = profileE2eDisabledAtKey(profileId)
+        return if (prefs.contains(key)) prefs.getLong(key, 0L).takeIf { it > 0L } else null
+    }
+
+    fun setProfileE2eDisabledAt(profileId: String, timestampMs: Long?) {
+        val key = profileE2eDisabledAtKey(profileId)
+        if (timestampMs == null) {
+            prefs.edit().remove(key).apply()
+        } else {
+            prefs.edit().putLong(key, timestampMs).apply()
+        }
+    }
+
     fun remove(key: String) {
         prefs.edit().remove(key).apply()
     }
@@ -107,5 +121,6 @@ class SyncCredentialStore(
         const val KEY_OIDC_REFRESH_TOKEN = "oidc_refresh_token"
 
         fun profileE2eKey(profileId: String): String = "profile_e2e_$profileId"
+        fun profileE2eDisabledAtKey(profileId: String): String = "profile_e2e_disabled_at_$profileId"
     }
 }

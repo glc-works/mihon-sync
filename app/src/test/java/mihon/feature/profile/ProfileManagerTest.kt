@@ -200,6 +200,41 @@ class ProfileManagerTest {
         refreshedA.categoryIds shouldBe setOf(10L)
         refreshedB.categoryIds shouldBe setOf(20L, 30L)
     }
+
+    @Test
+    fun `createProfile supports cross-device custom Sync Namespace ID and rejects invalid or duplicate IDs`() {
+        val manager = ProfileManager(StatefulStringPreferenceStore(), json)
+        val paired = manager.createProfile(
+            displayName = "Paired Vault",
+            authPolicy = ProfileAuthPolicy.APP_PIN,
+            pin = "4242",
+            profileId = "prof_web_pair_99",
+        ).getOrThrow()
+        paired.profileId shouldBe "prof_web_pair_99"
+        paired.syncDevicesPrefix shouldBe "profiles/prof_web_pair_99/devices"
+
+        // Reject duplicate, reserved default, too short, and path-traversal IDs
+        manager.createProfile(
+            displayName = "Dup",
+            authPolicy = ProfileAuthPolicy.NONE,
+            profileId = "prof_web_pair_99",
+        ).isFailure.shouldBeTrue()
+        manager.createProfile(
+            displayName = "Default Spoof",
+            authPolicy = ProfileAuthPolicy.NONE,
+            profileId = "default",
+        ).isFailure.shouldBeTrue()
+        manager.createProfile(
+            displayName = "Traversal",
+            authPolicy = ProfileAuthPolicy.NONE,
+            profileId = "../devices",
+        ).isFailure.shouldBeTrue()
+        manager.createProfile(
+            displayName = "Too Short",
+            authPolicy = ProfileAuthPolicy.NONE,
+            profileId = "ab",
+        ).isFailure.shouldBeTrue()
+    }
 }
 
 private class StatefulStringPreferenceStore : PreferenceStore {

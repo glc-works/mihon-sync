@@ -143,4 +143,10 @@
     <string name="profile_e2e_badge">E2E .mse2</string>
     <string name="sync_active_profile_namespace">Profile: %1$s (%2$s/)</string>
     <string name="sync_active_profile_e2e">Profile: %1$s (%2$s/ · E2E .mse2 encrypted)</string>
+    <string name="profile_sync_id_label">Sync ID: %1$s</string>
+    <string name="profile_copy_sync_id">Copy ID</string>
+    <string name="profile_sync_id_copied">Copied Sync ID: %1$s</string>
+    <string name="profile_field_sync_id">Sync Namespace ID (optional)</string>
+    <string name="profile_field_sync_id_hint">Leave blank to auto-generate, or paste the Sync ID from another device or MSync Web to pair this private vault.</string>
+    <string name="profile_field_e2e_clear">Remove saved E2E passphrase (disable encryption)</string>
 </resources>

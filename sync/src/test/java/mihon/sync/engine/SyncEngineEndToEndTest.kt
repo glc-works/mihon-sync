@@ -636,4 +636,64 @@ class SyncEngineEndToEndTest {
         devA.syncDb.close()
         devB.syncDb.close()
     }
+
+    @Test
+    fun `clearing E2E skips pre-disable encrypted snapshots while flagging newer ones`() = runTest {
+        val remote = InMemoryRemoteStorage()
+        val devA = createDevice("dev-a")
+        val devB = createDevice("dev-b")
+        val profileId = "p-clear-e2e"
+
+        val vaultCat = Category(id = 77L, name = "Vault", order = 1L, flags = 0L)
+        coEvery { devA.categoryRepo.getAll() } returns listOf(vaultCat)
+        devA.scopeHolder.setProvider {
+            SyncProfileScope(
+                profileId = profileId,
+                displayName = "Vault",
+                devicesPrefix = "profiles/$profileId/devices",
+                categoryIds = setOf(77L),
+                claimedCustomCategoryIds = setOf(77L),
+                e2ePassphrase = "old-passphrase",
+            )
+        }
+        devA.engine.syncNow(remote)
+        val disabledAtMs = System.currentTimeMillis() + 60_000L
+
+        // Device B explicitly disabled E2E AFTER Device A's old encrypted snapshot -> skips cleanly & advances cursor
+        devB.scopeHolder.setProvider {
+            SyncProfileScope(
+                profileId = profileId,
+                displayName = "Vault",
+                devicesPrefix = "profiles/$profileId/devices",
+                categoryIds = setOf(88L),
+                claimedCustomCategoryIds = setOf(88L),
+                e2ePassphrase = null,
+                e2eConfigured = false,
+                e2eDisabledAtMs = disabledAtMs,
+            )
+        }
+        val result = devB.engine.syncNow(remote)
+        result.pulledOps shouldBe 0
+        devB.syncDb.getPeerCursor("$profileId:dev-a")?.lastSeq shouldBe 1L
+
+        // Now Device A publishes a NEW encrypted snapshot AFTER disabledAtMs -> Device B must still report an actionable error
+        devA.engine.syncNow(remote)
+        val headPath = "profiles/$profileId/devices/dev-a/head.json"
+        val updatedHead = json.decodeFromString(
+            DeviceHead.serializer(),
+            remote.files[headPath]!!.toString(Charsets.UTF_8),
+        ).copy(updatedAt = disabledAtMs + 10_000L)
+        remote.putBytes(
+            headPath,
+            json.encodeToString(DeviceHead.serializer(), updatedHead).toByteArray(Charsets.UTF_8),
+            "application/json",
+        )
+
+        val outcome = runCatching { devB.engine.syncNow(remote) }
+        (outcome.exceptionOrNull() is mihon.sync.crypto.E2ePassphraseRequiredException) shouldBe true
+        devB.syncDb.getPeerCursor("$profileId:dev-a")?.lastSeq shouldBe 1L
+
+        devA.syncDb.close()
+        devB.syncDb.close()
+    }
 }

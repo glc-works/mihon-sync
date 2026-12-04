@@ -49,6 +49,7 @@ class ProfilesViewModel(
     fun deleteProfile(profileId: String): Result<Unit> {
         return profileManager.deleteProfile(profileId).onSuccess {
             credentialStore.remove(SyncCredentialStore.profileE2eKey(profileId))
+            credentialStore.setProfileE2eDisabledAt(profileId, null)
             syncProfileScopeHolder.notifyChanged()
         }
     }
@@ -56,9 +57,11 @@ class ProfilesViewModel(
     suspend fun saveProfile(
         editingProfileId: String?,
         displayName: String,
+        customProfileId: String?,
         authPolicy: ProfileAuthPolicy,
         pin: String?,
         e2ePassphrase: String?,
+        clearE2ePassphrase: Boolean,
         isHidden: Boolean,
         isNsfwVault: Boolean,
         forceSecureScreen: Boolean,
@@ -67,7 +70,8 @@ class ProfilesViewModel(
         autoCreateCategory: Boolean,
     ): Result<ProfileConfig> = withContext(Dispatchers.Default) {
         val finalCategoryIds = selectedCategoryIds.toMutableSet()
-        val cleanPassphrase = e2ePassphrase?.trim().orEmpty()
+        val cleanPassphrase = if (clearE2ePassphrase) "" else e2ePassphrase?.trim().orEmpty()
+        val cleanCustomId = customProfileId?.trim()?.takeIf { it.isNotEmpty() }
         var pendingNewProfileId: String? = null
         var wroteNewProfileSecret = false
 
@@ -77,11 +81,12 @@ class ProfilesViewModel(
                 authPolicy = authPolicy,
                 pin = pin,
                 isHidden = isHidden,
+                customProfileId = cleanCustomId,
             )
             if (validation.isFailure) {
                 return@withContext Result.failure(validation.exceptionOrNull()!!)
             }
-            val newId = profileManager.generateProfileId()
+            val newId = cleanCustomId ?: profileManager.generateProfileId()
             pendingNewProfileId = newId
             if (cleanPassphrase.isNotEmpty()) {
                 val secretWrite = runCatching {
@@ -152,15 +157,23 @@ class ProfilesViewModel(
         }
 
         val saved = savedResult.getOrThrow()
-        if (editingProfileId != null && !saved.isDefault && cleanPassphrase.isNotEmpty()) {
-            val secretWrite = runCatching {
-                credentialStore.putSecret(SyncCredentialStore.profileE2eKey(saved.profileId), cleanPassphrase)
+        if (editingProfileId != null && !saved.isDefault) {
+            if (clearE2ePassphrase) {
+                credentialStore.remove(SyncCredentialStore.profileE2eKey(saved.profileId))
+                credentialStore.setProfileE2eDisabledAt(saved.profileId, System.currentTimeMillis())
+                syncProfileScopeHolder.notifyChanged()
+            } else if (cleanPassphrase.isNotEmpty()) {
+                val secretWrite = runCatching {
+                    credentialStore.putSecret(SyncCredentialStore.profileE2eKey(saved.profileId), cleanPassphrase)
+                }
+                if (secretWrite.isFailure) {
+                    return@withContext Result.failure(secretWrite.exceptionOrNull()!!)
+                }
+                credentialStore.setProfileE2eDisabledAt(saved.profileId, null)
+                syncProfileScopeHolder.notifyChanged()
             }
-            if (secretWrite.isFailure) {
-                return@withContext Result.failure(secretWrite.exceptionOrNull()!!)
-            }
-            syncProfileScopeHolder.notifyChanged()
         } else if (wroteNewProfileSecret) {
+            credentialStore.setProfileE2eDisabledAt(saved.profileId, null)
             syncProfileScopeHolder.notifyChanged()
         }
         Result.success(saved)
