@@ -9,6 +9,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.serialization.json.Json
 import tachiyomi.core.common.preference.PreferenceStore
 import java.util.UUID
+import java.util.concurrent.atomic.AtomicLong
 
 /**
  * Manages unlimited local profiles, stealth PIN routing, and automatic background locking.
@@ -21,6 +22,7 @@ class ProfileManager(
     private val json: Json,
 ) {
     private val registryPref = preferenceStore.getString(PREF_REGISTRY_KEY, "")
+    private val backgroundEpoch = AtomicLong(0L)
 
     private val _state = MutableStateFlow(
         ProfileState(
@@ -43,14 +45,7 @@ class ProfileManager(
         val cleanName = displayName.trim()
         require(cleanName.isNotEmpty()) { "Profile name cannot be blank" }
 
-        val effectivePolicy = if (isHidden &&
-            authPolicy != ProfileAuthPolicy.APP_PIN &&
-            authPolicy != ProfileAuthPolicy.BIOMETRIC_OR_PIN
-        ) {
-            ProfileAuthPolicy.APP_PIN
-        } else {
-            authPolicy
-        }
+        val effectivePolicy = resolveEffectivePolicy(authPolicy, isHidden)
         val needsPin = effectivePolicy == ProfileAuthPolicy.APP_PIN ||
             effectivePolicy == ProfileAuthPolicy.BIOMETRIC_OR_PIN ||
             isHidden
@@ -59,7 +54,7 @@ class ProfileManager(
             require(PinHasher.isValidPin(rawPin)) {
                 "PIN must be $MIN_PROFILE_PIN_LENGTH-$MAX_PROFILE_PIN_LENGTH digits"
             }
-            require(findMatchingPinProfile(rawPin, excludeProfileId = null) == null) {
+            require(findMatchingPinProfile(_state.value.registry.profiles, rawPin, excludeProfileId = null) == null) {
                 "PIN is already used by another profile"
             }
         }
@@ -78,14 +73,7 @@ class ProfileManager(
     ): Result<ProfileConfig> = runCatching {
         validateNewProfile(displayName, authPolicy, pin, isHidden).getOrThrow()
         val cleanName = displayName.trim()
-        val effectivePolicy = if (isHidden &&
-            authPolicy != ProfileAuthPolicy.APP_PIN &&
-            authPolicy != ProfileAuthPolicy.BIOMETRIC_OR_PIN
-        ) {
-            ProfileAuthPolicy.APP_PIN
-        } else {
-            authPolicy
-        }
+        val effectivePolicy = resolveEffectivePolicy(authPolicy, isHidden)
         val needsPin = effectivePolicy == ProfileAuthPolicy.APP_PIN ||
             effectivePolicy == ProfileAuthPolicy.BIOMETRIC_OR_PIN ||
             isHidden
@@ -93,6 +81,11 @@ class ProfileManager(
 
         val id = "prof_${UUID.randomUUID().toString().replace("-", "").take(12)}"
         val sanitizedCategoryIds = categoryIds.filter { it != 0L }.toSet()
+        val lockedCategories = lockedProtectedCategoryIds(excludeProfileId = null)
+        require(sanitizedCategoryIds.none { it in lockedCategories }) {
+            "Cannot assign categories owned by a locked profile"
+        }
+
         val created = ProfileConfig(
             profileId = id,
             displayName = cleanName,
@@ -100,12 +93,11 @@ class ProfileManager(
             isHidden = isHidden,
             isNsfwVault = isNsfwVault,
             forceSecureScreen = forceSecureScreen,
-            autoLockOnBackground = autoLockOnBackground,
+            autoLockOnBackground = if (effectivePolicy == ProfileAuthPolicy.NONE) false else autoLockOnBackground,
             categoryIds = sanitizedCategoryIds,
             pinHash = hashedPin,
         )
 
-        // Exclusive category ownership: remove newly claimed categories from sibling custom profiles.
         val updatedProfiles = _state.value.registry.profiles.map { existing ->
             if (existing.isDefault || sanitizedCategoryIds.isEmpty()) {
                 existing
@@ -147,13 +139,11 @@ class ProfileManager(
             return@runCatching updated
         }
 
-        val effectivePolicy = if (isHidden && authPolicy != ProfileAuthPolicy.APP_PIN &&
-            authPolicy != ProfileAuthPolicy.BIOMETRIC_OR_PIN
-        ) {
-            ProfileAuthPolicy.APP_PIN
-        } else {
-            authPolicy
+        require(!current.requiresAuth || _state.value.activeProfileId == profileId) {
+            "Unlock this profile before editing it"
         }
+
+        val effectivePolicy = resolveEffectivePolicy(authPolicy, isHidden)
         val needsPin = effectivePolicy == ProfileAuthPolicy.APP_PIN ||
             effectivePolicy == ProfileAuthPolicy.BIOMETRIC_OR_PIN ||
             isHidden
@@ -164,9 +154,12 @@ class ProfileManager(
                 require(PinHasher.isValidPin(trimmedNewPin)) {
                     "PIN must be $MIN_PROFILE_PIN_LENGTH-$MAX_PROFILE_PIN_LENGTH digits"
                 }
-                require(findMatchingPinProfile(trimmedNewPin, excludeProfileId = profileId) == null) {
-                    "PIN is already used by another profile"
-                }
+                val dup = findMatchingPinProfile(
+                    _state.value.registry.profiles,
+                    trimmedNewPin,
+                    excludeProfileId = profileId,
+                )
+                require(dup == null) { "PIN is already used by another profile" }
                 PinHasher.hash(trimmedNewPin)
             }
             !current.pinHash.isNullOrBlank() -> current.pinHash
@@ -174,13 +167,18 @@ class ProfileManager(
         }
 
         val sanitizedCategoryIds = categoryIds.filter { it != 0L }.toSet()
+        val lockedCategories = lockedProtectedCategoryIds(excludeProfileId = profileId)
+        require(sanitizedCategoryIds.none { it in lockedCategories }) {
+            "Cannot assign categories owned by a locked profile"
+        }
+
         val updated = current.copy(
             displayName = cleanName,
             authPolicy = effectivePolicy,
             isHidden = isHidden,
             isNsfwVault = isNsfwVault,
             forceSecureScreen = forceSecureScreen,
-            autoLockOnBackground = autoLockOnBackground,
+            autoLockOnBackground = if (effectivePolicy == ProfileAuthPolicy.NONE) false else autoLockOnBackground,
             categoryIds = sanitizedCategoryIds,
             pinHash = finalPinHash,
         )
@@ -201,6 +199,9 @@ class ProfileManager(
         require(profileId != DEFAULT_PROFILE_ID) { "Default profile cannot be deleted" }
         val existing = _state.value.registry.findById(profileId)
             ?: throw IllegalArgumentException("Profile not found: $profileId")
+        require(!existing.requiresAuth || _state.value.activeProfileId == profileId) {
+            "Unlock this profile before deleting it"
+        }
         val remaining = _state.value.registry.profiles.filterNot { it.profileId == existing.profileId }
         val nextActive = if (_state.value.activeProfileId == profileId) {
             DEFAULT_PROFILE_ID
@@ -232,15 +233,22 @@ class ProfileManager(
 
     /**
      * Unlocks any visible or stealth hidden profile matching [pin].
-     * Evaluates every PIN-enabled profile without short-circuiting so timing does not leak stealth profiles.
+     * Evaluates every PIN-enabled profile without short-circuiting so timing does not leak stealth profiles,
+     * and aborts activation if the app went to background while PBKDF2 verification was running.
      */
-    @Synchronized
     fun unlockByPin(pin: String): ProfileConfig? {
         val candidate = pin.trim()
         if (candidate.isEmpty()) return null
-        val matched = findMatchingPinProfile(candidate, excludeProfileId = null) ?: return null
-        _state.value = _state.value.copy(activeProfileId = matched.profileId)
-        return matched
+        val startEpoch = backgroundEpoch.get()
+        val snapshot = _state.value.registry.profiles
+        val matched = findMatchingPinProfile(snapshot, candidate, excludeProfileId = null) ?: return null
+        synchronized(this) {
+            if (backgroundEpoch.get() != startEpoch) return null
+            val current = _state.value.registry.findById(matched.profileId) ?: return null
+            if (current.pinHash != matched.pinHash) return null
+            _state.value = _state.value.copy(activeProfileId = current.profileId)
+            return current
+        }
     }
 
     @Synchronized
@@ -252,6 +260,7 @@ class ProfileManager(
 
     @Synchronized
     fun onAppBackground(): Boolean {
+        backgroundEpoch.incrementAndGet()
         val active = _state.value.activeProfile
         if (!active.isDefault && active.autoLockOnBackground && active.requiresAuth) {
             _state.value = _state.value.copy(activeProfileId = DEFAULT_PROFILE_ID)
@@ -260,9 +269,38 @@ class ProfileManager(
         return false
     }
 
-    private fun findMatchingPinProfile(pin: String, excludeProfileId: String?): ProfileConfig? {
+    /** Category IDs owned by protected (PIN/biometric/stealth) profiles that are NOT currently active. */
+    fun lockedProtectedCategoryIds(excludeProfileId: String? = null): Set<Long> {
+        val currentState = _state.value
+        return buildSet {
+            for (profile in currentState.registry.profiles) {
+                if (profile.isDefault || profile.profileId == excludeProfileId) continue
+                if (profile.requiresAuth && profile.profileId != currentState.activeProfileId) {
+                    addAll(profile.categoryIds)
+                }
+            }
+        }
+    }
+
+    private fun resolveEffectivePolicy(authPolicy: ProfileAuthPolicy, isHidden: Boolean): ProfileAuthPolicy {
+        return if (
+            isHidden &&
+            authPolicy != ProfileAuthPolicy.APP_PIN &&
+            authPolicy != ProfileAuthPolicy.BIOMETRIC_OR_PIN
+        ) {
+            ProfileAuthPolicy.APP_PIN
+        } else {
+            authPolicy
+        }
+    }
+
+    private fun findMatchingPinProfile(
+        profiles: List<ProfileConfig>,
+        pin: String,
+        excludeProfileId: String?,
+    ): ProfileConfig? {
         var matched: ProfileConfig? = null
-        for (profile in _state.value.registry.profiles) {
+        for (profile in profiles) {
             if (profile.profileId == excludeProfileId) continue
             if (!profile.supportsPin) continue
             if (PinHasher.verify(pin, profile.pinHash)) {

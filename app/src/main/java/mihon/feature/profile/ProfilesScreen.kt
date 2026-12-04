@@ -35,6 +35,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -84,6 +85,16 @@ data object ProfilesScreen : NavKey {
         var showCreateDialog by remember { mutableStateOf(false) }
         var editingProfile by remember { mutableStateOf<ProfileConfig?>(null) }
         var deletingProfile by remember { mutableStateOf<ProfileConfig?>(null) }
+        var isSaving by remember { mutableStateOf(false) }
+
+        LaunchedEffect(activeProfile.profileId) {
+            if (editingProfile?.requiresAuth == true && editingProfile?.profileId != activeProfile.profileId) {
+                editingProfile = null
+            }
+            if (deletingProfile?.requiresAuth == true && deletingProfile?.profileId != activeProfile.profileId) {
+                deletingProfile = null
+            }
+        }
 
         fun activateProfile(target: ProfileConfig) {
             if (target.profileId == activeProfile.profileId) return
@@ -252,24 +263,33 @@ data object ProfilesScreen : NavKey {
             ProfileEditorDialog(
                 existing = editingProfile,
                 categories = categories,
+                isSaving = isSaving,
                 onDismiss = {
-                    showCreateDialog = false
-                    editingProfile = null
+                    if (!isSaving) {
+                        showCreateDialog = false
+                        editingProfile = null
+                    }
                 },
                 onSave = { name, policy, pin, isHidden, isNsfw, secureScreen, autoLock, catIds, autoCreateCat ->
+                    if (isSaving) return@ProfileEditorDialog
+                    isSaving = true
                     scope.launch {
-                        val result = viewModel.saveProfile(
-                            editingProfileId = editingProfile?.profileId,
-                            displayName = name,
-                            authPolicy = policy,
-                            pin = pin,
-                            isHidden = isHidden,
-                            isNsfwVault = isNsfw,
-                            forceSecureScreen = secureScreen,
-                            autoLockOnBackground = autoLock,
-                            selectedCategoryIds = catIds,
-                            autoCreateCategory = autoCreateCat,
-                        )
+                        val result = try {
+                            viewModel.saveProfile(
+                                editingProfileId = editingProfile?.profileId,
+                                displayName = name,
+                                authPolicy = policy,
+                                pin = pin,
+                                isHidden = isHidden,
+                                isNsfwVault = isNsfw,
+                                forceSecureScreen = secureScreen,
+                                autoLockOnBackground = autoLock,
+                                selectedCategoryIds = catIds,
+                                autoCreateCategory = autoCreateCat,
+                            )
+                        } finally {
+                            isSaving = false
+                        }
                         result.onSuccess { saved ->
                             showCreateDialog = false
                             editingProfile = null
@@ -300,7 +320,13 @@ data object ProfilesScreen : NavKey {
                 confirmButton = {
                     TextButton(
                         onClick = {
-                            viewModel.profileManager.deleteProfile(target.profileId)
+                            viewModel.profileManager.deleteProfile(target.profileId).onFailure { err ->
+                                Toast.makeText(
+                                    context,
+                                    err.message ?: err::class.simpleName.orEmpty(),
+                                    Toast.LENGTH_LONG,
+                                ).show()
+                            }
                             deletingProfile = null
                         },
                     ) {
@@ -446,6 +472,7 @@ private fun authPolicyLabel(policy: ProfileAuthPolicy): String = when (policy) {
 private fun ProfileEditorDialog(
     existing: ProfileConfig?,
     categories: List<Category>,
+    isSaving: Boolean,
     onDismiss: () -> Unit,
     onSave: (
         displayName: String,
@@ -472,6 +499,11 @@ private fun ProfileEditorDialog(
     var selectedCategories by remember(existing) { mutableStateOf(existing?.categoryIds ?: emptySet()) }
     var autoCreateCategory by remember(existing) { mutableStateOf(existing == null) }
 
+    val availablePolicies = if (isHidden) {
+        listOf(ProfileAuthPolicy.APP_PIN, ProfileAuthPolicy.BIOMETRIC_OR_PIN)
+    } else {
+        ProfileAuthPolicy.entries
+    }
     val needsPin = !isDefault && (
         isHidden || authPolicy == ProfileAuthPolicy.APP_PIN || authPolicy == ProfileAuthPolicy.BIOMETRIC_OR_PIN
         )
@@ -497,6 +529,7 @@ private fun ProfileEditorDialog(
                     onValueChange = { displayName = it },
                     label = { Text(stringResource(ForkR.string.profile_field_name)) },
                     singleLine = true,
+                    enabled = !isSaving,
                     modifier = Modifier.fillMaxWidth(),
                 )
 
@@ -505,16 +538,17 @@ private fun ProfileEditorDialog(
                         text = stringResource(ForkR.string.profile_field_auth_policy),
                         style = MaterialTheme.typography.labelLarge,
                     )
-                    ProfileAuthPolicy.entries.forEach { policy ->
+                    availablePolicies.forEach { policy ->
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clickable { authPolicy = policy },
+                                .clickable(enabled = !isSaving) { authPolicy = policy },
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             RadioButton(
                                 selected = authPolicy == policy,
                                 onClick = { authPolicy = policy },
+                                enabled = !isSaving,
                             )
                             Text(authPolicyLabel(policy), style = MaterialTheme.typography.bodyMedium)
                         }
@@ -540,6 +574,7 @@ private fun ProfileEditorDialog(
                                 )
                             },
                             singleLine = true,
+                            enabled = !isSaving,
                             visualTransformation = PasswordVisualTransformation(),
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
                             modifier = Modifier.fillMaxWidth(),
@@ -573,12 +608,14 @@ private fun ProfileEditorDialog(
                 )
 
                 if (!isDefault) {
-                    ToggleRow(
-                        title = stringResource(ForkR.string.profile_field_auto_lock),
-                        subtitle = stringResource(ForkR.string.profile_field_auto_lock_summary),
-                        checked = autoLockOnBackground,
-                        onCheckedChange = { autoLockOnBackground = it },
-                    )
+                    if (authPolicy != ProfileAuthPolicy.NONE) {
+                        ToggleRow(
+                            title = stringResource(ForkR.string.profile_field_auto_lock),
+                            subtitle = stringResource(ForkR.string.profile_field_auto_lock_summary),
+                            checked = autoLockOnBackground,
+                            onCheckedChange = { autoLockOnBackground = it },
+                        )
+                    }
 
                     HorizontalDivider()
 
@@ -586,10 +623,14 @@ private fun ProfileEditorDialog(
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clickable { autoCreateCategory = !autoCreateCategory },
+                                .clickable(enabled = !isSaving) { autoCreateCategory = !autoCreateCategory },
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Checkbox(checked = autoCreateCategory, onCheckedChange = { autoCreateCategory = it })
+                            Checkbox(
+                                checked = autoCreateCategory,
+                                onCheckedChange = { autoCreateCategory = it },
+                                enabled = !isSaving,
+                            )
                             Text(
                                 text = stringResource(ForkR.string.profile_field_auto_category),
                                 style = MaterialTheme.typography.bodyMedium,
@@ -611,7 +652,7 @@ private fun ProfileEditorDialog(
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clickable {
+                                .clickable(enabled = !isSaving) {
                                     selectedCategories = if (checked) {
                                         selectedCategories - category.id
                                     } else {
@@ -629,6 +670,7 @@ private fun ProfileEditorDialog(
                                         selectedCategories - category.id
                                     }
                                 },
+                                enabled = !isSaving,
                             )
                             Text(category.name, style = MaterialTheme.typography.bodyMedium)
                         }
@@ -646,18 +688,18 @@ private fun ProfileEditorDialog(
                         isHidden,
                         isNsfwVault,
                         forceSecureScreen,
-                        autoLockOnBackground,
+                        if (authPolicy == ProfileAuthPolicy.NONE) false else autoLockOnBackground,
                         selectedCategories,
                         autoCreateCategory,
                     )
                 },
-                enabled = displayName.isNotBlank(),
+                enabled = !isSaving && displayName.isNotBlank(),
             ) {
                 Text(stringResource(ForkR.string.profile_save_action))
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) {
+            TextButton(onClick = onDismiss, enabled = !isSaving) {
                 Text(stringResource(ForkR.string.sync_cancel))
             }
         },

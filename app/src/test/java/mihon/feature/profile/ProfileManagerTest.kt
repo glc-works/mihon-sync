@@ -100,10 +100,33 @@ class ProfileManagerTest {
         manager.onAppBackground().shouldBeTrue()
         manager.activeProfile.profileId shouldBe DEFAULT_PROFILE_ID
 
-        // Persisted registry reloads cleanly and NEVER stores raw PINs; cold-start always opens on default
+        // Locked protected profiles cannot be edited, deleted, or have categories stolen while inactive
+        manager.updateProfile(
+            profileId = stealth.profileId,
+            displayName = "Tampered",
+            authPolicy = ProfileAuthPolicy.NONE,
+            newPin = null,
+            isHidden = false,
+            isNsfwVault = false,
+            forceSecureScreen = false,
+            autoLockOnBackground = false,
+            categoryIds = emptySet(),
+        ).isFailure.shouldBeTrue()
+        manager.deleteProfile(stealth.profileId).isFailure.shouldBeTrue()
+        manager.lockedProtectedCategoryIds() shouldBe setOf(20L, 30L, 31L)
+        manager.createProfile(
+            displayName = "StealAttempt",
+            authPolicy = ProfileAuthPolicy.NONE,
+            categoryIds = setOf(30L),
+        ).isFailure.shouldBeTrue()
+
+        // Persisted registry stores only salted PBKDF2 hashes (never raw PINs) and cold-starts on default
         val rawPersisted = store.rawString("msync_profile_registry_v1").orEmpty()
-        rawPersisted.contains("9876").shouldBeFalse()
-        rawPersisted.contains("1111").shouldBeFalse()
+        val decodedRegistry = json.decodeFromString(ProfileRegistry.serializer(), rawPersisted)
+        val persistedStealth = decodedRegistry.findById(stealth.profileId).shouldNotBeNull()
+        persistedStealth.pinHash.shouldNotBeNull()
+        persistedStealth.pinHash.startsWith("\$pbkdf2-sha256\$").shouldBeTrue()
+        persistedStealth.pinHash shouldNotBe "9876"
 
         val reloaded = ProfileManager(store, json)
         reloaded.activeProfile.profileId shouldBe DEFAULT_PROFILE_ID
@@ -147,7 +170,7 @@ class ProfileManagerTest {
         nsfwState.isMangaVisible(listOf(50L)).shouldBeTrue()
         nsfwState.isMangaVisible(listOf(1L, 50L)).shouldBeTrue()
 
-        // Deleting NSFW profile safely returns active profile to default and restores category 50 visibility
+        // Deleting NSFW profile while unlocked safely returns active profile to default and restores category 50
         manager.deleteProfile(nsfw.profileId).isSuccess.shouldBeTrue()
         manager.activeProfile.profileId shouldBe DEFAULT_PROFILE_ID
         manager.state.value.isCategoryVisible(50L).shouldBeTrue()

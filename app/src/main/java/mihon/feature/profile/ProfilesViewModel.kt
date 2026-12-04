@@ -10,7 +10,7 @@ import dev.zacsweers.metrox.viewmodel.ViewModelKey
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.withContext
 import tachiyomi.domain.category.interactor.CreateCategoryWithName
@@ -28,9 +28,13 @@ class ProfilesViewModel(
 
     val profileState: StateFlow<ProfileState> = profileManager.state
 
-    val userCategories: StateFlow<List<Category>> = getCategories.subscribe()
-        .map { list -> list.filterNot { it.isSystemCategory } }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+    val userCategories: StateFlow<List<Category>> = combine(
+        getCategories.subscribe(),
+        profileManager.state,
+    ) { list, _ ->
+        val hiddenLockedCategories = profileManager.lockedProtectedCategoryIds()
+        list.filter { !it.isSystemCategory && it.id !in hiddenLockedCategories }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     suspend fun saveProfile(
         editingProfileId: String?,
@@ -60,13 +64,19 @@ class ProfilesViewModel(
             val cleanName = displayName.trim()
             if (cleanName.isNotEmpty()) {
                 val beforeIds = getCategories.await().mapTo(HashSet()) { it.id }
-                val createResult = createCategoryWithName.await(cleanName)
-                if (createResult is CreateCategoryWithName.Result.Success) {
-                    val after = getCategories.await()
-                    val created = after.firstOrNull { it.id !in beforeIds && !it.isSystemCategory }
-                        ?: after.firstOrNull { it.name.equals(cleanName, ignoreCase = true) && !it.isSystemCategory }
-                    if (created != null) {
-                        finalCategoryIds += created.id
+                when (val createResult = createCategoryWithName.await(cleanName)) {
+                    CreateCategoryWithName.Result.Success -> {
+                        val after = getCategories.await()
+                        val created = after.firstOrNull { it.id !in beforeIds && !it.isSystemCategory }
+                            ?: after.firstOrNull {
+                                it.name.equals(cleanName, ignoreCase = true) && !it.isSystemCategory
+                            }
+                        if (created != null) {
+                            finalCategoryIds += created.id
+                        }
+                    }
+                    is CreateCategoryWithName.Result.InternalError -> {
+                        return@withContext Result.failure(createResult.error)
                     }
                 }
             }
