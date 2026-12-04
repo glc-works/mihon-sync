@@ -15,6 +15,7 @@ import tachiyomi.core.common.preference.Preference
 import tachiyomi.core.common.preference.PreferenceStore
 import tachiyomi.core.common.preference.getEnum
 import tachiyomi.core.common.util.system.logcat
+import java.time.LocalTime
 import java.time.format.DateTimeFormatter
 import java.time.format.DateTimeFormatterBuilder
 import java.time.format.FormatStyle
@@ -58,7 +59,8 @@ class UiPreferences(
         fun timeFormat(timeFormat: TimeFormat, locale: Locale, is24HourSystem: Boolean): DateTimeFormatter {
             val use24Hours = when (timeFormat) {
                 TimeFormat.FOLLOW_LANGUAGE -> {
-                    return DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT).withLocale(locale)
+                    val localized = DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT).withLocale(locale)
+                    return sanitizeTimeFormatter(localized, is24HourSystem, locale)
                 }
 
                 TimeFormat.FOLLOW_SYSTEM -> is24HourSystem
@@ -68,7 +70,7 @@ class UiPreferences(
 
             val skeleton = if (use24Hours) "Hm" else "hm"
             val pattern = DateFormat.getBestDateTimePattern(locale, skeleton)
-            return try {
+            val formatter = try {
                 DateTimeFormatter.ofPattern(pattern, locale)
             } catch (e: IllegalArgumentException) {
                 val fallbackPattern = if (use24Hours) "HH:mm" else "h:mm a"
@@ -77,6 +79,21 @@ class UiPreferences(
                 }
                 DateTimeFormatter.ofPattern(fallbackPattern, locale)
             }
+            return sanitizeTimeFormatter(formatter, use24Hours, locale)
+        }
+
+        // Some vendor Android ROMs / ICU builds emit literal CLDR markers like "├minute: 41┤".
+        internal fun sanitizeTimeFormatter(
+            candidate: DateTimeFormatter,
+            use24Hours: Boolean,
+            locale: Locale,
+        ): DateTimeFormatter {
+            val probe = runCatching { candidate.format(LocalTime.of(15, 41)) }.getOrNull()
+            if (probe != null && !probe.contains('├') && !probe.contains('┤')) {
+                return candidate
+            }
+            val fallbackPattern = if (use24Hours) "HH:mm" else "h:mm a"
+            return DateTimeFormatter.ofPattern(fallbackPattern, locale)
         }
 
         fun dateTimeFormat(
