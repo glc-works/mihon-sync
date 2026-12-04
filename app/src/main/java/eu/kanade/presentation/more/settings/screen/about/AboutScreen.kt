@@ -9,7 +9,10 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -33,7 +36,9 @@ import eu.kanade.tachiyomi.util.system.isFossBuildType
 import eu.kanade.tachiyomi.util.system.isNightlyBuildType
 import eu.kanade.tachiyomi.util.system.toast
 import eu.kanade.tachiyomi.util.system.updaterEnabled
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.datetime.TimeZone
@@ -60,8 +65,11 @@ import tachiyomi.presentation.core.components.LinkIcon
 import tachiyomi.presentation.core.components.ScrollbarLazyColumn
 import tachiyomi.presentation.core.components.material.Scaffold
 import tachiyomi.presentation.core.i18n.stringResource
+import java.net.SocketTimeoutException
 import java.util.Locale
 import kotlin.time.Instant
+import androidx.compose.ui.res.stringResource as androidStringResource
+import mihon.i18n.fork.R as ForkR
 
 @Composable
 fun AboutScreen() {
@@ -71,8 +79,36 @@ fun AboutScreen() {
     val backVisibility = LocalBackButtonVisibility.current
     val navigator = LocalNavigator.current
     var isCheckingUpdates by remember { mutableStateOf(false) }
+    var updateCheckError by remember { mutableStateOf<String?>(null) }
     val crashLogUtil = remember { context.appGraph.crashLogUtil }
     val is24HourSystem = rememberIs24HourSystem()
+
+    val startUpdateCheck: () -> Unit = {
+        if (!isCheckingUpdates) {
+            updateCheckError = null
+            scope.launch {
+                isCheckingUpdates = true
+                checkVersion(
+                    context = context,
+                    onAvailableUpdate = { result ->
+                        val updateRoute = NewUpdateRoute(
+                            versionName = result.release.version,
+                            changelogInfo = result.release.info,
+                            releaseLink = result.release.releaseLink,
+                            downloadLink = result.release.downloadLink,
+                        )
+                        navigator.push(updateRoute)
+                    },
+                    onError = { message ->
+                        updateCheckError = message
+                    },
+                    onFinish = {
+                        isCheckingUpdates = false
+                    },
+                )
+            }
+        }
+    }
 
     Scaffold(
         topBar = { scrollBehavior ->
@@ -122,29 +158,7 @@ fun AboutScreen() {
                                 )
                             }
                         },
-                        onPreferenceClick = {
-                            if (!isCheckingUpdates) {
-                                scope.launch {
-                                    isCheckingUpdates = true
-
-                                    checkVersion(
-                                        context = context,
-                                        onAvailableUpdate = { result ->
-                                            val updateRoute = NewUpdateRoute(
-                                                versionName = result.release.version,
-                                                changelogInfo = result.release.info,
-                                                releaseLink = result.release.releaseLink,
-                                                downloadLink = result.release.downloadLink,
-                                            )
-                                            navigator.push(updateRoute)
-                                        },
-                                        onFinish = {
-                                            isCheckingUpdates = false
-                                        },
-                                    )
-                                }
-                            }
-                        },
+                        onPreferenceClick = startUpdateCheck,
                     )
                 }
             }
@@ -195,6 +209,29 @@ fun AboutScreen() {
             // <-- FORK
         }
     }
+
+    updateCheckError?.let { errorMessage ->
+        AlertDialog(
+            onDismissRequest = { updateCheckError = null },
+            title = { Text(text = androidStringResource(ForkR.string.update_check_failed_title)) },
+            text = { Text(text = errorMessage) },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        updateCheckError = null
+                        uriHandler.openUri("$RELEASE_URL/latest")
+                    },
+                ) {
+                    Text(text = androidStringResource(ForkR.string.update_check_open_releases))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = startUpdateCheck) {
+                    Text(text = androidStringResource(ForkR.string.update_check_retry))
+                }
+            },
+        )
+    }
 }
 
 /**
@@ -203,6 +240,7 @@ fun AboutScreen() {
 private suspend fun checkVersion(
     context: Context,
     onAvailableUpdate: (GetApplicationRelease.Result.NewUpdate) -> Unit,
+    onError: (String) -> Unit,
     onFinish: () -> Unit,
 ) {
     val updateChecker = context.appGraph.updateChecker
@@ -219,9 +257,18 @@ private suspend fun checkVersion(
                     context.toast(MR.strings.update_check_eol)
                 }
             }
-        } catch (e: Exception) {
-            context.toast(e.message)
+        } catch (e: TimeoutCancellationException) {
             logcat(LogPriority.ERROR, e)
+            onError(context.getString(ForkR.string.update_check_timeout_error))
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            logcat(LogPriority.ERROR, e)
+            val message = when (e) {
+                is SocketTimeoutException -> context.getString(ForkR.string.update_check_timeout_error)
+                else -> e.message?.takeIf { it.isNotBlank() } ?: e::class.simpleName ?: "Unknown error"
+            }
+            onError(message)
         } finally {
             onFinish()
         }
