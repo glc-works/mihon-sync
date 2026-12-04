@@ -103,5 +103,7 @@ class SyncCredentialStore(
         const val KEY_WEBDAV_PASSWORD = "webdav_password"
         const val KEY_S3_SECRET_KEY = "s3_secret_key"
         const val KEY_OIDC_REFRESH_TOKEN = "oidc_refresh_token"
+
+        fun profileE2eKey(profileId: String): String = "profile_e2e_$profileId"
     }
 }
