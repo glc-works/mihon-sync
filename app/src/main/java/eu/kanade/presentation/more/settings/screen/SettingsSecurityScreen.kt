@@ -14,11 +14,15 @@ import eu.kanade.tachiyomi.util.system.AuthenticatorUtil.isAuthenticationSupport
 import eu.kanade.tachiyomi.util.system.telemetryIncluded
 import kotlinx.serialization.Serializable
 import mihon.app.di.appGraph
+import mihon.core.navigation.LocalNavigator
+import mihon.feature.profile.ProfilesScreen
 import tachiyomi.core.common.i18n.stringResource
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.i18n.pluralStringResource
 import tachiyomi.presentation.core.i18n.stringResource
 import tachiyomi.presentation.core.util.collectAsState
+import androidx.compose.ui.res.stringResource as androidStringResource
+import mihon.i18n.fork.R as ForkR
 
 @Serializable
 data object SettingsSecurityScreen : SearchableSettings {
@@ -48,9 +52,16 @@ data object SettingsSecurityScreen : SearchableSettings {
         val useAuthPref = securityPreferences.useAuthenticator
         val useAuth by useAuthPref.collectAsState()
 
+        val navigator = LocalNavigator.current
+
         return Preference.PreferenceGroup(
             title = stringResource(MR.strings.pref_security),
             preferenceItems = listOf(
+                Preference.PreferenceItem.TextPreference(
+                    title = androidStringResource(ForkR.string.profile_section_title),
+                    subtitle = androidStringResource(ForkR.string.profile_section_summary),
+                    onClick = { navigator.push(ProfilesScreen) },
+                ),
                 Preference.PreferenceItem.SwitchPreference(
                     preference = useAuthPref,
                     title = stringResource(MR.strings.lock_with_biometrics),
