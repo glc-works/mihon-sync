@@ -65,4 +65,9 @@
     <string name="sync_copy_diagnostics_title">Salin diagnostik sync</string>
     <string name="sync_copy_diagnostics_summary">Salin status sync, cursor perangkat, dan galat terakhir (tanpa token/kata sandi) ke papan klip</string>
     <string name="sync_diagnostics_copied_toast">Diagnostik sync disalin ke papan klip</string>
+    <string name="update_notif_downloading_title">Mengunduh Mihon Sync %1$s</string>
+    <string name="update_notif_downloading_text">Kamu bisa lanjut membaca — unduhan berjalan di latar belakang</string>
+    <string name="update_notif_ready_title">Mihon Sync %1$s siap dipasang</string>
+    <string name="update_notif_ready_text">Ketuk untuk memasang pembaruan</string>
+    <string name="update_notif_failed_title">Gagal mengunduh pembaruan</string>
 </resources>

@@ -41,6 +41,7 @@ fun NewUpdateScreen(
     onAcceptUpdate: () -> Unit,
     onRejectUpdate: () -> Unit,
     onSkipUpdate: () -> Unit,
+    errorMessage: String? = null,
 ) {
     var showSkipDialog by remember { mutableStateOf(false) }
     if (showSkipDialog) {
@@ -102,6 +103,15 @@ fun NewUpdateScreen(
                 content = changelogInfo,
                 flavour = remember { GFMFlavourDescriptor() },
             )
+
+            if (!errorMessage.isNullOrBlank()) {
+                Text(
+                    text = errorMessage,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error,
+                    modifier = Modifier.padding(top = MaterialTheme.padding.medium),
+                )
+            }
 
             TextButton(
                 onClick = onOpenInBrowser,

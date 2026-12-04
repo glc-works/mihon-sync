@@ -20,7 +20,7 @@ fun NewUpdateScreen(
     val context = LocalContext.current
     val viewModel =
         assistedMetroViewModel<NewUpdateScreenModel, NewUpdateScreenModel.Factory> {
-            create(changelogInfo = changelogInfo, downloadLink = downloadLink)
+            create(versionName = versionName, changelogInfo = changelogInfo, downloadLink = downloadLink)
         }
 
     val state by viewModel.state.collectAsState()
@@ -30,6 +30,7 @@ fun NewUpdateScreen(
         stage = state.stage,
         downloadProgress = { state.downloadProgress },
         changelogInfo = state.changelogInfo,
+        errorMessage = state.errorMessage,
         onOpenInBrowser = { context.openInBrowser(releaseLink) },
         onAcceptUpdate = {
             when (state.stage) {
