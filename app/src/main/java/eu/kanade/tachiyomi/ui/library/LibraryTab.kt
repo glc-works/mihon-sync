@@ -2,9 +2,19 @@ package eu.kanade.tachiyomi.ui.library
 
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.ReportDrawnWhen
+import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SuggestionChip
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -15,6 +25,7 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.fastAll
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation3.runtime.result.LocalResultEventBus
@@ -87,33 +98,56 @@ fun LibraryTab() {
                 defaultCategoryTitle = stringResource(MR.strings.label_default),
                 page = state.coercedActiveCategoryIndex,
             )
-            LibraryToolbar(
-                hasActiveFilters = state.hasActiveFilters,
-                selectedCount = state.selection.size,
-                title = title,
-                onClickUnselectAll = viewModel::clearSelection,
-                onClickSelectAll = viewModel::selectAll,
-                onClickInvertSelection = viewModel::invertSelection,
-                onClickFilter = viewModel::showSettingsDialog,
-                onClickRefresh = { scope.launch { onClickRefresh(state.activeCategory) } },
-                onClickGlobalUpdate = { scope.launch { onClickRefresh(null) } },
-                onClickOpenRandomManga = {
-                    scope.launch {
-                        val randomItem = viewModel.getRandomLibraryItemForCurrentCategory()
-                        if (randomItem != null) {
-                            navigator.push(MangaRoute(randomItem.libraryManga.manga.id))
-                        } else {
-                            snackbarHostState.showSnackbar(
-                                context.stringResource(MR.strings.information_no_entries_found),
+            Column {
+                LibraryToolbar(
+                    hasActiveFilters = state.hasActiveFilters,
+                    selectedCount = state.selection.size,
+                    title = title,
+                    onClickUnselectAll = viewModel::clearSelection,
+                    onClickSelectAll = viewModel::selectAll,
+                    onClickInvertSelection = viewModel::invertSelection,
+                    onClickFilter = viewModel::showSettingsDialog,
+                    onClickRefresh = { scope.launch { onClickRefresh(state.activeCategory) } },
+                    onClickGlobalUpdate = { scope.launch { onClickRefresh(null) } },
+                    onClickOpenRandomManga = {
+                        scope.launch {
+                            val randomItem = viewModel.getRandomLibraryItemForCurrentCategory()
+                            if (randomItem != null) {
+                                navigator.push(MangaRoute(randomItem.libraryManga.manga.id))
+                            } else {
+                                snackbarHostState.showSnackbar(
+                                    context.stringResource(MR.strings.information_no_entries_found),
+                                )
+                            }
+                        }
+                    },
+                    searchQuery = state.searchQuery,
+                    onSearchQueryChange = viewModel::search,
+                    // For scroll overlay when no tab
+                    scrollBehavior = scrollBehavior.takeIf { !state.showCategoryTabs },
+                )
+                if (state.searchQuery != null && state.recommendedTags.isNotEmpty()) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(MaterialTheme.colorScheme.surface)
+                            .horizontalScroll(rememberScrollState())
+                            .padding(horizontal = 8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        state.recommendedTags.forEach { tag ->
+                            SuggestionChip(
+                                onClick = { viewModel.appendGenreTag(tag) },
+                                label = {
+                                    Text(
+                                        text = "${tag.displayName} (${tag.libraryFrequency})",
+                                    )
+                                },
                             )
                         }
                     }
-                },
-                searchQuery = state.searchQuery,
-                onSearchQueryChange = viewModel::search,
-                // For scroll overlay when no tab
-                scrollBehavior = scrollBehavior.takeIf { !state.showCategoryTabs },
-            )
+                }
+            }
         },
         bottomBar = {
             LibraryBottomActionMenu(

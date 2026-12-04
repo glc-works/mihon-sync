@@ -44,6 +44,7 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import mihon.core.metro.AppCoroutineScope
+import mihon.feature.search.TagCatalogService
 import tachiyomi.core.common.preference.CheckboxState
 import tachiyomi.core.common.preference.mapAsCheckboxState
 import tachiyomi.domain.category.interactor.GetCategories
@@ -79,6 +80,7 @@ class BrowseSourceViewModel(
     private val getManga: GetManga,
     private val updateManga: UpdateManga,
     private val addTracks: AddTracks,
+    private val tagCatalogService: TagCatalogService,
     getIncognitoState: GetIncognitoState,
 ) : ViewModel() {
 
@@ -99,20 +101,31 @@ class BrowseSourceViewModel(
     init {
         viewModelScope.launch(Dispatchers.IO) {
             val source = sourceManager.getOrStub(sourceId)
+            val handoff = tagCatalogService.consumeHandoff(source.id)
 
             state.update {
                 var query: String? = null
                 var listing = it.listing
+                var resolvedFilters = source.getFilterList()
 
-                if (listing is Listing.Search) {
+                if (handoff != null) {
+                    val mapped = tagCatalogService.mapTagsToSource(
+                        source = source,
+                        includeTagIds = handoff.includeTagIds,
+                        excludeTagIds = handoff.excludeTagIds,
+                    )
+                    resolvedFilters = mapped.filterList
+                    query = handoff.query
+                    listing = Listing.Search(query, resolvedFilters)
+                } else if (listing is Listing.Search) {
                     query = listing.query
-                    listing = Listing.Search(query, source.getFilterList())
+                    listing = Listing.Search(query, resolvedFilters)
                 }
 
                 it.copy(
                     source = source,
                     listing = listing,
-                    filters = source.getFilterList(),
+                    filters = resolvedFilters,
                     toolbarQuery = query,
                 )
             }

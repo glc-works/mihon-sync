@@ -70,4 +70,15 @@
     <string name="update_notif_ready_title">Mihon Sync %1$s siap dipasang</string>
     <string name="update_notif_ready_text">Ketuk untuk memasang pembaruan</string>
     <string name="update_notif_failed_title">Gagal mengunduh pembaruan</string>
+    <string name="search_recommended_tags">Rekomendasi tag</string>
+    <string name="search_matching_tags">Tag yang cocok</string>
+    <string name="search_recent_title">Pencarian terakhir</string>
+    <string name="search_clear_all">Hapus</string>
+    <string name="search_clear_tags">Hapus tag</string>
+    <string name="search_tag_hint">Ketuk untuk sertakan · Ketuk tag aktif untuk kecualikan/hapus</string>
+    <string name="search_tag_unsupported">Tag yang dipilih tidak didukung oleh sumber ini</string>
+    <string name="search_tag_partial_match">%1$d/%2$d tag</string>
+    <string name="search_retry_source">Coba lagi</string>
+    <string name="search_filter_tags_hint">Cari filter &amp; tag…</string>
+    <string name="search_source_timeout">Pencarian melebihi batas waktu</string>
 </resources>

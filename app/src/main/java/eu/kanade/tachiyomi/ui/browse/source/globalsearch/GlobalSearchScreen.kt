@@ -53,15 +53,23 @@ fun GlobalSearchScreen(
             state = state,
             navigateUp = navigator::pop,
             onChangeSearchQuery = viewModel::updateSearchQuery,
-            onSearch = { viewModel.search() },
+            onSearch = { viewModel.search(force = true) },
             getManga = { viewModel.getManga(it) },
             onChangeSearchFilter = viewModel::setSourceFilter,
             onToggleResults = viewModel::toggleFilterResults,
             onClickSource = {
+                viewModel.prepareSourceHandoff(it)
                 navigator.push(BrowseSourceRoute(it.id, state.searchQuery))
             },
             onClickItem = { navigator.push(MangaRoute(it.id, true)) },
             onLongClickItem = { navigator.push(MangaRoute(it.id, true)) },
+            onSelectSuggestedTag = viewModel::selectSuggestedTag,
+            onCycleActiveTag = viewModel::cycleActiveTag,
+            onClearTags = viewModel::clearTags,
+            onApplyHistory = viewModel::applyHistoryEntry,
+            onRemoveHistory = viewModel::removeHistoryEntry,
+            onClearHistory = viewModel::clearHistory,
+            onRetrySource = viewModel::retrySource,
         )
     }
 }

@@ -8,10 +8,14 @@ import androidx.lifecycle.viewModelScope
 import eu.kanade.domain.source.service.SourcePreferences
 import eu.kanade.tachiyomi.extension.ExtensionManager
 import eu.kanade.tachiyomi.source.Source
+import eu.kanade.tachiyomi.source.model.FilterList
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.collectLatest
@@ -20,13 +24,22 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
 import mihon.domain.manga.model.toDomainManga
+import mihon.feature.search.CanonicalTag
+import mihon.feature.search.SearchHistoryEntry
+import mihon.feature.search.SearchHistoryStore
+import mihon.feature.search.SourceTagIndexer
+import mihon.feature.search.TagCatalogService
+import mihon.feature.search.TagMatchCompatibility
+import mihon.feature.search.TagNormalizer
 import tachiyomi.core.common.preference.toggle
 import tachiyomi.domain.manga.interactor.GetManga
 import tachiyomi.domain.manga.interactor.NetworkToLocalManga
 import tachiyomi.domain.manga.model.Manga
 import tachiyomi.domain.source.service.SourceManager
 import tachiyomi.source.local.isLocal
+import java.util.concurrent.TimeoutException
 
 abstract class SearchViewModel(
     initialState: State = State(),
@@ -37,6 +50,9 @@ abstract class SearchViewModel(
     private val getManga: GetManga,
     private val preferences: SourcePreferences,
 ) : ViewModel() {
+
+    protected open val tagCatalogService: TagCatalogService? = null
+    protected open val searchHistoryStore: SearchHistoryStore? = null
 
     val state: StateFlow<State>
         field = MutableStateFlow<State>(initialState)
@@ -49,6 +65,7 @@ abstract class SearchViewModel(
 
     private val coroutineDispatcher = Dispatchers.IO.limitedParallelism(5)
     private var searchJob: Job? = null
+    private var catalogJob: Job? = null
 
     private val enabledLanguages = sourcePreferences.enabledLanguages.get()
     private val disabledSources = sourcePreferences.disabledSources.get()
@@ -56,12 +73,22 @@ abstract class SearchViewModel(
 
     private var lastQuery: String? = null
     private var lastSourceFilter: SourceFilter? = null
+    private var lastIncludeTags: List<String> = emptyList()
+    private var lastExcludeTags: List<String> = emptyList()
 
     protected var extensionFilter: String? = null
 
     open val sortComparator = { map: Map<Source, SearchItemResult> ->
         compareBy<Source>(
-            { (map[it] as? SearchItemResult.Success)?.isEmpty ?: true },
+            {
+                when (val r = map[it]) {
+                    is SearchItemResult.Success -> if (r.isEmpty) 1 else 0
+                    SearchItemResult.Loading -> 1
+                    is SearchItemResult.Error -> 2
+                    is SearchItemResult.UnsupportedTags -> 3
+                    null -> 3
+                }
+            },
             { "${it.id}" !in pinnedSources },
             { "${it.name.lowercase()} (${it.lang})" },
         )
@@ -71,6 +98,25 @@ abstract class SearchViewModel(
         viewModelScope.launch {
             preferences.globalSearchFilterState.changes().collectLatest { onlyShowHasResults ->
                 state.update { it.copy(onlyShowHasResults = onlyShowHasResults) }
+            }
+        }
+    }
+
+    protected fun refreshTagCatalog() {
+        val service = tagCatalogService ?: return
+        catalogJob?.cancel()
+        catalogJob = viewModelScope.launch(Dispatchers.Default) {
+            val sources = getSelectedSources()
+            val catalog = service.buildCatalogForSources(sources)
+            state.update { current ->
+                current.copy(
+                    tagCatalog = catalog,
+                    tagSuggestions = computeSuggestions(
+                        catalog = catalog,
+                        query = current.searchQuery,
+                        selectedIds = (current.includeTagIds + current.excludeTagIds).toSet(),
+                    ),
+                )
             }
         }
     }
@@ -112,11 +158,21 @@ abstract class SearchViewModel(
     }
 
     fun updateSearchQuery(query: String?) {
-        state.update { it.copy(searchQuery = query) }
+        state.update { current ->
+            current.copy(
+                searchQuery = query,
+                tagSuggestions = computeSuggestions(
+                    catalog = current.tagCatalog,
+                    query = query,
+                    selectedIds = (current.includeTagIds + current.excludeTagIds).toSet(),
+                ),
+            )
+        }
     }
 
     fun setSourceFilter(filter: SourceFilter) {
         state.update { it.copy(sourceFilter = filter) }
+        refreshTagCatalog()
         search()
     }
 
@@ -124,34 +180,189 @@ abstract class SearchViewModel(
         preferences.globalSearchFilterState.toggle()
     }
 
-    fun search() {
-        val query = state.value.searchQuery
-        val sourceFilter = state.value.sourceFilter
+    fun selectSuggestedTag(tag: CanonicalTag) {
+        state.update { current ->
+            val updatedIncludes = (current.includeTagIds + tag.id).distinct()
+            val updatedExcludes = current.excludeTagIds.filterNot { it == tag.id }
+            // If the user typed the tag's own prefix/alias to discover it, clear the text so tag-only search works cleanly.
+            val currentText = current.searchQuery?.trim().orEmpty()
+            val clearedQuery = if (currentText.isNotEmpty() && matchesTagText(currentText, tag)) {
+                ""
+            } else {
+                current.searchQuery
+            }
+            current.copy(
+                searchQuery = clearedQuery,
+                includeTagIds = updatedIncludes,
+                excludeTagIds = updatedExcludes,
+                tagSuggestions = computeSuggestions(
+                    catalog = current.tagCatalog,
+                    query = clearedQuery,
+                    selectedIds = (updatedIncludes + updatedExcludes).toSet(),
+                ),
+            )
+        }
+        search(force = true)
+    }
 
-        if (query.isNullOrBlank()) return
+    fun cycleActiveTag(tagId: String) {
+        state.update { current ->
+            val (nextInc, nextExc) = when {
+                tagId in current.includeTagIds -> {
+                    current.includeTagIds.filterNot { it == tagId } to (current.excludeTagIds + tagId).distinct()
+                }
+                tagId in current.excludeTagIds -> {
+                    current.includeTagIds to current.excludeTagIds.filterNot { it == tagId }
+                }
+                else -> {
+                    (current.includeTagIds + tagId).distinct() to current.excludeTagIds
+                }
+            }
+            current.copy(
+                includeTagIds = nextInc,
+                excludeTagIds = nextExc,
+                tagSuggestions = computeSuggestions(
+                    catalog = current.tagCatalog,
+                    query = current.searchQuery,
+                    selectedIds = (nextInc + nextExc).toSet(),
+                ),
+            )
+        }
+        triggerOrClearSearch()
+    }
 
-        val sameQuery = this.lastQuery == query
-        if (sameQuery && this.lastSourceFilter == sourceFilter) return
+    fun removeTag(tagId: String) {
+        state.update { current ->
+            val nextInc = current.includeTagIds.filterNot { it == tagId }
+            val nextExc = current.excludeTagIds.filterNot { it == tagId }
+            current.copy(
+                includeTagIds = nextInc,
+                excludeTagIds = nextExc,
+                tagSuggestions = computeSuggestions(
+                    catalog = current.tagCatalog,
+                    query = current.searchQuery,
+                    selectedIds = (nextInc + nextExc).toSet(),
+                ),
+            )
+        }
+        triggerOrClearSearch()
+    }
+
+    fun clearTags() {
+        state.update { current ->
+            current.copy(
+                includeTagIds = emptyList(),
+                excludeTagIds = emptyList(),
+                tagSuggestions = computeSuggestions(
+                    catalog = current.tagCatalog,
+                    query = current.searchQuery,
+                    selectedIds = emptySet(),
+                ),
+            )
+        }
+        triggerOrClearSearch()
+    }
+
+    fun applyHistoryEntry(entry: SearchHistoryEntry) {
+        state.update { current ->
+            current.copy(
+                searchQuery = entry.query,
+                includeTagIds = entry.includeTagIds,
+                excludeTagIds = entry.excludeTagIds,
+                tagSuggestions = computeSuggestions(
+                    catalog = current.tagCatalog,
+                    query = entry.query,
+                    selectedIds = (entry.includeTagIds + entry.excludeTagIds).toSet(),
+                ),
+            )
+        }
+        search(force = true)
+    }
+
+    fun removeHistoryEntry(entry: SearchHistoryEntry) {
+        searchHistoryStore?.remove(entry)
+    }
+
+    fun clearHistory() {
+        searchHistoryStore?.clear()
+    }
+
+    private val retryJobs = mutableMapOf<Long, Job>()
+
+    fun retrySource(source: Source) {
+        val current = state.value
+        val query = current.searchQuery.orEmpty().trim()
+        val includeTags = current.includeTagIds
+        val excludeTags = current.excludeTagIds
+        if (query.isEmpty() && includeTags.isEmpty() && excludeTags.isEmpty()) return
+
+        retryJobs.remove(source.id)?.cancel()
+        updateItem(source, SearchItemResult.Loading)
+        retryJobs[source.id] = viewModelScope.launch(Dispatchers.IO) {
+            executeSourceSearch(
+                source = source,
+                query = query,
+                includeTags = includeTags,
+                excludeTags = excludeTags,
+            )
+        }
+    }
+
+    private fun cancelRetryJobs() {
+        retryJobs.values.forEach { it.cancel() }
+        retryJobs.clear()
+    }
+
+    private fun triggerOrClearSearch() {
+        val current = state.value
+        if (current.searchQuery.isNullOrBlank() && current.includeTagIds.isEmpty() && current.excludeTagIds.isEmpty()) {
+            searchJob?.cancel()
+            cancelRetryJobs()
+            lastQuery = null
+            lastIncludeTags = emptyList()
+            lastExcludeTags = emptyList()
+            state.update { it.copy(items = emptyMap()) }
+        } else {
+            search(force = true)
+        }
+    }
+
+    fun search(force: Boolean = false) {
+        val current = state.value
+        val query = current.searchQuery.orEmpty().trim()
+        val sourceFilter = current.sourceFilter
+        val includeTags = current.includeTagIds
+        val excludeTags = current.excludeTagIds
+
+        if (query.isEmpty() && includeTags.isEmpty() && excludeTags.isEmpty()) return
+
+        val sameCriteria = this.lastQuery == query &&
+            this.lastIncludeTags == includeTags &&
+            this.lastExcludeTags == excludeTags
+        if (!force && sameCriteria && this.lastSourceFilter == sourceFilter) return
 
         this.lastQuery = query
         this.lastSourceFilter = sourceFilter
+        this.lastIncludeTags = includeTags
+        this.lastExcludeTags = excludeTags
+
+        searchHistoryStore?.record(query, includeTags, excludeTags)
 
         searchJob?.cancel()
+        cancelRetryJobs()
 
         searchJob = viewModelScope.launch(Dispatchers.IO) {
             val sources = getSelectedSources()
 
-            // Reuse previous results if possible
-            if (sameQuery) {
+            // Reuse previous results when only switching source scope with identical query + tags.
+            if (!force && sameCriteria) {
                 val existingResults = state.value.items
                 updateItems(
-                    sources
-                        .associateWith { existingResults[it] ?: SearchItemResult.Loading },
+                    sources.associateWith { existingResults[it] ?: SearchItemResult.Loading },
                 )
             } else {
                 updateItems(
-                    sources
-                        .associateWith { SearchItemResult.Loading },
+                    sources.associateWith { SearchItemResult.Loading },
                 )
             }
 
@@ -160,36 +371,102 @@ abstract class SearchViewModel(
                     if (state.value.items[source] !is SearchItemResult.Loading) {
                         return@async
                     }
-
-                    try {
-                        val page = withContext(coroutineDispatcher) {
-                            source.getSearchManga(1, query, source.getFilterList())
-                        }
-
-                        val titles = page.mangas
-                            .map { it.toDomainManga(source.id) }
-                            .distinctBy { it.url }
-                            .let { networkToLocalManga(it) }
-
-                        if (isActive) {
-                            updateItem(source, SearchItemResult.Success(titles))
-                        }
-                    } catch (e: Exception) {
-                        if (isActive) {
-                            updateItem(source, SearchItemResult.Error(e))
-                        }
-                    }
+                    executeSourceSearch(
+                        source = source,
+                        query = query,
+                        includeTags = includeTags,
+                        excludeTags = excludeTags,
+                    )
                 }
             }
                 .awaitAll()
         }
     }
 
+    private suspend fun executeSourceSearch(
+        source: Source,
+        query: String,
+        includeTags: List<String>,
+        excludeTags: List<String>,
+    ) {
+        try {
+            val hasTags = includeTags.isNotEmpty() || excludeTags.isNotEmpty()
+            val mapped = if (hasTags && tagCatalogService != null) {
+                tagCatalogService!!.mapTagsToSource(source, includeTags, excludeTags)
+            } else {
+                null
+            }
+
+            if (mapped != null && query.isEmpty() && mapped.compatibility == TagMatchCompatibility.UNSUPPORTED) {
+                val missing = (mapped.unmatchedIncludeIds + mapped.unmatchedExcludeIds).map { id ->
+                    state.value.tagCatalog[id]?.displayName ?: id
+                }
+                if (currentCoroutineContext().isActive) {
+                    updateItem(source, SearchItemResult.UnsupportedTags(missing))
+                }
+                return
+            }
+
+            val filterList: FilterList = mapped?.filterList ?: source.getFilterList()
+            val page = withContext(coroutineDispatcher) {
+                withTimeout(SOURCE_SEARCH_TIMEOUT_MS) {
+                    source.getSearchManga(1, query, filterList)
+                }
+            }
+
+            val titles = page.mangas
+                .map { it.toDomainManga(source.id) }
+                .distinctBy { it.url }
+                .let { networkToLocalManga(it) }
+
+            if (currentCoroutineContext().isActive) {
+                updateItem(
+                    source,
+                    SearchItemResult.Success(
+                        result = titles,
+                        matchedTagCount = mapped?.matchedTotal ?: 0,
+                        requestedTagCount = mapped?.requestedTotal ?: 0,
+                    ),
+                )
+            }
+        } catch (_: TimeoutCancellationException) {
+            if (currentCoroutineContext().isActive) {
+                updateItem(source, SearchItemResult.Error(TimeoutException("Search timed out")))
+            }
+        } catch (e: Exception) {
+            if (e is CancellationException) throw e
+            if (currentCoroutineContext().isActive) {
+                updateItem(source, SearchItemResult.Error(e))
+            }
+        }
+    }
+
+    private fun computeSuggestions(
+        catalog: Map<String, CanonicalTag>,
+        query: String?,
+        selectedIds: Set<String>,
+    ): List<CanonicalTag> = SourceTagIndexer.recommendTags(
+        catalog = catalog,
+        query = query,
+        selectedTagIds = selectedIds,
+        requireSourceSupport = true,
+        limit = 14,
+    )
+
+    private fun matchesTagText(text: String, tag: CanonicalTag): Boolean {
+        val lower = text.lowercase()
+        val norm = TagNormalizer.normalizeKey(text)
+        val synonyms = TagNormalizer.knownSynonymsFor(tag.id)
+        return tag.displayName.lowercase().startsWith(lower) ||
+            (norm.isNotEmpty() && tag.id.startsWith(norm)) ||
+            tag.aliases.any { it.lowercase().startsWith(lower) } ||
+            synonyms.any { it.startsWith(lower) || (norm.isNotEmpty() && it.startsWith(norm)) }
+    }
+
     private fun updateItems(items: Map<Source, SearchItemResult>) {
         state.update {
             it.copy(
-                items = items
-                    .toSortedMap(sortComparator(items)),
+                items = items.toSortedMap(sortComparator(items)),
             )
         }
     }
@@ -222,14 +499,24 @@ abstract class SearchViewModel(
         val onlyShowHasResults: Boolean = false,
         val items: Map<Source, SearchItemResult> = mapOf(),
         val dialog: Dialog? = null,
+        val includeTagIds: List<String> = emptyList(),
+        val excludeTagIds: List<String> = emptyList(),
+        val tagCatalog: Map<String, CanonicalTag> = emptyMap(),
+        val tagSuggestions: List<CanonicalTag> = emptyList(),
+        val recentSearches: List<SearchHistoryEntry> = emptyList(),
     ) {
         val progress: Int = items.count { it.value !is SearchItemResult.Loading }
         val total: Int = items.size
+        val hasActiveTags: Boolean = includeTagIds.isNotEmpty() || excludeTagIds.isNotEmpty()
         val filteredItems = items.filter { (_, result) -> result.isVisible(onlyShowHasResults) }
     }
 
     sealed interface Dialog {
         data class Migrate(val target: Manga, val current: Manga) : Dialog
+    }
+
+    companion object {
+        private const val SOURCE_SEARCH_TIMEOUT_MS = 25_000L
     }
 }
 
@@ -245,11 +532,20 @@ sealed interface SearchItemResult {
         val throwable: Throwable,
     ) : SearchItemResult
 
+    data class UnsupportedTags(
+        val missingTagLabels: List<String>,
+    ) : SearchItemResult
+
     data class Success(
         val result: List<Manga>,
+        val matchedTagCount: Int = 0,
+        val requestedTagCount: Int = 0,
     ) : SearchItemResult {
         val isEmpty: Boolean
             get() = result.isEmpty()
+
+        val isPartialTagMatch: Boolean
+            get() = requestedTagCount > 0 && matchedTagCount < requestedTagCount
     }
 
     fun isVisible(onlyShowHasResults: Boolean): Boolean {
