@@ -60,6 +60,8 @@ class ProfileManager(
         }
     }
 
+    fun generateProfileId(): String = "prof_${UUID.randomUUID().toString().replace("-", "").take(12)}"
+
     @Synchronized
     fun createProfile(
         displayName: String,
@@ -70,6 +72,7 @@ class ProfileManager(
         forceSecureScreen: Boolean = isNsfwVault || isHidden || authPolicy != ProfileAuthPolicy.NONE,
         autoLockOnBackground: Boolean = authPolicy != ProfileAuthPolicy.NONE,
         categoryIds: Set<Long> = emptySet(),
+        profileId: String = generateProfileId(),
     ): Result<ProfileConfig> = runCatching {
         validateNewProfile(displayName, authPolicy, pin, isHidden).getOrThrow()
         val cleanName = displayName.trim()
@@ -79,7 +82,8 @@ class ProfileManager(
             isHidden
         val hashedPin = if (needsPin) PinHasher.hash(requireNotNull(pin).trim()) else null
 
-        val id = "prof_${UUID.randomUUID().toString().replace("-", "").take(12)}"
+        val id = profileId.trim().takeIf { it.isNotEmpty() && it != DEFAULT_PROFILE_ID } ?: generateProfileId()
+        require(_state.value.registry.findById(id) == null) { "Profile ID already exists" }
         val sanitizedCategoryIds = categoryIds.filter { it != 0L }.toSet()
         val lockedCategories = lockedProtectedCategoryIds(excludeProfileId = null)
         require(sanitizedCategoryIds.none { it in lockedCategories }) {

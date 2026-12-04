@@ -49,6 +49,7 @@ class SyncApplier(
 
     suspend fun applyOperations(
         operations: List<SyncOperation>,
+        protectedCategoryIds: Set<Long> = emptySet(),
         onProgress: (done: Int, total: Int) -> Unit = { _, _ -> },
     ): Int {
         if (operations.isEmpty()) return 0
@@ -65,7 +66,7 @@ class SyncApplier(
             pendingOps.forEachIndexed { index, op ->
                 if (!alreadyApplied.add(op.opId)) return@forEachIndexed
                 try {
-                    applySingle(op, cache)
+                    applySingle(op, cache, protectedCategoryIds)
                     newlyAppliedIds += op.opId
                     applied++
                     if (newlyAppliedIds.size >= APPLIED_FLUSH_BATCH_SIZE) {
@@ -88,7 +89,11 @@ class SyncApplier(
         return applied
     }
 
-    private suspend fun applySingle(op: SyncOperation, cache: ApplyCache) {
+    private suspend fun applySingle(
+        op: SyncOperation,
+        cache: ApplyCache,
+        protectedCategoryIds: Set<Long>,
+    ) {
         when (op.type) {
             SyncOpType.HISTORY_UPSERT -> applyHistoryUpsert(op, cache)
             SyncOpType.HISTORY_DELETE -> applyHistoryDelete(op, cache)
@@ -96,8 +101,8 @@ class SyncApplier(
             SyncOpType.CHAPTER_PROGRESS -> applyChapterProgress(op, cache)
             SyncOpType.MANGA_FAVORITE -> applyMangaFavorite(op, cache)
             SyncOpType.MANGA_CATEGORIES -> applyMangaCategories(op, cache)
-            SyncOpType.CATEGORY_UPSERT -> applyCategoryUpsert(op)
-            SyncOpType.CATEGORY_DELETE -> applyCategoryDelete(op)
+            SyncOpType.CATEGORY_UPSERT -> applyCategoryUpsert(op, protectedCategoryIds)
+            SyncOpType.CATEGORY_DELETE -> applyCategoryDelete(op, protectedCategoryIds)
             SyncOpType.CATEGORY_REORDER -> applyCategoryReorder(op)
             SyncOpType.EXTENSION_STORE_UPSERT -> applyExtensionStoreUpsert(op)
             SyncOpType.EXTENSION_STORE_DELETE -> applyExtensionStoreDelete(op)
@@ -261,7 +266,7 @@ class SyncApplier(
         syncDb.recordEntityClock(clockKey, op.timestamp)
     }
 
-    private suspend fun applyCategoryUpsert(op: SyncOperation) {
+    private suspend fun applyCategoryUpsert(op: SyncOperation, protectedCategoryIds: Set<Long>) {
         val name = op.categoryName?.takeIf { it.isNotBlank() } ?: return
         val deletedAt = syncDb.getTombstone(name, TombstoneKind.CATEGORY_DELETED)
         if (deletedAt != null && op.timestamp <= deletedAt) return
@@ -273,10 +278,12 @@ class SyncApplier(
 
         when {
             existingByPrev != null && existingByName == null -> {
+                if (existingByPrev.id in protectedCategoryIds) return
                 categoryRepository.updateName(existingByPrev.id, name)
                 op.categoryFlags?.let { categoryRepository.updateFlags(existingByPrev.id, it) }
             }
             existingByName != null -> {
+                if (existingByName.id in protectedCategoryIds) return
                 op.categoryFlags?.let { categoryRepository.updateFlags(existingByName.id, it) }
             }
             else -> {
@@ -285,11 +292,12 @@ class SyncApplier(
         }
     }
 
-    private suspend fun applyCategoryDelete(op: SyncOperation) {
+    private suspend fun applyCategoryDelete(op: SyncOperation, protectedCategoryIds: Set<Long>) {
         val name = op.categoryName?.takeIf { it.isNotBlank() } ?: return
+        val existing = categoryRepository.getAll().firstOrNull { it.name == name }
+        if (existing != null && existing.id in protectedCategoryIds) return
         syncDb.recordTombstone(name, TombstoneKind.CATEGORY_DELETED, op.timestamp)
-        val existing = categoryRepository.getAll().firstOrNull { it.name == name } ?: return
-        if (!existing.isSystemCategory) {
+        if (existing != null && !existing.isSystemCategory) {
             categoryRepository.delete(existing.id)
         }
     }

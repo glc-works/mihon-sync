@@ -22,12 +22,17 @@ data class SyncProfileScope(
     val categoryIds: Set<Long> = emptySet(),
     val claimedCustomCategoryIds: Set<Long> = emptySet(),
     val e2ePassphrase: String? = null,
+    val e2eConfigured: Boolean = !e2ePassphrase.isNullOrEmpty(),
 ) {
     val isDefault: Boolean
         get() = profileId == DEFAULT_PROFILE_ID
 
     val isE2eEnabled: Boolean
-        get() = !isDefault && !e2ePassphrase.isNullOrEmpty()
+        get() = !isDefault && (e2eConfigured || !e2ePassphrase.isNullOrEmpty())
+
+    /** Categories owned by OTHER custom profiles that this sync scope must never mutate or delete. */
+    val protectedOtherProfileCategoryIds: Set<Long>
+        get() = if (isDefault) claimedCustomCategoryIds else claimedCustomCategoryIds - categoryIds
 
     fun isCategoryInScope(categoryId: Long): Boolean {
         return if (isDefault) {

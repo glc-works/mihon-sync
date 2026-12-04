@@ -43,7 +43,7 @@ class ProfilesViewModel(
 
     fun hasE2ePassphrase(profileId: String): Boolean {
         if (profileId == DEFAULT_PROFILE_ID) return false
-        return !credentialStore.getSecret(SyncCredentialStore.profileE2eKey(profileId)).isNullOrEmpty()
+        return credentialStore.hasSecret(SyncCredentialStore.profileE2eKey(profileId))
     }
 
     fun deleteProfile(profileId: String): Result<Unit> {
@@ -67,6 +67,10 @@ class ProfilesViewModel(
         autoCreateCategory: Boolean,
     ): Result<ProfileConfig> = withContext(Dispatchers.Default) {
         val finalCategoryIds = selectedCategoryIds.toMutableSet()
+        val cleanPassphrase = e2ePassphrase?.trim().orEmpty()
+        var pendingNewProfileId: String? = null
+        var wroteNewProfileSecret = false
+
         if (editingProfileId == null) {
             val validation = profileManager.validateNewProfile(
                 displayName = displayName,
@@ -76,6 +80,17 @@ class ProfilesViewModel(
             )
             if (validation.isFailure) {
                 return@withContext Result.failure(validation.exceptionOrNull()!!)
+            }
+            val newId = profileManager.generateProfileId()
+            pendingNewProfileId = newId
+            if (cleanPassphrase.isNotEmpty()) {
+                val secretWrite = runCatching {
+                    credentialStore.putSecret(SyncCredentialStore.profileE2eKey(newId), cleanPassphrase)
+                }
+                if (secretWrite.isFailure) {
+                    return@withContext Result.failure(secretWrite.exceptionOrNull()!!)
+                }
+                wroteNewProfileSecret = true
             }
         }
         if (editingProfileId == null && autoCreateCategory) {
@@ -94,6 +109,9 @@ class ProfilesViewModel(
                         }
                     }
                     is CreateCategoryWithName.Result.InternalError -> {
+                        if (wroteNewProfileSecret && pendingNewProfileId != null) {
+                            credentialStore.remove(SyncCredentialStore.profileE2eKey(pendingNewProfileId))
+                        }
                         return@withContext Result.failure(createResult.error)
                     }
                 }
@@ -110,6 +128,7 @@ class ProfilesViewModel(
                 forceSecureScreen = forceSecureScreen,
                 autoLockOnBackground = autoLockOnBackground,
                 categoryIds = finalCategoryIds,
+                profileId = requireNotNull(pendingNewProfileId),
             )
         } else {
             profileManager.updateProfile(
@@ -125,14 +144,25 @@ class ProfilesViewModel(
             )
         }
 
-        savedResult.onSuccess { saved ->
-            if (!saved.isDefault) {
-                val cleanPassphrase = e2ePassphrase?.trim().orEmpty()
-                if (cleanPassphrase.isNotEmpty()) {
-                    credentialStore.putSecret(SyncCredentialStore.profileE2eKey(saved.profileId), cleanPassphrase)
-                    syncProfileScopeHolder.notifyChanged()
-                }
+        if (savedResult.isFailure) {
+            if (wroteNewProfileSecret && pendingNewProfileId != null) {
+                credentialStore.remove(SyncCredentialStore.profileE2eKey(pendingNewProfileId))
             }
+            return@withContext savedResult
         }
+
+        val saved = savedResult.getOrThrow()
+        if (editingProfileId != null && !saved.isDefault && cleanPassphrase.isNotEmpty()) {
+            val secretWrite = runCatching {
+                credentialStore.putSecret(SyncCredentialStore.profileE2eKey(saved.profileId), cleanPassphrase)
+            }
+            if (secretWrite.isFailure) {
+                return@withContext Result.failure(secretWrite.exceptionOrNull()!!)
+            }
+            syncProfileScopeHolder.notifyChanged()
+        } else if (wroteNewProfileSecret) {
+            syncProfileScopeHolder.notifyChanged()
+        }
+        Result.success(saved)
     }
 }

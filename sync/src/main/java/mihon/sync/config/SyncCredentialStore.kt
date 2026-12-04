@@ -55,6 +55,8 @@ class SyncCredentialStore(
         }.getOrNull()
     }
 
+    fun hasSecret(key: String): Boolean = prefs.contains(key)
+
     fun remove(key: String) {
         prefs.edit().remove(key).apply()
     }
