@@ -12,11 +12,13 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
 import logcat.LogPriority
 import okhttp3.Request
 import tachiyomi.core.common.util.system.logcat
 import tachiyomi.domain.release.interactor.GetApplicationRelease
 import tachiyomi.domain.release.model.Release
+import java.net.SocketTimeoutException
 import java.util.concurrent.TimeUnit
 
 @Inject
@@ -37,9 +39,9 @@ class AppUpdateChecker(
         return withContext(Dispatchers.IO) {
             checkWithFallback(
                 primaryCheck = {
-                    withTimeout(UPDATE_CHECK_TIMEOUT_MS) {
+                    withTimeoutOrNull(UPDATE_CHECK_TIMEOUT_MS) {
                         getApplicationRelease.await(args)
-                    }
+                    } ?: throw SocketTimeoutException("GitHub API update check timed out")
                 },
                 fallbackCheck = if (!args.isNightly && !args.isFoss) {
                     {

@@ -7,10 +7,12 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
 import org.junit.jupiter.api.Test
 import tachiyomi.domain.release.interactor.GetApplicationRelease
 import tachiyomi.domain.release.model.Release
 import java.io.IOException
+import java.net.SocketTimeoutException
 import java.time.LocalTime
 import java.time.format.DateTimeFormatter
 import java.util.Locale
@@ -102,6 +104,26 @@ class AppUpdateCheckerTest {
             )
         }
         fallbackCalled shouldBe false
+    }
+
+    @Test
+    fun `checkWithFallback throws ordinary SocketTimeoutException when both primary and fallback time out`() = runTest {
+        shouldThrow<SocketTimeoutException> {
+            AppUpdateChecker.checkWithFallback(
+                primaryCheck = {
+                    withTimeoutOrNull(10L) {
+                        delay(1_000L)
+                        GetApplicationRelease.Result.NoNewUpdate
+                    } ?: throw SocketTimeoutException("GitHub API update check timed out")
+                },
+                fallbackCheck = {
+                    withTimeout(10L) {
+                        delay(1_000L)
+                        GetApplicationRelease.Result.NoNewUpdate
+                    }
+                },
+            )
+        }
     }
 
     @Test
