@@ -142,4 +142,10 @@
     <string name="profile_e2e_badge">E2E .mse2</string>
     <string name="sync_active_profile_namespace">Profil: %1$s (%2$s/)</string>
     <string name="sync_active_profile_e2e">Profil: %1$s (%2$s/ · Terenkripsi E2E .mse2)</string>
+    <string name="profile_sync_id_label">ID Sync: %1$s</string>
+    <string name="profile_copy_sync_id">Salin ID</string>
+    <string name="profile_sync_id_copied">ID Sync disalin: %1$s</string>
+    <string name="profile_field_sync_id">ID Namespace Sync (opsional)</string>
+    <string name="profile_field_sync_id_hint">Kosongkan untuk buat otomatis, atau tempel ID Sync dari perangkat lain / MSync Web untuk menautkan vault ini.</string>
+    <string name="profile_field_e2e_clear">Hapus passphrase E2E tersimpan (matikan enkripsi)</string>
 </resources>

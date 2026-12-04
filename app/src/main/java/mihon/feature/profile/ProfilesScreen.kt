@@ -1,5 +1,7 @@
 package mihon.feature.profile
 
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Context
 import android.content.ContextWrapper
 import android.widget.Toast
@@ -186,6 +188,16 @@ data object ProfilesScreen : NavKey {
 
                 if (activeProfile.isHidden) {
                     item(key = "stealth_active_${activeProfile.profileId}") {
+                        fun copySyncId(profileId: String) {
+                            val clipboard = context.getSystemService(ClipboardManager::class.java)
+                            clipboard?.setPrimaryClip(ClipData.newPlainText("MSync Profile ID", profileId))
+                            Toast.makeText(
+                                context,
+                                context.getString(ForkR.string.profile_sync_id_copied, profileId),
+                                Toast.LENGTH_SHORT,
+                            ).show()
+                        }
+
                         ProfileCard(
                             profile = activeProfile,
                             isActive = true,
@@ -196,6 +208,7 @@ data object ProfilesScreen : NavKey {
                             onActivate = {},
                             onEdit = { editingProfile = activeProfile },
                             onDelete = { deletingProfile = activeProfile },
+                            onCopySyncId = { copySyncId(activeProfile.profileId) },
                             onLockNow = {
                                 viewModel.profileManager.lockToDefault()
                                 Toast.makeText(
@@ -225,6 +238,19 @@ data object ProfilesScreen : NavKey {
                         onActivate = { activateProfile(profile) },
                         onEdit = if (canManage) ({ editingProfile = profile }) else null,
                         onDelete = if (!profile.isDefault && canManage) ({ deletingProfile = profile }) else null,
+                        onCopySyncId = if (!profile.isDefault && canManage) {
+                            {
+                                val clipboard = context.getSystemService(ClipboardManager::class.java)
+                                clipboard?.setPrimaryClip(ClipData.newPlainText("MSync Profile ID", profile.profileId))
+                                Toast.makeText(
+                                    context,
+                                    context.getString(ForkR.string.profile_sync_id_copied, profile.profileId),
+                                    Toast.LENGTH_SHORT,
+                                ).show()
+                            }
+                        } else {
+                            null
+                        },
                         onLockNow = if (canLock) {
                             {
                                 viewModel.profileManager.lockToDefault()
@@ -281,7 +307,20 @@ data object ProfilesScreen : NavKey {
                         editingProfile = null
                     }
                 },
-                onSave = { name, policy, pin, e2ePass, isHidden, isNsfw, secureScreen, autoLock, catIds, autoCat ->
+                onSave = {
+                        name,
+                        customId,
+                        policy,
+                        pin,
+                        e2ePass,
+                        clearE2e,
+                        isHidden,
+                        isNsfw,
+                        secureScreen,
+                        autoLock,
+                        catIds,
+                        autoCat,
+                    ->
                     if (isSaving) return@ProfileEditorDialog
                     isSaving = true
                     scope.launch {
@@ -289,9 +328,11 @@ data object ProfilesScreen : NavKey {
                             viewModel.saveProfile(
                                 editingProfileId = editingProfile?.profileId,
                                 displayName = name,
+                                customProfileId = customId,
                                 authPolicy = policy,
                                 pin = pin,
                                 e2ePassphrase = e2ePass,
+                                clearE2ePassphrase = clearE2e,
                                 isHidden = isHidden,
                                 isNsfwVault = isNsfw,
                                 forceSecureScreen = secureScreen,
@@ -368,6 +409,7 @@ private fun ProfileCard(
     onActivate: () -> Unit,
     onEdit: (() -> Unit)?,
     onDelete: (() -> Unit)?,
+    onCopySyncId: (() -> Unit)?,
     onLockNow: (() -> Unit)?,
 ) {
     val containerColor = if (isActive) {
@@ -406,6 +448,13 @@ private fun ProfileCard(
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
+                        if (onCopySyncId != null) {
+                            Text(
+                                text = stringResource(ForkR.string.profile_sync_id_label, profile.profileId),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
                     }
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -455,8 +504,14 @@ private fun ProfileCard(
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.End,
+                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
+                if (onCopySyncId != null) {
+                    TextButton(onClick = onCopySyncId) {
+                        Text(stringResource(ForkR.string.profile_copy_sync_id))
+                    }
+                }
                 if (onLockNow != null) {
                     OutlinedButton(onClick = onLockNow) {
                         Text(stringResource(ForkR.string.profile_lock_now))
@@ -493,9 +548,11 @@ private fun ProfileEditorDialog(
     onDismiss: () -> Unit,
     onSave: (
         displayName: String,
+        customProfileId: String?,
         authPolicy: ProfileAuthPolicy,
         pin: String?,
         e2ePassphrase: String?,
+        clearE2ePassphrase: Boolean,
         isHidden: Boolean,
         isNsfwVault: Boolean,
         forceSecureScreen: Boolean,
@@ -506,11 +563,13 @@ private fun ProfileEditorDialog(
 ) {
     val isDefault = existing?.isDefault == true
     var displayName by remember(existing) { mutableStateOf(existing?.displayName.orEmpty()) }
+    var customProfileId by remember(existing) { mutableStateOf("") }
     var authPolicy by remember(existing) {
         mutableStateOf(existing?.authPolicy ?: ProfileAuthPolicy.BIOMETRIC_OR_PIN)
     }
     var pin by remember(existing) { mutableStateOf("") }
     var e2ePassphrase by remember(existing) { mutableStateOf("") }
+    var clearE2ePassphrase by remember(existing) { mutableStateOf(false) }
     var isHidden by remember(existing) { mutableStateOf(existing?.isHidden ?: false) }
     var isNsfwVault by remember(existing) { mutableStateOf(existing?.isNsfwVault ?: false) }
     var forceSecureScreen by remember(existing) { mutableStateOf(existing?.forceSecureScreen ?: !isDefault) }
@@ -551,6 +610,18 @@ private fun ProfileEditorDialog(
                     enabled = !isSaving,
                     modifier = Modifier.fillMaxWidth(),
                 )
+
+                if (existing == null) {
+                    OutlinedTextField(
+                        value = customProfileId,
+                        onValueChange = { customProfileId = it },
+                        label = { Text(stringResource(ForkR.string.profile_field_sync_id)) },
+                        supportingText = { Text(stringResource(ForkR.string.profile_field_sync_id_hint)) },
+                        singleLine = true,
+                        enabled = !isSaving,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
 
                 if (!isDefault) {
                     Text(
@@ -602,7 +673,10 @@ private fun ProfileEditorDialog(
 
                     OutlinedTextField(
                         value = e2ePassphrase,
-                        onValueChange = { e2ePassphrase = it },
+                        onValueChange = {
+                            e2ePassphrase = it
+                            if (it.isNotEmpty()) clearE2ePassphrase = false
+                        },
                         label = {
                             Text(
                                 stringResource(
@@ -618,10 +692,35 @@ private fun ProfileEditorDialog(
                             Text(stringResource(ForkR.string.profile_field_e2e_hint))
                         },
                         singleLine = true,
-                        enabled = !isSaving,
+                        enabled = !isSaving && !clearE2ePassphrase,
                         visualTransformation = PasswordVisualTransformation(),
                         modifier = Modifier.fillMaxWidth(),
                     )
+
+                    if (existing != null && existingHasE2e) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable(enabled = !isSaving) {
+                                    clearE2ePassphrase = !clearE2ePassphrase
+                                    if (clearE2ePassphrase) e2ePassphrase = ""
+                                },
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Checkbox(
+                                checked = clearE2ePassphrase,
+                                onCheckedChange = { checked ->
+                                    clearE2ePassphrase = checked
+                                    if (checked) e2ePassphrase = ""
+                                },
+                                enabled = !isSaving,
+                            )
+                            Text(
+                                text = stringResource(ForkR.string.profile_field_e2e_clear),
+                                style = MaterialTheme.typography.bodySmall,
+                            )
+                        }
+                    }
 
                     ToggleRow(
                         title = stringResource(ForkR.string.profile_field_stealth),
@@ -725,9 +824,11 @@ private fun ProfileEditorDialog(
                 onClick = {
                     onSave(
                         displayName,
+                        customProfileId.ifBlank { null },
                         authPolicy,
                         pin.ifBlank { null },
                         e2ePassphrase.ifBlank { null },
+                        clearE2ePassphrase,
                         isHidden,
                         isNsfwVault,
                         forceSecureScreen,
