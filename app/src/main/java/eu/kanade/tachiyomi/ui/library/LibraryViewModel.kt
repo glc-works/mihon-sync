@@ -49,6 +49,9 @@ import mihon.core.common.utils.mutate
 import mihon.core.metro.AppCoroutineScope
 import mihon.domain.library.model.search.QueryNode
 import mihon.feature.library.matches
+import mihon.feature.search.CanonicalTag
+import mihon.feature.search.SourceTagIndexer
+import mihon.feature.search.TagNormalizer
 import tachiyomi.core.common.preference.CheckboxState
 import tachiyomi.core.common.preference.TriState
 import tachiyomi.core.common.util.lang.SubscriberGate
@@ -153,6 +156,19 @@ class LibraryViewModel(
         getLibraryItemPreferencesFlow(),
     ) { searchQuery, categories, favorites, (tracksMap, trackingFilters), itemPreferences ->
         val showSystemCategory = favorites.any { it.libraryManga.categories.contains(0) }
+        val libraryGenreCounts = hashMapOf<String, Int>()
+        for (item in favorites) {
+            for (genre in item.libraryManga.manga.genre.orEmpty()) {
+                val trimmed = genre.trim()
+                if (trimmed.isNotEmpty()) {
+                    libraryGenreCounts[trimmed] = (libraryGenreCounts[trimmed] ?: 0) + 1
+                }
+            }
+        }
+        val normalizedTagCatalog = SourceTagIndexer.buildCatalog(
+            sourceBindings = emptyMap(),
+            libraryGenreCounts = libraryGenreCounts,
+        )
         val filteredFavorites = favorites
             .applyFilters(tracksMap, trackingFilters, itemPreferences)
             .let { libraryItems ->
@@ -171,6 +187,7 @@ class LibraryViewModel(
             favorites = filteredFavorites,
             tracksMap = tracksMap,
             loggedInTrackerIds = trackingFilters.keys,
+            normalizedTagCatalog = normalizedTagCatalog,
         )
     }
         .distinctUntilChanged()
@@ -710,6 +727,31 @@ class LibraryViewModel(
         searchQuery.update { query }
     }
 
+    fun appendGenreTag(tag: CanonicalTag) {
+        val expr = TagNormalizer.toLibraryQueryExpression(tag.aliases)
+        if (expr.isEmpty()) return
+        searchQuery.update { current ->
+            val raw = current.orEmpty().trim()
+            if (raw.isEmpty()) return@update expr
+            // Replace trailing partial token if it matches this tag's display name or alias prefix.
+            val lastSpace = raw.lastIndexOf(' ')
+            val head = if (lastSpace >= 0) raw.substring(0, lastSpace).trim() else ""
+            val tail = if (lastSpace >= 0) raw.substring(lastSpace + 1).trim() else raw
+            val cleanTail = tail.removePrefix("genre:").removePrefix("tag:").trim('"', '\'')
+            val normTail = TagNormalizer.normalizeKey(cleanTail)
+            val tailMatches = cleanTail.isNotEmpty() && (
+                tag.displayName.startsWith(cleanTail, ignoreCase = true) ||
+                    (normTail.isNotEmpty() && tag.id.startsWith(normTail)) ||
+                    tag.aliases.any { it.startsWith(cleanTail, ignoreCase = true) }
+                )
+            if (tailMatches) {
+                if (head.isEmpty()) expr else "$head $expr"
+            } else {
+                "$raw $expr"
+            }
+        }
+    }
+
     fun updateActiveCategoryIndex(index: Int) {
         activeCategoryIndex.update { index }
         // Coerce here rather than reading it back off [state], which is derived asynchronously
@@ -785,6 +827,7 @@ class LibraryViewModel(
         val favorites: List<LibraryItem> = emptyList(),
         val tracksMap: Map</* Manga */ Long, List<Track>> = emptyMap(),
         val loggedInTrackerIds: Set<Long> = emptySet(),
+        val normalizedTagCatalog: Map<String, CanonicalTag> = emptyMap(),
     ) {
         val favoritesById by lazy { favorites.associateBy { it.id } }
     }
@@ -805,6 +848,25 @@ class LibraryViewModel(
         private val groupedFavorites: Map<Category, List</* LibraryItem */ Long>> = emptyMap(),
     ) {
         val displayedCategories: List<Category> = groupedFavorites.keys.toList()
+
+        val recommendedTags: List<CanonicalTag> by lazy {
+            if (searchQuery == null || libraryData.normalizedTagCatalog.isEmpty()) {
+                emptyList()
+            } else {
+                val trailingToken = searchQuery
+                    .substringAfterLast(' ')
+                    .removePrefix("genre:")
+                    .removePrefix("tag:")
+                    .trim('"', '\'')
+                SourceTagIndexer.recommendTags(
+                    catalog = libraryData.normalizedTagCatalog,
+                    query = trailingToken,
+                    selectedTagIds = emptySet(),
+                    requireSourceSupport = false,
+                    limit = 12,
+                )
+            }
+        }
 
         val coercedActiveCategoryIndex = activeCategoryIndex.coerceIn(
             minimumValue = 0,

@@ -4,20 +4,31 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import eu.kanade.presentation.components.AdaptiveSheet
 import eu.kanade.tachiyomi.source.model.Filter
 import eu.kanade.tachiyomi.source.model.FilterList
+import mihon.feature.search.TagNormalizer
+import mihon.icons.materialsymbols.MaterialSymbols
+import mihon.icons.materialsymbols.rounded.Close
 import tachiyomi.core.common.preference.TriState
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.components.CheckboxItem
@@ -29,6 +40,8 @@ import tachiyomi.presentation.core.components.TextItem
 import tachiyomi.presentation.core.components.TriStateItem
 import tachiyomi.presentation.core.components.material.Button
 import tachiyomi.presentation.core.i18n.stringResource
+import androidx.compose.ui.res.stringResource as androidStringResource
+import mihon.i18n.fork.R as ForkR
 
 @Composable
 fun SourceFilterDialog(
@@ -39,45 +52,109 @@ fun SourceFilterDialog(
     onUpdate: (FilterList) -> Unit,
 ) {
     val updateFilters = { onUpdate(filters) }
+    var filterQuery by remember { mutableStateOf("") }
+    val normalizedQuery = remember(filterQuery) { filterQuery.trim() }
 
     AdaptiveSheet(onDismissRequest = onDismissRequest) {
         LazyColumn {
             stickyHeader {
-                Row(
-                    modifier = Modifier
-                        .background(MaterialTheme.colorScheme.background)
-                        .padding(8.dp),
+                Column(
+                    modifier = Modifier.background(MaterialTheme.colorScheme.background),
                 ) {
-                    TextButton(onClick = onReset) {
-                        Text(
-                            text = stringResource(MR.strings.action_reset),
-                            style = LocalTextStyle.current.copy(
-                                color = MaterialTheme.colorScheme.primary,
-                            ),
-                        )
+                    Row(
+                        modifier = Modifier.padding(8.dp),
+                    ) {
+                        TextButton(onClick = {
+                            filterQuery = ""
+                            onReset()
+                        }) {
+                            Text(
+                                text = stringResource(MR.strings.action_reset),
+                                style = LocalTextStyle.current.copy(
+                                    color = MaterialTheme.colorScheme.primary,
+                                ),
+                            )
+                        }
+
+                        Spacer(modifier = Modifier.weight(1f))
+
+                        Button(onClick = {
+                            onFilter()
+                            onDismissRequest()
+                        }) {
+                            Text(stringResource(MR.strings.action_filter))
+                        }
                     }
 
-                    Spacer(modifier = Modifier.weight(1f))
-
-                    Button(onClick = {
-                        onFilter()
-                        onDismissRequest()
-                    }) {
-                        Text(stringResource(MR.strings.action_filter))
-                    }
+                    OutlinedTextField(
+                        value = filterQuery,
+                        onValueChange = { filterQuery = it },
+                        placeholder = { Text(androidStringResource(ForkR.string.search_filter_tags_hint)) },
+                        singleLine = true,
+                        trailingIcon = if (filterQuery.isNotEmpty()) {
+                            {
+                                IconButton(onClick = { filterQuery = "" }) {
+                                    Icon(imageVector = MaterialSymbols.Rounded.Close, contentDescription = null)
+                                }
+                            }
+                        } else {
+                            null
+                        },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp, vertical = 4.dp),
+                    )
+                    HorizontalDivider()
                 }
-                HorizontalDivider()
             }
 
             items(filters) {
-                FilterItem(it, updateFilters)
+                FilterItem(
+                    filter = it,
+                    searchQuery = normalizedQuery,
+                    onUpdate = updateFilters,
+                )
             }
         }
     }
 }
 
 @Composable
-private fun FilterItem(filter: Filter<*>, onUpdate: () -> Unit) {
+private fun FilterItem(
+    filter: Filter<*>,
+    searchQuery: String,
+    onUpdate: () -> Unit,
+) {
+    if (searchQuery.isNotEmpty()) {
+        when (filter) {
+            is Filter.Header, is Filter.Separator -> return
+            is Filter.Group<*> -> {
+                val children = filter.state.filterIsInstance<Filter<*>>()
+                val matchingChildren = if (matchesFilterLabel(filter.name, searchQuery)) {
+                    children
+                } else {
+                    children.filter { matchesFilterLabel(it.name, searchQuery) }
+                }
+                if (matchingChildren.isEmpty()) return
+                Column {
+                    HeadingItem(filter.name)
+                    matchingChildren.forEach { child ->
+                        FilterItem(filter = child, searchQuery = "", onUpdate = onUpdate)
+                    }
+                }
+                return
+            }
+            is Filter.Select<*> -> {
+                val matchesSelf = matchesFilterLabel(filter.name, searchQuery) ||
+                    filter.values.any { matchesFilterLabel(it?.toString().orEmpty(), searchQuery) }
+                if (!matchesSelf) return
+            }
+            else -> {
+                if (!matchesFilterLabel(filter.name, searchQuery)) return
+            }
+        }
+    }
+
     when (filter) {
         is Filter.Header -> {
             HeadingItem(filter.name)
@@ -157,11 +234,24 @@ private fun FilterItem(filter: Filter<*>, onUpdate: () -> Unit) {
                 Column {
                     filter.state
                         .filterIsInstance<Filter<*>>()
-                        .map { FilterItem(filter = it, onUpdate = onUpdate) }
+                        .map { FilterItem(filter = it, searchQuery = "", onUpdate = onUpdate) }
                 }
             }
         }
     }
+}
+
+private fun matchesFilterLabel(label: String, query: String): Boolean {
+    if (label.contains(query, ignoreCase = true)) return true
+    val lowerQuery = query.lowercase()
+    val normQuery = TagNormalizer.normalizeKey(query)
+    val canonicalQuery = TagNormalizer.canonicalize(query)
+    val canonicalLabel = TagNormalizer.canonicalize(label) ?: return false
+    if (canonicalQuery != null && canonicalLabel.id == canonicalQuery.id) return true
+    if (canonicalLabel.displayName.contains(query, ignoreCase = true)) return true
+    if (normQuery.isNotEmpty() && canonicalLabel.id.contains(normQuery)) return true
+    val synonyms = TagNormalizer.knownSynonymsFor(canonicalLabel.id)
+    return synonyms.any { it.contains(lowerQuery) || (normQuery.isNotEmpty() && it.contains(normQuery)) }
 }
 
 private fun Int.toTriStateFilter(): TriState {
