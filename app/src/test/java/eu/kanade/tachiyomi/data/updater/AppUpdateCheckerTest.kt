@@ -1,0 +1,142 @@
+package eu.kanade.tachiyomi.data.updater
+
+import eu.kanade.domain.ui.UiPreferences
+import io.kotest.assertions.throwables.shouldThrow
+import io.kotest.matchers.shouldBe
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
+import org.junit.jupiter.api.Test
+import tachiyomi.domain.release.interactor.GetApplicationRelease
+import tachiyomi.domain.release.model.Release
+import java.io.IOException
+import java.net.SocketTimeoutException
+import java.time.LocalTime
+import java.time.format.DateTimeFormatter
+import java.util.Locale
+
+class AppUpdateCheckerTest {
+
+    @Test
+    fun `extractTagFromRedirectLocation parses standard GitHub release tag URLs`() {
+        AppUpdateFallbackResolver.extractTagFromRedirectLocation(
+            "https://github.com/glc-works/mihon-sync/releases/tag/v0.21.3-sync.9",
+        ) shouldBe "v0.21.3-sync.9"
+
+        AppUpdateFallbackResolver.extractTagFromRedirectLocation(
+            "/glc-works/mihon-sync/releases/tag/v0.21.3-sync.10/?foo=bar#top",
+        ) shouldBe "v0.21.3-sync.10"
+
+        AppUpdateFallbackResolver.extractTagFromRedirectLocation(
+            "https://github.com/glc-works/mihon-sync/releases",
+        ) shouldBe null
+
+        AppUpdateFallbackResolver.extractTagFromRedirectLocation(null) shouldBe null
+    }
+
+    @Test
+    fun `isNewerStableVersion compares upstream and sync revisions accurately`() {
+        AppUpdateFallbackResolver.isNewerStableVersion("v0.21.3-sync.9", "0.21.3-sync.4") shouldBe true
+        AppUpdateFallbackResolver.isNewerStableVersion("v0.21.3-sync.10", "0.21.3-sync.9") shouldBe true
+        AppUpdateFallbackResolver.isNewerStableVersion("v0.21.3-sync.9", "0.21.3-sync.9") shouldBe false
+        AppUpdateFallbackResolver.isNewerStableVersion("v0.21.3-sync.8", "0.21.3-sync.9") shouldBe false
+        AppUpdateFallbackResolver.isNewerStableVersion("v0.22.0-sync.1", "0.21.3-sync.99") shouldBe true
+        AppUpdateFallbackResolver.isNewerStableVersion("invalid", "0.21.3-sync.9") shouldBe false
+    }
+
+    @Test
+    fun `buildAssetDownloadUrl selects matching ABI or universal fallback`() {
+        AppUpdateFallbackResolver.buildAssetDownloadUrl(
+            repository = "glc-works/mihon-sync",
+            tag = "v0.21.3-sync.10",
+            supportedAbis = listOf("arm64-v8a", "armeabi-v7a"),
+        ) shouldBe
+            "https://github.com/glc-works/mihon-sync/releases/download/v0.21.3-sync.10/mihon-sync-v0.21.3-sync.10-arm64-v8a.apk"
+
+        AppUpdateFallbackResolver.buildAssetDownloadUrl(
+            repository = "glc-works/mihon-sync",
+            tag = "v0.21.3-sync.10",
+            supportedAbis = listOf("x86_64"),
+        ) shouldBe
+            "https://github.com/glc-works/mihon-sync/releases/download/v0.21.3-sync.10/mihon-sync-v0.21.3-sync.10-universal.apk"
+    }
+
+    @Test
+    fun `checkWithFallback falls back cleanly on primary HTTP error or timeout`() = runTest {
+        val fallbackRelease = Release(
+            version = "v0.21.3-sync.10",
+            info = "",
+            releaseLink = "https://github.com/glc-works/mihon-sync/releases/tag/v0.21.3-sync.10",
+            downloadLink = "https://github.com/glc-works/mihon-sync/releases/download/" +
+                "v0.21.3-sync.10/mihon-sync-v0.21.3-sync.10-arm64-v8a.apk",
+        )
+
+        val rateLimitResult = AppUpdateChecker.checkWithFallback(
+            primaryCheck = { throw IOException("HTTP error 403") },
+            fallbackCheck = { GetApplicationRelease.Result.NewUpdate(fallbackRelease) },
+        )
+        rateLimitResult shouldBe GetApplicationRelease.Result.NewUpdate(fallbackRelease)
+
+        val timeoutResult = AppUpdateChecker.checkWithFallback(
+            primaryCheck = {
+                withTimeout(10L) {
+                    delay(1_000L)
+                    GetApplicationRelease.Result.NoNewUpdate
+                }
+            },
+            fallbackCheck = { GetApplicationRelease.Result.NoNewUpdate },
+        )
+        timeoutResult shouldBe GetApplicationRelease.Result.NoNewUpdate
+    }
+
+    @Test
+    fun `checkWithFallback propagates CancellationException without calling fallback`() = runTest {
+        var fallbackCalled = false
+        shouldThrow<CancellationException> {
+            AppUpdateChecker.checkWithFallback(
+                primaryCheck = { throw CancellationException("cancelled by caller") },
+                fallbackCheck = {
+                    fallbackCalled = true
+                    GetApplicationRelease.Result.NoNewUpdate
+                },
+            )
+        }
+        fallbackCalled shouldBe false
+    }
+
+    @Test
+    fun `checkWithFallback throws ordinary SocketTimeoutException when both primary and fallback time out`() = runTest {
+        shouldThrow<SocketTimeoutException> {
+            AppUpdateChecker.checkWithFallback(
+                primaryCheck = {
+                    withTimeoutOrNull(10L) {
+                        delay(1_000L)
+                        GetApplicationRelease.Result.NoNewUpdate
+                    } ?: throw SocketTimeoutException("GitHub API update check timed out")
+                },
+                fallbackCheck = {
+                    withTimeout(10L) {
+                        delay(1_000L)
+                        GetApplicationRelease.Result.NoNewUpdate
+                    }
+                },
+            )
+        }
+    }
+
+    @Test
+    fun `sanitizeTimeFormatter replaces corrupted CLDR marker patterns`() {
+        val broken = DateTimeFormatter.ofPattern("HH '├minute:' mm'┤'", Locale.US)
+        val fixed24 = UiPreferences.sanitizeTimeFormatter(broken, use24Hours = true, locale = Locale.US)
+        fixed24.format(LocalTime.of(15, 41)) shouldBe "15:41"
+
+        val fixed12 = UiPreferences.sanitizeTimeFormatter(broken, use24Hours = false, locale = Locale.US)
+        fixed12.format(LocalTime.of(15, 41)) shouldBe "3:41 PM"
+
+        val healthy = DateTimeFormatter.ofPattern("HH.mm", Locale.forLanguageTag("id-ID"))
+        UiPreferences.sanitizeTimeFormatter(healthy, use24Hours = true, locale = Locale.forLanguageTag("id-ID"))
+            .format(LocalTime.of(15, 41)) shouldBe "15.41"
+    }
+}

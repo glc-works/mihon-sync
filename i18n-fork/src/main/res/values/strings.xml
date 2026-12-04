@@ -82,4 +82,8 @@
     <string name="search_retry_source">Retry</string>
     <string name="search_filter_tags_hint">Search filters &amp; tags…</string>
     <string name="search_source_timeout">Search timed out</string>
+    <string name="update_check_failed_title">Could not check for updates</string>
+    <string name="update_check_timeout_error">Update check timed out. Check your internet connection or download directly from Releases.</string>
+    <string name="update_check_open_releases">Open releases</string>
+    <string name="update_check_retry">Retry</string>
 </resources>
