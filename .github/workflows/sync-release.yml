@@ -100,7 +100,7 @@ jobs:
           # Also build No-GMS APKs (no Firebase/Google Play Services) with the same applicationId
           # so HarmonyOS 2-4 / Huawei devices keep GLC OIDC callbacks and in-place upgrades working.
           # Underscore separator avoids colliding with ReleaseServiceImpl's "-arm64-v8a" asset matcher.
-          ./gradlew :app:assembleRelease -Pdist=ci
+          ./gradlew :app:assembleRelease -Pdist=ci -Pinclude-telemetry=false
           cp app/build/outputs/apk/release/app-arm64-v8a-release.apk "dist/mihon-sync-${TAG}-nogms_arm64-v8a.apk"
           cp app/build/outputs/apk/release/app-universal-release.apk "dist/mihon-sync-${TAG}-nogms_universal.apk"
 
