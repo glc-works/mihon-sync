@@ -1,7 +1,5 @@
 package eu.kanade.tachiyomi.ui.more
 
-import android.content.Context
-import android.content.Intent
 import androidx.compose.runtime.Immutable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -13,102 +11,66 @@ import dev.zacsweers.metro.ContributesIntoMap
 import dev.zacsweers.metrox.viewmodel.ManualViewModelAssistedFactory
 import dev.zacsweers.metrox.viewmodel.ManualViewModelAssistedFactoryKey
 import eu.kanade.domain.base.BasePreferences
-import eu.kanade.tachiyomi.extension.util.ExtensionInstaller
-import eu.kanade.tachiyomi.network.GET
-import eu.kanade.tachiyomi.network.NetworkHelper
-import eu.kanade.tachiyomi.network.ProgressListener
-import eu.kanade.tachiyomi.network.awaitSuccess
-import eu.kanade.tachiyomi.network.newCachelessCallWithProgress
-import eu.kanade.tachiyomi.util.storage.getUriCompat
-import eu.kanade.tachiyomi.util.storage.saveTo
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.flow.MutableStateFlow
+import eu.kanade.tachiyomi.data.updater.AppUpdateDownloader
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.update
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
-import logcat.LogPriority
-import tachiyomi.core.common.util.system.logcat
-import java.io.File
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
 
 @AssistedInject
 class NewUpdateScreenModel(
+    @Assisted private val versionName: String,
     @Assisted changelogInfo: String,
     @Assisted private val downloadLink: String,
-    private val context: Context,
-    private val network: NetworkHelper,
+    private val downloader: AppUpdateDownloader,
     private val preferences: BasePreferences,
 ) : ViewModel() {
 
-    val state: StateFlow<NewUpdateScreenModel.State>
-        field = MutableStateFlow<NewUpdateScreenModel.State>(State(changelogInfo = changelogInfo))
+    val state: StateFlow<State> = downloader.state
+        .map { dl -> dl.toUiState(changelogInfo) }
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.Eagerly,
+            initialValue = downloader.state.value.toUiState(changelogInfo),
+        )
 
     @AssistedFactory
     @ManualViewModelAssistedFactoryKey
     @ContributesIntoMap(AppScope::class)
     interface Factory : ManualViewModelAssistedFactory {
-        fun create(changelogInfo: String, downloadLink: String): NewUpdateScreenModel
+        fun create(versionName: String, changelogInfo: String, downloadLink: String): NewUpdateScreenModel
     }
-
-    private val apkFile: File
-        get() = File(context.externalCacheDir, "update.apk")
-
-    private var downloadJob: Job? = null
 
     fun startDownload() {
-        if (downloadJob?.isActive == true) return
-
-        downloadJob = viewModelScope.launch {
-            state.update { it.copy(downloadProgress = 0, stage = Stage.Downloading) }
-            try {
-                withContext(Dispatchers.IO) { downloadApk() }
-                state.update { it.copy(downloadProgress = 100, stage = Stage.Downloaded) }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                logcat(LogPriority.ERROR, e)
-                apkFile.delete()
-                state.update { it.copy(stage = Stage.Failed) }
-            }
-        }
-    }
-
-    private suspend fun downloadApk() {
-        val progressListener = object : ProgressListener {
-            // Progress of the download
-            var savedProgress = 0
-
-            // Keep track of the last update sent to avoid updating the state too often.
-            var lastTick = 0L
-
-            override fun update(bytesRead: Long, contentLength: Long, done: Boolean) {
-                val progress = (100 * (bytesRead.toFloat() / contentLength)).toInt()
-                val currentTime = System.currentTimeMillis()
-                if (progress > savedProgress && currentTime - 200 > lastTick) {
-                    savedProgress = progress
-                    lastTick = currentTime
-                    state.update { it.copy(downloadProgress = progress) }
-                }
-            }
-        }
-
-        val response = network.client.newCachelessCallWithProgress(GET(downloadLink), progressListener).awaitSuccess()
-        response.body.source().saveTo(apkFile)
+        downloader.startDownload(versionName = versionName, downloadLink = downloadLink)
     }
 
     fun skipUpdate(versionName: String) {
-        downloadJob?.cancel()
+        downloader.cancel(downloadLink)
         preferences.skippedAppUpdate.set(versionName)
     }
 
     fun installUpdate() {
-        val intent = Intent(Intent.ACTION_VIEW).apply {
-            setDataAndType(apkFile.getUriCompat(context), ExtensionInstaller.APK_MIME)
-            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION
+        downloader.launchInstaller()
+    }
+
+    private fun AppUpdateDownloader.DownloadState.toUiState(changelogInfo: String): State {
+        if (this.downloadLink != this@NewUpdateScreenModel.downloadLink) {
+            return State(changelogInfo = changelogInfo)
         }
-        context.startActivity(intent)
+        val mappedStage = when (stage) {
+            AppUpdateDownloader.Stage.Idle -> Stage.Available
+            AppUpdateDownloader.Stage.Downloading -> Stage.Downloading
+            AppUpdateDownloader.Stage.Downloaded ->
+                if (downloader.apkFile.exists()) Stage.Downloaded else Stage.Available
+            AppUpdateDownloader.Stage.Failed -> Stage.Failed
+        }
+        return State(
+            changelogInfo = changelogInfo,
+            downloadProgress = progress,
+            stage = mappedStage,
+            errorMessage = errorMessage,
+        )
     }
 
     @Immutable
@@ -116,6 +78,7 @@ class NewUpdateScreenModel(
         val changelogInfo: String,
         val downloadProgress: Int = 0,
         val stage: Stage = Stage.Available,
+        val errorMessage: String? = null,
     )
 
     enum class Stage {
