@@ -60,6 +60,8 @@ class ProfileManager(
         }
     }
 
+    fun generateProfileId(): String = "prof_${UUID.randomUUID().toString().replace("-", "").take(12)}"
+
     @Synchronized
     fun createProfile(
         displayName: String,
@@ -70,6 +72,7 @@ class ProfileManager(
         forceSecureScreen: Boolean = isNsfwVault || isHidden || authPolicy != ProfileAuthPolicy.NONE,
         autoLockOnBackground: Boolean = authPolicy != ProfileAuthPolicy.NONE,
         categoryIds: Set<Long> = emptySet(),
+        profileId: String = generateProfileId(),
     ): Result<ProfileConfig> = runCatching {
         validateNewProfile(displayName, authPolicy, pin, isHidden).getOrThrow()
         val cleanName = displayName.trim()
@@ -79,7 +82,8 @@ class ProfileManager(
             isHidden
         val hashedPin = if (needsPin) PinHasher.hash(requireNotNull(pin).trim()) else null
 
-        val id = "prof_${UUID.randomUUID().toString().replace("-", "").take(12)}"
+        val id = profileId.trim().takeIf { it.isNotEmpty() && it != DEFAULT_PROFILE_ID } ?: generateProfileId()
+        require(_state.value.registry.findById(id) == null) { "Profile ID already exists" }
         val sanitizedCategoryIds = categoryIds.filter { it != 0L }.toSet()
         val lockedCategories = lockedProtectedCategoryIds(excludeProfileId = null)
         require(sanitizedCategoryIds.none { it in lockedCategories }) {
@@ -209,6 +213,34 @@ class ProfileManager(
             _state.value.activeProfileId
         }
         persistRegistry(ProfileRegistry(remaining), activeProfileId = nextActive)
+    }
+
+    /**
+     * Attaches newly pulled remote category IDs to [profileId] during a custom profile sync without
+     * stealing categories already owned by other custom profiles.
+     */
+    @Synchronized
+    fun attachCategoriesToProfile(profileId: String, categoryIds: Set<Long>) {
+        if (profileId == DEFAULT_PROFILE_ID || categoryIds.isEmpty()) return
+        val profiles = _state.value.registry.profiles
+        val target = profiles.find { it.profileId == profileId } ?: return
+        val claimedByOthers = buildSet {
+            for (other in profiles) {
+                if (!other.isDefault && other.profileId != profileId) {
+                    addAll(other.categoryIds)
+                }
+            }
+        }
+        val toAdd = categoryIds.filter { it > 0L && it !in claimedByOthers }
+        if (toAdd.isEmpty() || target.categoryIds.containsAll(toAdd)) return
+        val updated = profiles.map { existing ->
+            if (existing.profileId == profileId) {
+                existing.copy(categoryIds = existing.categoryIds + toAdd)
+            } else {
+                existing
+            }
+        }
+        persistRegistry(ProfileRegistry(updated))
     }
 
     /** Switches directly to a profile whose [ProfileConfig.authPolicy] is [ProfileAuthPolicy.NONE]. */

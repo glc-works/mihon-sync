@@ -176,6 +176,30 @@ class ProfileManagerTest {
         manager.state.value.isCategoryVisible(50L).shouldBeTrue()
         manager.state.value.isMangaVisible(listOf(50L)).shouldBeTrue()
     }
+
+    @Test
+    fun `attachCategoriesToProfile binds newly pulled categories without stealing from other profiles`() {
+        val manager = ProfileManager(StatefulStringPreferenceStore(), json)
+        val vaultA = manager.createProfile(
+            displayName = "Vault A",
+            authPolicy = ProfileAuthPolicy.APP_PIN,
+            pin = "1111",
+            categoryIds = setOf(10L),
+        ).getOrThrow()
+        val vaultB = manager.createProfile(
+            displayName = "Vault B",
+            authPolicy = ProfileAuthPolicy.APP_PIN,
+            pin = "2222",
+            categoryIds = setOf(20L),
+        ).getOrThrow()
+
+        // Attaching category 10L (owned by Vault A) + 30L (unclaimed) to Vault B only adds 30L
+        manager.attachCategoriesToProfile(vaultB.profileId, setOf(10L, 30L))
+        val refreshedA = manager.state.value.registry.findById(vaultA.profileId)!!
+        val refreshedB = manager.state.value.registry.findById(vaultB.profileId)!!
+        refreshedA.categoryIds shouldBe setOf(10L)
+        refreshedB.categoryIds shouldBe setOf(20L, 30L)
+    }
 }
 
 private class StatefulStringPreferenceStore : PreferenceStore {

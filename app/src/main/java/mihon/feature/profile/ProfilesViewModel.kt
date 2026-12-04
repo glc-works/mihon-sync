@@ -13,6 +13,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.withContext
+import mihon.sync.config.SyncCredentialStore
+import mihon.sync.engine.SyncProfileScopeHolder
 import tachiyomi.domain.category.interactor.CreateCategoryWithName
 import tachiyomi.domain.category.interactor.GetCategories
 import tachiyomi.domain.category.model.Category
@@ -22,11 +24,14 @@ import tachiyomi.domain.category.model.Category
 @ContributesIntoMap(AppScope::class, binding = binding<ViewModel>())
 class ProfilesViewModel(
     val profileManager: ProfileManager,
+    private val credentialStore: SyncCredentialStore,
+    private val syncProfileScopeHolder: SyncProfileScopeHolder,
     private val getCategories: GetCategories,
     private val createCategoryWithName: CreateCategoryWithName,
 ) : ViewModel() {
 
     val profileState: StateFlow<ProfileState> = profileManager.state
+    val scopeRevision: StateFlow<Long> = syncProfileScopeHolder.revision
 
     val userCategories: StateFlow<List<Category>> = combine(
         getCategories.subscribe(),
@@ -36,11 +41,24 @@ class ProfilesViewModel(
         list.filter { !it.isSystemCategory && it.id !in hiddenLockedCategories }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
+    fun hasE2ePassphrase(profileId: String): Boolean {
+        if (profileId == DEFAULT_PROFILE_ID) return false
+        return credentialStore.hasSecret(SyncCredentialStore.profileE2eKey(profileId))
+    }
+
+    fun deleteProfile(profileId: String): Result<Unit> {
+        return profileManager.deleteProfile(profileId).onSuccess {
+            credentialStore.remove(SyncCredentialStore.profileE2eKey(profileId))
+            syncProfileScopeHolder.notifyChanged()
+        }
+    }
+
     suspend fun saveProfile(
         editingProfileId: String?,
         displayName: String,
         authPolicy: ProfileAuthPolicy,
         pin: String?,
+        e2ePassphrase: String?,
         isHidden: Boolean,
         isNsfwVault: Boolean,
         forceSecureScreen: Boolean,
@@ -49,6 +67,10 @@ class ProfilesViewModel(
         autoCreateCategory: Boolean,
     ): Result<ProfileConfig> = withContext(Dispatchers.Default) {
         val finalCategoryIds = selectedCategoryIds.toMutableSet()
+        val cleanPassphrase = e2ePassphrase?.trim().orEmpty()
+        var pendingNewProfileId: String? = null
+        var wroteNewProfileSecret = false
+
         if (editingProfileId == null) {
             val validation = profileManager.validateNewProfile(
                 displayName = displayName,
@@ -58,6 +80,17 @@ class ProfilesViewModel(
             )
             if (validation.isFailure) {
                 return@withContext Result.failure(validation.exceptionOrNull()!!)
+            }
+            val newId = profileManager.generateProfileId()
+            pendingNewProfileId = newId
+            if (cleanPassphrase.isNotEmpty()) {
+                val secretWrite = runCatching {
+                    credentialStore.putSecret(SyncCredentialStore.profileE2eKey(newId), cleanPassphrase)
+                }
+                if (secretWrite.isFailure) {
+                    return@withContext Result.failure(secretWrite.exceptionOrNull()!!)
+                }
+                wroteNewProfileSecret = true
             }
         }
         if (editingProfileId == null && autoCreateCategory) {
@@ -76,13 +109,16 @@ class ProfilesViewModel(
                         }
                     }
                     is CreateCategoryWithName.Result.InternalError -> {
+                        if (wroteNewProfileSecret && pendingNewProfileId != null) {
+                            credentialStore.remove(SyncCredentialStore.profileE2eKey(pendingNewProfileId))
+                        }
                         return@withContext Result.failure(createResult.error)
                     }
                 }
             }
         }
 
-        if (editingProfileId == null) {
+        val savedResult = if (editingProfileId == null) {
             profileManager.createProfile(
                 displayName = displayName,
                 authPolicy = authPolicy,
@@ -92,6 +128,7 @@ class ProfilesViewModel(
                 forceSecureScreen = forceSecureScreen,
                 autoLockOnBackground = autoLockOnBackground,
                 categoryIds = finalCategoryIds,
+                profileId = requireNotNull(pendingNewProfileId),
             )
         } else {
             profileManager.updateProfile(
@@ -106,5 +143,26 @@ class ProfilesViewModel(
                 categoryIds = finalCategoryIds,
             )
         }
+
+        if (savedResult.isFailure) {
+            if (wroteNewProfileSecret && pendingNewProfileId != null) {
+                credentialStore.remove(SyncCredentialStore.profileE2eKey(pendingNewProfileId))
+            }
+            return@withContext savedResult
+        }
+
+        val saved = savedResult.getOrThrow()
+        if (editingProfileId != null && !saved.isDefault && cleanPassphrase.isNotEmpty()) {
+            val secretWrite = runCatching {
+                credentialStore.putSecret(SyncCredentialStore.profileE2eKey(saved.profileId), cleanPassphrase)
+            }
+            if (secretWrite.isFailure) {
+                return@withContext Result.failure(secretWrite.exceptionOrNull()!!)
+            }
+            syncProfileScopeHolder.notifyChanged()
+        } else if (wroteNewProfileSecret) {
+            syncProfileScopeHolder.notifyChanged()
+        }
+        Result.success(saved)
     }
 }

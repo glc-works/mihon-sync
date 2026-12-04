@@ -136,4 +136,10 @@
     <string name="profile_locked_toast">Vault dikunci — kembali ke Utama</string>
     <string name="profile_stealth_created_toast">Profil stealth dibuat (tersembunyi dari daftar)</string>
     <string name="profile_isolation_info">Kategori yang ditetapkan ke profil khusus akan disembunyikan sepenuhnya dari Pustaka, Riwayat, dan Pembaruan saat profil tersebut tidak aktif.</string>
+    <string name="profile_field_e2e_passphrase">Passphrase enkripsi E2E sync (opsional)</string>
+    <string name="profile_field_e2e_passphrase_keep">Passphrase E2E baru (kosongkan jika tetap)</string>
+    <string name="profile_field_e2e_hint">Mengenkripsi snapshot cloud profil ini (AES-256-GCM .mse2). Gunakan passphrase yang sama di MSync Web atau perangkat lain.</string>
+    <string name="profile_e2e_badge">E2E .mse2</string>
+    <string name="sync_active_profile_namespace">Profil: %1$s (%2$s/)</string>
+    <string name="sync_active_profile_e2e">Profil: %1$s (%2$s/ · Terenkripsi E2E .mse2)</string>
 </resources>

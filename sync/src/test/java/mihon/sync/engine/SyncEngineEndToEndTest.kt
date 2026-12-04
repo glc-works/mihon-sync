@@ -12,6 +12,7 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
 import mihon.data.extension.repository.ExtensionStoreRepositoryImpl
 import mihon.sync.config.SyncPreferences
+import mihon.sync.crypto.SyncE2eCipher
 import mihon.sync.db.SyncStateDatabase
 import mihon.sync.model.DeviceHead
 import mihon.sync.model.SyncBackendType
@@ -23,6 +24,7 @@ import tachiyomi.data.category.CategoryRepositoryImpl
 import tachiyomi.data.chapter.ChapterRepositoryImpl
 import tachiyomi.data.history.HistoryRepositoryImpl
 import tachiyomi.data.manga.MangaRepositoryImpl
+import tachiyomi.domain.category.model.Category
 import tachiyomi.domain.chapter.model.Chapter
 import tachiyomi.domain.manga.model.Manga
 import java.util.concurrent.ConcurrentHashMap
@@ -81,6 +83,8 @@ class SyncEngineEndToEndTest {
         val mangaRepo: MangaRepositoryImpl,
         val chapterRepo: ChapterRepositoryImpl,
         val historyRepo: HistoryRepositoryImpl,
+        val categoryRepo: CategoryRepositoryImpl,
+        val scopeHolder: SyncProfileScopeHolder,
     )
 
     private fun TestScope.createDevice(deviceId: String): DeviceNode {
@@ -100,6 +104,7 @@ class SyncEngineEndToEndTest {
         val categoryRepo = mockk<CategoryRepositoryImpl>(relaxed = true)
         val extRepo = mockk<ExtensionStoreRepositoryImpl>(relaxed = true)
         val storageFactory = mockk<SyncStorageFactory>(relaxed = true)
+        val scopeHolder = SyncProfileScopeHolder()
 
         val recorder = SyncEventRecorder(syncDb, prefs, backgroundScope)
         val applier = SyncApplier(syncDb, mangaRepo, chapterRepo, historyRepo, categoryRepo, extRepo)
@@ -115,8 +120,20 @@ class SyncEngineEndToEndTest {
             historyRepository = historyRepo,
             categoryRepository = categoryRepo,
             extensionStoreRepository = extRepo,
+            profileScopeHolder = scopeHolder,
         )
-        return DeviceNode(deviceId, syncDb, prefs, recorder, engine, mangaRepo, chapterRepo, historyRepo)
+        return DeviceNode(
+            deviceId = deviceId,
+            syncDb = syncDb,
+            preferences = prefs,
+            recorder = recorder,
+            engine = engine,
+            mangaRepo = mangaRepo,
+            chapterRepo = chapterRepo,
+            historyRepo = historyRepo,
+            categoryRepo = categoryRepo,
+            scopeHolder = scopeHolder,
+        )
     }
 
     @Test
@@ -313,6 +330,310 @@ class SyncEngineEndToEndTest {
         result.pulledOps shouldBe 0
         devB.syncDb.getPeerCursor("dev-corrupt")?.lastSeq shouldBe 5L
 
+        devB.syncDb.close()
+    }
+
+    @Test
+    fun `custom profile encrypts under isolated namespace and retries when passphrase is corrected`() = runTest {
+        val remote = InMemoryRemoteStorage()
+        val devA = createDevice("dev-a")
+        val devB = createDevice("dev-b")
+
+        val vaultCategory = Category(id = 77L, name = "Secret Vault", order = 1L, flags = 0L)
+        val secretManga = Manga.create().copy(
+            id = 500L,
+            source = 123L,
+            url = "/secret/1",
+            title = "Vault Title",
+            favoriteAt = Instant.fromEpochMilliseconds(1_700_000_010_000L),
+        )
+        val mainManga = Manga.create().copy(
+            id = 501L,
+            source = 123L,
+            url = "/public/1",
+            title = "Public Title",
+            favoriteAt = Instant.fromEpochMilliseconds(1_700_000_020_000L),
+        )
+
+        coEvery { devA.categoryRepo.getAll() } returns listOf(vaultCategory)
+        coEvery { devA.mangaRepo.getFavorites() } returns listOf(secretManga, mainManga)
+        coEvery { devA.categoryRepo.getCategoriesByMangaIds(any()) } returns mapOf(
+            500L to listOf(vaultCategory),
+            501L to emptyList(),
+        )
+
+        val profileId = "p-vault-1"
+        devA.scopeHolder.setProvider {
+            SyncProfileScope(
+                profileId = profileId,
+                displayName = "Vault",
+                devicesPrefix = "profiles/$profileId/devices",
+                categoryIds = setOf(77L),
+                claimedCustomCategoryIds = setOf(77L),
+                e2ePassphrase = "correct-horse-battery",
+            )
+        }
+
+        val pushResult = devA.engine.syncNow(remote)
+        pushResult.pushedOps shouldBe 3 // category + favorite + manga categories (public title excluded)
+        val snapshotEntry = remote.files.entries.single {
+            it.key.startsWith("profiles/$profileId/devices/dev-a/snapshot-") && it.key.endsWith(".jsonl.gz.mse2")
+        }
+        SyncE2eCipher.isMse2Envelope(snapshotEntry.value) shouldBe true
+        // Default namespace untouched
+        remote.files.keys.none { it.startsWith("devices/") } shouldBe true
+
+        // Device B attempts pull with WRONG passphrase -> actionable error thrown & cursor MUST NOT advance
+        var devBPassphrase: String? = "wrong-passphrase"
+        val claimedByDevB = mutableSetOf<Long>()
+        devB.scopeHolder.setProvider {
+            SyncProfileScope(
+                profileId = profileId,
+                displayName = "Vault",
+                devicesPrefix = "profiles/$profileId/devices",
+                categoryIds = claimedByDevB.toSet(),
+                claimedCustomCategoryIds = claimedByDevB.toSet(),
+                e2ePassphrase = devBPassphrase,
+            )
+        }
+        devB.scopeHolder.setOnCategoriesPulled { pulledProfileId, ids ->
+            if (pulledProfileId == profileId) claimedByDevB += ids
+        }
+        coEvery { devB.categoryRepo.getAll() } returns
+            listOf(Category(id = 88L, name = "Secret Vault", order = 1L, flags = 0L))
+
+        val failedPull = runCatching { devB.engine.syncNow(remote) }
+        (failedPull.exceptionOrNull() is mihon.sync.crypto.E2ePassphraseRequiredException) shouldBe true
+        devB.syncDb.getPeerCursor("$profileId:dev-a") shouldBe null
+
+        // Device B sets the correct passphrase -> decrypts, applies, claims category 88L, and advances cursor
+        devBPassphrase = "correct-horse-battery"
+        val okPull = devB.engine.syncNow(remote)
+        okPull.pulledOps shouldBe 3
+        devB.syncDb.getPeerCursor("$profileId:dev-a")?.lastSeq shouldBe 1L
+        claimedByDevB shouldContainExactly listOf(88L)
+
+        devA.syncDb.close()
+        devB.syncDb.close()
+    }
+
+    @Test
+    fun `unreadable configured E2E passphrase fails closed without uploading plaintext`() = runTest {
+        val remote = InMemoryRemoteStorage()
+        val devA = createDevice("dev-a")
+        val profileId = "p-vault-keystore-lost"
+        devA.scopeHolder.setProvider {
+            SyncProfileScope(
+                profileId = profileId,
+                displayName = "Vault",
+                devicesPrefix = "profiles/$profileId/devices",
+                categoryIds = setOf(77L),
+                claimedCustomCategoryIds = setOf(77L),
+                e2ePassphrase = null,
+                e2eConfigured = true,
+            )
+        }
+
+        val outcome = runCatching { devA.engine.syncNow(remote) }
+        (outcome.exceptionOrNull() is mihon.sync.crypto.E2ePassphraseRequiredException) shouldBe true
+        remote.files.isEmpty() shouldBe true
+        devA.syncDb.getMeta("profile:$profileId:head_seq") shouldBe null
+
+        devA.syncDb.close()
+    }
+
+    @Test
+    fun `custom profile propagates unfavorite, chapter reset, and history deletion to peers`() = runTest {
+        val remote = InMemoryRemoteStorage()
+        val devA = createDevice("dev-a")
+
+        val vaultCategory = Category(id = 77L, name = "Secret Vault", order = 1L, flags = 0L)
+        val secretManga = Manga.create().copy(
+            id = 500L,
+            source = 123L,
+            url = "/secret/1",
+            title = "Vault Title",
+            favoriteAt = Instant.fromEpochMilliseconds(1_700_000_010_000L),
+        )
+        val ch1 = Chapter.create().copy(
+            id = 600L,
+            mangaId = 500L,
+            url = "/secret/1/ch1",
+            name = "Ch 1",
+            read = true,
+            bookmark = true,
+            lastPageRead = 12,
+        )
+
+        var isFav = true
+        var isRead = true
+        coEvery { devA.categoryRepo.getAll() } returns listOf(vaultCategory)
+        coEvery { devA.mangaRepo.getFavorites() } answers { if (isFav) listOf(secretManga) else emptyList() }
+        coEvery { devA.categoryRepo.getCategoriesByMangaIds(any()) } returns mapOf(500L to listOf(vaultCategory))
+        coEvery { devA.chapterRepo.getChaptersByMangaIds(any()) } answers {
+            mapOf(500L to listOf(ch1.copy(read = isRead, bookmark = isRead, lastPageRead = if (isRead) 12 else 0)))
+        }
+
+        val profileId = "p-vault-rem"
+        devA.scopeHolder.setProvider {
+            SyncProfileScope(
+                profileId = profileId,
+                displayName = "Vault",
+                devicesPrefix = "profiles/$profileId/devices",
+                categoryIds = setOf(77L),
+                claimedCustomCategoryIds = setOf(77L),
+                e2ePassphrase = "vault-pass",
+            )
+        }
+
+        // Initial custom sync records secretManga as belonging to p-vault-rem
+        devA.engine.syncNow(remote)
+
+        // User unfavorites secretManga, resets ch1 to unread, and deletes history
+        isFav = false
+        isRead = false
+        devA.recorder.recordMangaFavorite(secretManga, favorite = false, favoriteAtMs = null)
+        devA.recorder.recordChapterProgress(
+            secretManga,
+            ch1.copy(read = false, bookmark = false, lastPageRead = 0),
+            debounce = false,
+        )
+        devA.recorder.recordHistoryDelete(secretManga, ch1)
+        devA.recorder.flushPending()
+
+        devA.engine.syncNow(remote)
+
+        val latestSnap = remote.files.entries
+            .filter { it.key.startsWith("profiles/$profileId/devices/dev-a/snapshot-") && it.key.endsWith(".mse2") }
+            .maxBy { it.key }
+        val decrypted = SyncE2eCipher.decrypt("vault-pass", latestSnap.value)
+        val ops = DeltaCodec.decodeGzipJsonl(decrypted, json)
+
+        ops.any {
+            it.type == mihon.sync.model.SyncOpType.MANGA_FAVORITE && it.favorite == false &&
+                it.manga?.url == "/secret/1"
+        } shouldBe true
+        ops.any {
+            it.type == mihon.sync.model.SyncOpType.CHAPTER_PROGRESS &&
+                it.read == false &&
+                it.bookmark == false &&
+                it.chapter?.url == "/secret/1/ch1"
+        } shouldBe true
+        ops.any {
+            it.type == mihon.sync.model.SyncOpType.HISTORY_DELETE && it.manga?.url == "/secret/1"
+        } shouldBe true
+
+        devA.syncDb.close()
+    }
+
+    @Test
+    fun `default profile sync excludes custom profile categories, favorites, and unfavorited private tombstones`() =
+        runTest {
+            val remote = InMemoryRemoteStorage()
+            val devA = createDevice("dev-a")
+
+            val publicCat = Category(id = 10L, name = "Action", order = 0L, flags = 0L)
+            val privateCat = Category(id = 99L, name = "Private NSFW", order = 1L, flags = 0L)
+            val publicManga = Manga.create().copy(
+                id = 1L,
+                source = 50L,
+                url = "/pub",
+                title = "Public Manga",
+                favoriteAt = Instant.fromEpochMilliseconds(1_700_000_001_000L),
+            )
+            val privateManga = Manga.create().copy(
+                id = 2L,
+                source = 50L,
+                url = "/priv",
+                title = "Private Manga",
+                favoriteAt = Instant.fromEpochMilliseconds(1_700_000_002_000L),
+            )
+            val unfavoritedPrivateManga = Manga.create().copy(
+                id = 3L,
+                source = 50L,
+                url = "/priv-unfav",
+                title = "Unfavorited Private",
+                favoriteAt = null,
+            )
+
+            coEvery { devA.categoryRepo.getAll() } returns listOf(publicCat, privateCat)
+            coEvery { devA.mangaRepo.getFavorites() } returns listOf(publicManga, privateManga)
+            coEvery { devA.mangaRepo.getMangaByUrlAndSourceId("/priv-unfav", 50L) } returns unfavoritedPrivateManga
+            coEvery { devA.categoryRepo.getCategoriesByMangaIds(any()) } answers {
+                val ids = firstArg<List<Long>>()
+                buildMap {
+                    if (1L in ids) put(1L, listOf(publicCat))
+                    if (2L in ids) put(2L, listOf(privateCat))
+                    if (3L in ids) put(3L, listOf(privateCat))
+                }
+            }
+
+            devA.scopeHolder.setProvider {
+                SyncProfileScope(
+                    profileId = SyncProfileScope.DEFAULT_PROFILE_ID,
+                    displayName = "Main",
+                    devicesPrefix = "devices",
+                    claimedCustomCategoryIds = setOf(99L),
+                )
+            }
+
+            // Enqueue unfavorite tombstone + history delete for a private manga that already left favorites
+            devA.recorder.recordMangaFavorite(unfavoritedPrivateManga, favorite = false, favoriteAtMs = null)
+            devA.recorder.recordHistoryDelete(unfavoritedPrivateManga, chapter = null)
+            devA.recorder.flushPending()
+
+            devA.engine.syncNow(remote)
+
+            val uploadedOps = remote.files.entries
+                .filter { it.key.endsWith(".jsonl.gz") }
+                .flatMap { DeltaCodec.decodeGzipJsonl(it.value, json) }
+
+            uploadedOps.any { it.manga?.url == "/pub" } shouldBe true
+            uploadedOps.none { it.manga?.url == "/priv" } shouldBe true
+            uploadedOps.none { it.manga?.url == "/priv-unfav" } shouldBe true
+            uploadedOps.none { it.categoryName == "Private NSFW" } shouldBe true
+            uploadedOps.none { it.categoryNames?.contains("Private NSFW") == true } shouldBe true
+
+            devA.syncDb.close()
+        }
+
+    @Test
+    fun `pulling categories from one profile does not mutate flags of another profile category`() = runTest {
+        val remote = InMemoryRemoteStorage()
+        val devA = createDevice("dev-a")
+        val devB = createDevice("dev-b")
+
+        val sharedNameCatOnA = Category(id = 10L, name = "Vault", order = 0L, flags = 999L)
+        coEvery { devA.categoryRepo.getAll() } returns listOf(sharedNameCatOnA)
+        devA.scopeHolder.setProvider {
+            SyncProfileScope(
+                profileId = "p-a",
+                displayName = "Profile A",
+                devicesPrefix = "profiles/p-a/devices",
+                categoryIds = setOf(10L),
+                claimedCustomCategoryIds = setOf(10L),
+            )
+        }
+        devA.engine.syncNow(remote)
+
+        // On Device B, category "Vault" (id = 55L) is owned by ANOTHER custom profile (not p-a)
+        coEvery { devB.categoryRepo.getAll() } returns
+            listOf(Category(id = 55L, name = "Vault", order = 0L, flags = 1L))
+        devB.scopeHolder.setProvider {
+            SyncProfileScope(
+                profileId = "p-a",
+                displayName = "Profile A",
+                devicesPrefix = "profiles/p-a/devices",
+                categoryIds = setOf(11L),
+                claimedCustomCategoryIds = setOf(11L, 55L),
+            )
+        }
+        devB.engine.syncNow(remote)
+
+        coVerify(exactly = 0) { devB.categoryRepo.updateFlags(55L, any()) }
+        coVerify(exactly = 0) { devB.categoryRepo.delete(55L) }
+
+        devA.syncDb.close()
         devB.syncDb.close()
     }
 }

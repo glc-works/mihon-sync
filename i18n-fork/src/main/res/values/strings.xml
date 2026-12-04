@@ -137,4 +137,10 @@
     <string name="profile_locked_toast">Vault locked — returned to Main</string>
     <string name="profile_stealth_created_toast">Stealth profile created (hidden from list)</string>
     <string name="profile_isolation_info">Categories assigned to a custom profile are completely hidden from Library, History, and Updates whenever that profile is inactive.</string>
+    <string name="profile_field_e2e_passphrase">E2E sync passphrase (optional)</string>
+    <string name="profile_field_e2e_passphrase_keep">New E2E passphrase (leave blank to keep current)</string>
+    <string name="profile_field_e2e_hint">Encrypts this profile\'s cloud snapshots (AES-256-GCM .mse2). Use the same passphrase on MSync Web or other devices.</string>
+    <string name="profile_e2e_badge">E2E .mse2</string>
+    <string name="sync_active_profile_namespace">Profile: %1$s (%2$s/)</string>
+    <string name="sync_active_profile_e2e">Profile: %1$s (%2$s/ · E2E .mse2 encrypted)</string>
 </resources>
