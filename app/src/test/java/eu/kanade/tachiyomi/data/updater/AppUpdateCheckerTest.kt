@@ -61,6 +61,24 @@ class AppUpdateCheckerTest {
             supportedAbis = listOf("x86_64"),
         ) shouldBe
             "https://github.com/glc-works/mihon-sync/releases/download/v0.21.3-sync.10/mihon-sync-v0.21.3-sync.10-universal.apk"
+
+        AppUpdateFallbackResolver.buildAssetDownloadUrl(
+            repository = "glc-works/mihon-sync",
+            tag = "v0.21.3-sync.11",
+            supportedAbis = listOf("arm64-v8a", "armeabi-v7a"),
+            noGms = true,
+        ) shouldBe
+            "https://github.com/glc-works/mihon-sync/releases/download/" +
+            "v0.21.3-sync.11/mihon-sync-v0.21.3-sync.11-nogms_arm64-v8a.apk"
+
+        AppUpdateFallbackResolver.buildAssetDownloadUrl(
+            repository = "glc-works/mihon-sync",
+            tag = "v0.21.3-sync.11",
+            supportedAbis = listOf("armeabi-v7a"),
+            noGms = true,
+        ) shouldBe
+            "https://github.com/glc-works/mihon-sync/releases/download/" +
+            "v0.21.3-sync.11/mihon-sync-v0.21.3-sync.11-nogms_universal.apk"
     }
 
     @Test
