@@ -572,18 +572,28 @@ class SyncEngine(
             var peerCryptoError: String? = null
 
             // If the peer compacted beyond what we've seen, hydrate from its snapshot first.
+            val isStalePreDisableEncryptedPeer =
+                !scope.e2eConfigured && scope.e2eDisabledAtMs != null && head.updatedAt <= scope.e2eDisabledAtMs
             if (head.snapshotFile != null && head.snapshotSeq > lastSeenSeq) {
                 val snapBytes = storage.getBytes("$devicesRoot/$peerId/${head.snapshotFile}")
                 if (snapBytes != null) {
                     val decoded = runCatching { decodeWirePayload(snapBytes, head.snapshotFile, scope) }
                         .onFailure { e ->
-                            if (e is GeneralSecurityException) {
+                            if (e is E2ePassphraseRequiredException && isStalePreDisableEncryptedPeer) {
+                                logcat(LogPriority.INFO) {
+                                    "Skipping pre-disable encrypted snapshot ${head.snapshotFile} for peer $peerId"
+                                }
+                            } else if (e is GeneralSecurityException) {
                                 hadCryptoFailure = true
                                 peerCryptoError =
                                     "${head.deviceName}: E2E passphrase missing or incorrect for ${scope.displayName}"
-                            }
-                            logcat(LogPriority.WARN, e) {
-                                "Skipping unreadable snapshot ${head.snapshotFile} for peer $peerId"
+                                logcat(LogPriority.WARN, e) {
+                                    "Skipping unreadable snapshot ${head.snapshotFile} for peer $peerId"
+                                }
+                            } else {
+                                logcat(LogPriority.WARN, e) {
+                                    "Skipping unreadable snapshot ${head.snapshotFile} for peer $peerId"
+                                }
                             }
                         }
                         .getOrNull()
@@ -599,12 +609,18 @@ class SyncEngine(
                 val opBytes = storage.getBytes("$devicesRoot/$peerId/${entry.file}") ?: continue
                 val decoded = runCatching { decodeWirePayload(opBytes, entry.file, scope) }
                     .onFailure { e ->
-                        if (e is GeneralSecurityException) {
+                        if (e is E2ePassphraseRequiredException && isStalePreDisableEncryptedPeer) {
+                            logcat(LogPriority.INFO) {
+                                "Skipping pre-disable encrypted op file ${entry.file} for peer $peerId"
+                            }
+                        } else if (e is GeneralSecurityException) {
                             hadCryptoFailure = true
                             peerCryptoError =
                                 "${head.deviceName}: E2E passphrase missing or incorrect for ${scope.displayName}"
+                            logcat(LogPriority.WARN, e) { "Skipping unreadable op file ${entry.file} for peer $peerId" }
+                        } else {
+                            logcat(LogPriority.WARN, e) { "Skipping unreadable op file ${entry.file} for peer $peerId" }
                         }
-                        logcat(LogPriority.WARN, e) { "Skipping unreadable op file ${entry.file} for peer $peerId" }
                     }
                     .getOrNull() ?: continue
                 toApply += decoded.filter { it.seq > effectiveStartSeq }

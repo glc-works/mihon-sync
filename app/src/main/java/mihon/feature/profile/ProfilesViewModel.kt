@@ -49,6 +49,7 @@ class ProfilesViewModel(
     fun deleteProfile(profileId: String): Result<Unit> {
         return profileManager.deleteProfile(profileId).onSuccess {
             credentialStore.remove(SyncCredentialStore.profileE2eKey(profileId))
+            credentialStore.setProfileE2eDisabledAt(profileId, null)
             syncProfileScopeHolder.notifyChanged()
         }
     }
@@ -159,6 +160,7 @@ class ProfilesViewModel(
         if (editingProfileId != null && !saved.isDefault) {
             if (clearE2ePassphrase) {
                 credentialStore.remove(SyncCredentialStore.profileE2eKey(saved.profileId))
+                credentialStore.setProfileE2eDisabledAt(saved.profileId, System.currentTimeMillis())
                 syncProfileScopeHolder.notifyChanged()
             } else if (cleanPassphrase.isNotEmpty()) {
                 val secretWrite = runCatching {
@@ -167,9 +169,11 @@ class ProfilesViewModel(
                 if (secretWrite.isFailure) {
                     return@withContext Result.failure(secretWrite.exceptionOrNull()!!)
                 }
+                credentialStore.setProfileE2eDisabledAt(saved.profileId, null)
                 syncProfileScopeHolder.notifyChanged()
             }
         } else if (wroteNewProfileSecret) {
+            credentialStore.setProfileE2eDisabledAt(saved.profileId, null)
             syncProfileScopeHolder.notifyChanged()
         }
         Result.success(saved)

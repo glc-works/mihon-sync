@@ -227,6 +227,11 @@ class App : Application(), DefaultLifecycleObserver, SingletonImageLoader.Factor
             val e2eKey = SyncCredentialStore.profileE2eKey(active.profileId)
             val e2eConfigured = !active.isDefault && syncCredentialStore.hasSecret(e2eKey)
             val passphrase = if (active.isDefault) null else syncCredentialStore.getSecret(e2eKey)
+            val e2eDisabledAtMs = if (active.isDefault) {
+                null
+            } else {
+                syncCredentialStore.getProfileE2eDisabledAt(active.profileId)
+            }
             SyncProfileScope(
                 profileId = active.profileId,
                 displayName = active.displayName,
@@ -235,6 +240,7 @@ class App : Application(), DefaultLifecycleObserver, SingletonImageLoader.Factor
                 claimedCustomCategoryIds = profileState.claimedCustomCategoryIds,
                 e2ePassphrase = passphrase,
                 e2eConfigured = e2eConfigured,
+                e2eDisabledAtMs = e2eDisabledAtMs,
             )
         }
         syncProfileScopeHolder.setOnCategoriesPulled { profileId, categoryIds ->
