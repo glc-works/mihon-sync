@@ -63,6 +63,11 @@ import mihon.core.metro.AppCoroutineScope
 import mihon.core.metro.GraphProvider
 import mihon.core.migration.Migration
 import mihon.core.migration.Migrator
+import mihon.feature.profile.ProfileManager
+import mihon.sync.config.SyncCredentialStore
+import mihon.sync.engine.SyncCoordinator
+import mihon.sync.engine.SyncProfileScope
+import mihon.sync.engine.SyncProfileScopeHolder
 import mihon.telemetry.TelemetryConfig
 import org.conscrypt.Conscrypt
 import tachiyomi.core.common.i18n.stringResource
@@ -112,7 +117,16 @@ class App : Application(), DefaultLifecycleObserver, SingletonImageLoader.Factor
 
     // FORK -->
     @Inject
-    private lateinit var syncCoordinator: mihon.sync.engine.SyncCoordinator
+    private lateinit var syncCoordinator: SyncCoordinator
+
+    @Inject
+    private lateinit var syncProfileScopeHolder: SyncProfileScopeHolder
+
+    @Inject
+    private lateinit var syncCredentialStore: SyncCredentialStore
+
+    @Inject
+    private lateinit var profileManager: ProfileManager
     // <-- FORK
 
     private val disableIncognitoReceiver = DisableIncognitoReceiver()
@@ -207,6 +221,28 @@ class App : Application(), DefaultLifecycleObserver, SingletonImageLoader.Factor
         initializeMigrator()
 
         // FORK -->
+        syncProfileScopeHolder.setProvider {
+            val profileState = profileManager.state.value
+            val active = profileState.activeProfile
+            val passphrase = if (active.isDefault) {
+                null
+            } else {
+                syncCredentialStore.getSecret(
+                    SyncCredentialStore.profileE2eKey(active.profileId),
+                )
+            }
+            SyncProfileScope(
+                profileId = active.profileId,
+                displayName = active.displayName,
+                devicesPrefix = active.syncDevicesPrefix,
+                categoryIds = active.categoryIds,
+                claimedCustomCategoryIds = profileState.claimedCustomCategoryIds,
+                e2ePassphrase = passphrase,
+            )
+        }
+        syncProfileScopeHolder.setOnCategoriesPulled { profileId, categoryIds ->
+            profileManager.attachCategoriesToProfile(profileId, categoryIds)
+        }
         syncCoordinator.start()
         // <-- FORK
     }

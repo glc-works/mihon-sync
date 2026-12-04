@@ -46,8 +46,10 @@ import mihon.domain.extension.interactor.GetExtensionStoreCountAsFlow
 import mihon.domain.extension.repository.ExtensionStoreRepository
 import mihon.feature.profile.ProfileManager
 import mihon.feature.sync.SyncOAuthCallbackActivity
+import mihon.sync.config.SyncCredentialStore
 import mihon.sync.config.SyncPreferences
 import mihon.sync.engine.SyncCoordinator
+import mihon.sync.engine.SyncProfileScopeHolder
 import mihon.sync.engine.SyncWorkerInjector
 import nl.adaptivity.xmlutil.serialization.XML
 import tachiyomi.domain.backup.service.BackupPreferences
@@ -103,7 +105,9 @@ interface AppGraph : ViewModelGraph, SyncWorkerInjector {
 
     // FORK -->
     val syncPreferences: SyncPreferences
+    val syncCredentialStore: SyncCredentialStore
     val syncCoordinator: SyncCoordinator
+    val syncProfileScopeHolder: SyncProfileScopeHolder
     val profileManager: ProfileManager
     // <-- FORK
 

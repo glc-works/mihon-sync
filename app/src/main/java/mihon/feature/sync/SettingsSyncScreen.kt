@@ -164,6 +164,37 @@ data object SettingsSyncScreen : NavKey {
                             )
 
                             if (status.isConnected) {
+                                val profileState by context.appGraph.profileManager.state.collectAsState()
+                                val scopeRevision by context.appGraph.syncProfileScopeHolder.revision.collectAsState()
+                                val activeScope = remember(
+                                    profileState.activeProfile,
+                                    scopeRevision,
+                                    status.isSyncing,
+                                    status.lastSyncAtMs,
+                                ) {
+                                    context.appGraph.syncProfileScopeHolder.currentScope()
+                                }
+                                Text(
+                                    text = if (activeScope.isE2eEnabled) {
+                                        stringResource(
+                                            ForkR.string.sync_active_profile_e2e,
+                                            activeScope.displayName,
+                                            activeScope.devicesPrefix,
+                                        )
+                                    } else {
+                                        stringResource(
+                                            ForkR.string.sync_active_profile_namespace,
+                                            activeScope.displayName,
+                                            activeScope.devicesPrefix,
+                                        )
+                                    },
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = if (activeScope.isE2eEnabled) {
+                                        MaterialTheme.colorScheme.primary
+                                    } else {
+                                        MaterialTheme.colorScheme.onSurfaceVariant
+                                    },
+                                )
                                 Text(
                                     text = stringResource(ForkR.string.sync_pending_ops, status.pendingOutboxCount),
                                     style = MaterialTheme.typography.bodySmall,

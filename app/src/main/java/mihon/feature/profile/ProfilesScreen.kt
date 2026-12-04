@@ -78,6 +78,7 @@ data object ProfilesScreen : NavKey {
         val viewModel = metroViewModel<ProfilesViewModel>()
 
         val profileState by viewModel.profileState.collectAsState()
+        val scopeRevision by viewModel.scopeRevision.collectAsState()
         val categories by viewModel.userCategories.collectAsState()
         val activeProfile = profileState.activeProfile
 
@@ -189,6 +190,9 @@ data object ProfilesScreen : NavKey {
                             profile = activeProfile,
                             isActive = true,
                             isStealthSession = true,
+                            hasE2e = remember(activeProfile.profileId, scopeRevision) {
+                                viewModel.hasE2ePassphrase(activeProfile.profileId)
+                            },
                             onActivate = {},
                             onEdit = { editingProfile = activeProfile },
                             onDelete = { deletingProfile = activeProfile },
@@ -215,6 +219,9 @@ data object ProfilesScreen : NavKey {
                         profile = profile,
                         isActive = isProfileActive,
                         isStealthSession = false,
+                        hasE2e = remember(profile.profileId, scopeRevision) {
+                            viewModel.hasE2ePassphrase(profile.profileId)
+                        },
                         onActivate = { activateProfile(profile) },
                         onEdit = if (canManage) ({ editingProfile = profile }) else null,
                         onDelete = if (!profile.isDefault && canManage) ({ deletingProfile = profile }) else null,
@@ -260,8 +267,12 @@ data object ProfilesScreen : NavKey {
         }
 
         if (showCreateDialog || editingProfile != null) {
+            val existingHasE2e = remember(editingProfile?.profileId, scopeRevision) {
+                editingProfile?.let { viewModel.hasE2ePassphrase(it.profileId) } ?: false
+            }
             ProfileEditorDialog(
                 existing = editingProfile,
+                existingHasE2e = existingHasE2e,
                 categories = categories,
                 isSaving = isSaving,
                 onDismiss = {
@@ -270,7 +281,7 @@ data object ProfilesScreen : NavKey {
                         editingProfile = null
                     }
                 },
-                onSave = { name, policy, pin, isHidden, isNsfw, secureScreen, autoLock, catIds, autoCreateCat ->
+                onSave = { name, policy, pin, e2ePass, isHidden, isNsfw, secureScreen, autoLock, catIds, autoCat ->
                     if (isSaving) return@ProfileEditorDialog
                     isSaving = true
                     scope.launch {
@@ -280,12 +291,13 @@ data object ProfilesScreen : NavKey {
                                 displayName = name,
                                 authPolicy = policy,
                                 pin = pin,
+                                e2ePassphrase = e2ePass,
                                 isHidden = isHidden,
                                 isNsfwVault = isNsfw,
                                 forceSecureScreen = secureScreen,
                                 autoLockOnBackground = autoLock,
                                 selectedCategoryIds = catIds,
-                                autoCreateCategory = autoCreateCat,
+                                autoCreateCategory = autoCat,
                             )
                         } finally {
                             isSaving = false
@@ -320,7 +332,7 @@ data object ProfilesScreen : NavKey {
                 confirmButton = {
                     TextButton(
                         onClick = {
-                            viewModel.profileManager.deleteProfile(target.profileId).onFailure { err ->
+                            viewModel.deleteProfile(target.profileId).onFailure { err ->
                                 Toast.makeText(
                                     context,
                                     err.message ?: err::class.simpleName.orEmpty(),
@@ -352,6 +364,7 @@ private fun ProfileCard(
     profile: ProfileConfig,
     isActive: Boolean,
     isStealthSession: Boolean,
+    hasE2e: Boolean,
     onActivate: () -> Unit,
     onEdit: (() -> Unit)?,
     onDelete: (() -> Unit)?,
@@ -431,6 +444,9 @@ private fun ProfileCard(
                 if (profile.forceSecureScreen) {
                     AssistChip(onClick = {}, label = { Text(stringResource(ForkR.string.profile_secure_badge)) })
                 }
+                if (hasE2e) {
+                    AssistChip(onClick = {}, label = { Text(stringResource(ForkR.string.profile_e2e_badge)) })
+                }
                 AssistChip(
                     onClick = {},
                     label = { Text(authPolicyLabel(profile.authPolicy)) },
@@ -471,6 +487,7 @@ private fun authPolicyLabel(policy: ProfileAuthPolicy): String = when (policy) {
 @Composable
 private fun ProfileEditorDialog(
     existing: ProfileConfig?,
+    existingHasE2e: Boolean,
     categories: List<Category>,
     isSaving: Boolean,
     onDismiss: () -> Unit,
@@ -478,6 +495,7 @@ private fun ProfileEditorDialog(
         displayName: String,
         authPolicy: ProfileAuthPolicy,
         pin: String?,
+        e2ePassphrase: String?,
         isHidden: Boolean,
         isNsfwVault: Boolean,
         forceSecureScreen: Boolean,
@@ -492,6 +510,7 @@ private fun ProfileEditorDialog(
         mutableStateOf(existing?.authPolicy ?: ProfileAuthPolicy.BIOMETRIC_OR_PIN)
     }
     var pin by remember(existing) { mutableStateOf("") }
+    var e2ePassphrase by remember(existing) { mutableStateOf("") }
     var isHidden by remember(existing) { mutableStateOf(existing?.isHidden ?: false) }
     var isNsfwVault by remember(existing) { mutableStateOf(existing?.isNsfwVault ?: false) }
     var forceSecureScreen by remember(existing) { mutableStateOf(existing?.forceSecureScreen ?: !isDefault) }
@@ -580,6 +599,29 @@ private fun ProfileEditorDialog(
                             modifier = Modifier.fillMaxWidth(),
                         )
                     }
+
+                    OutlinedTextField(
+                        value = e2ePassphrase,
+                        onValueChange = { e2ePassphrase = it },
+                        label = {
+                            Text(
+                                stringResource(
+                                    if (existingHasE2e) {
+                                        ForkR.string.profile_field_e2e_passphrase_keep
+                                    } else {
+                                        ForkR.string.profile_field_e2e_passphrase
+                                    },
+                                ),
+                            )
+                        },
+                        supportingText = {
+                            Text(stringResource(ForkR.string.profile_field_e2e_hint))
+                        },
+                        singleLine = true,
+                        enabled = !isSaving,
+                        visualTransformation = PasswordVisualTransformation(),
+                        modifier = Modifier.fillMaxWidth(),
+                    )
 
                     ToggleRow(
                         title = stringResource(ForkR.string.profile_field_stealth),
@@ -685,6 +727,7 @@ private fun ProfileEditorDialog(
                         displayName,
                         authPolicy,
                         pin.ifBlank { null },
+                        e2ePassphrase.ifBlank { null },
                         isHidden,
                         isNsfwVault,
                         forceSecureScreen,

@@ -211,6 +211,34 @@ class ProfileManager(
         persistRegistry(ProfileRegistry(remaining), activeProfileId = nextActive)
     }
 
+    /**
+     * Attaches newly pulled remote category IDs to [profileId] during a custom profile sync without
+     * stealing categories already owned by other custom profiles.
+     */
+    @Synchronized
+    fun attachCategoriesToProfile(profileId: String, categoryIds: Set<Long>) {
+        if (profileId == DEFAULT_PROFILE_ID || categoryIds.isEmpty()) return
+        val profiles = _state.value.registry.profiles
+        val target = profiles.find { it.profileId == profileId } ?: return
+        val claimedByOthers = buildSet {
+            for (other in profiles) {
+                if (!other.isDefault && other.profileId != profileId) {
+                    addAll(other.categoryIds)
+                }
+            }
+        }
+        val toAdd = categoryIds.filter { it > 0L && it !in claimedByOthers }
+        if (toAdd.isEmpty() || target.categoryIds.containsAll(toAdd)) return
+        val updated = profiles.map { existing ->
+            if (existing.profileId == profileId) {
+                existing.copy(categoryIds = existing.categoryIds + toAdd)
+            } else {
+                existing
+            }
+        }
+        persistRegistry(ProfileRegistry(updated))
+    }
+
     /** Switches directly to a profile whose [ProfileConfig.authPolicy] is [ProfileAuthPolicy.NONE]. */
     @Synchronized
     fun switchToOpenProfile(profileId: String): Result<ProfileConfig> = runCatching {
