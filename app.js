@@ -1,8 +1,9 @@
 const REPO = "glc-works/mihon-sync";
 const RELEASES_URL = `https://github.com/${REPO}/releases`;
-const FALLBACK_TAG = "v0.21.3-sync.10";
+const FALLBACK_TAG = "v0.21.3-sync.11";
 const FALLBACK_ARM64_URL = `${RELEASES_URL}/download/${FALLBACK_TAG}/mihon-sync-${FALLBACK_TAG}-arm64-v8a.apk`;
 const FALLBACK_UNIVERSAL_URL = `${RELEASES_URL}/download/${FALLBACK_TAG}/mihon-sync-${FALLBACK_TAG}-universal.apk`;
+const FALLBACK_NOGMS_ARM64_URL = `${RELEASES_URL}/download/${FALLBACK_TAG}/mihon-sync-${FALLBACK_TAG}-nogms_arm64-v8a.apk`;
 
 // Stable releases are tagged v<versionName>, nightlies r<build>; they install as different packages.
 const CHANNELS = {
@@ -34,6 +35,8 @@ const COPY = {
     meta_size_val: "< 2 KB per perubahan",
     dl_primary_title: "Unduh APK (ARM64)",
     dl_primary_sub: "Direkomendasikan untuk mayoritas HP & tablet Android",
+    dl_nogms_title: "No-GMS / HarmonyOS 2–4",
+    dl_nogms_sub: "Bebas GMS & Firebase (Huawei)",
     dl_universal_title: "Universal APK",
     dl_universal_sub: "Semua arsitektur CPU",
     dl_github_title: "Halaman Rilis",
@@ -126,6 +129,8 @@ const COPY = {
     meta_size_val: "< 2 KB per update",
     dl_primary_title: "Download APK (ARM64)",
     dl_primary_sub: "Recommended for most modern Android phones & tablets",
+    dl_nogms_title: "No-GMS / HarmonyOS 2–4",
+    dl_nogms_sub: "Zero GMS & Firebase (Huawei)",
     dl_universal_title: "Universal APK",
     dl_universal_sub: "All CPU architectures",
     dl_github_title: "All Releases",
@@ -238,14 +243,18 @@ function renderRelease(release) {
   const tag = release?.tag_name || (stable ? FALLBACK_TAG : "");
   const assets = Array.isArray(release?.assets) ? release.assets : [];
 
-  const arm64 = assets.find((a) => /arm64-v8a.*\.apk$/i.test(a.name));
-  const universal = assets.find((a) => /universal.*\.apk$/i.test(a.name));
+  const arm64 = assets.find((a) => /-arm64-v8a\.apk$/i.test(a.name));
+  const universal = assets.find((a) => /-universal\.apk$/i.test(a.name));
+  const nogmsArm64 = assets.find((a) => /nogms_arm64-v8a\.apk$/i.test(a.name))
+    || assets.find((a) => /nogms_universal\.apk$/i.test(a.name));
   const primaryAsset = arm64 || universal || assets.find((a) => /\.apk$/i.test(a.name));
 
   const versionEl = document.getElementById("release-version");
   const dateEl = document.getElementById("release-date");
   const primaryBtn = document.getElementById("btn-download-primary");
   const primarySub = document.getElementById("btn-download-primary-sub");
+  const nogmsBtn = document.getElementById("btn-download-nogms");
+  const nogmsSub = document.getElementById("btn-download-nogms-sub");
   const universalBtn = document.getElementById("btn-download-universal");
   const universalSub = document.getElementById("btn-download-universal-sub");
   const githubBtn = document.getElementById("btn-release-github");
@@ -274,6 +283,15 @@ function renderRelease(release) {
   if (primarySub) {
     const sizeText = primaryAsset?.size ? ` · ${formatBytes(primaryAsset.size)}` : " · ~35 MB";
     primarySub.textContent = `${dict.dl_primary_sub}${sizeText}`;
+  }
+  if (nogmsBtn) {
+    nogmsBtn.hidden = !stable;
+    nogmsBtn.href = nogmsArm64?.browser_download_url || FALLBACK_NOGMS_ARM64_URL;
+  }
+  if (nogmsSub) {
+    nogmsSub.textContent = nogmsArm64?.size
+      ? `${dict.dl_nogms_sub} · ${formatBytes(nogmsArm64.size)}`
+      : dict.dl_nogms_sub;
   }
   if (universalBtn) {
     universalBtn.href = universal?.browser_download_url || (stable ? FALLBACK_UNIVERSAL_URL : RELEASES_URL);
