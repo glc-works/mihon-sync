@@ -1,22 +1,51 @@
 package eu.kanade.presentation.browse
 
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SuggestionChip
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.State
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
 import eu.kanade.presentation.browse.components.GlobalSearchCardRow
 import eu.kanade.presentation.browse.components.GlobalSearchErrorResultItem
 import eu.kanade.presentation.browse.components.GlobalSearchLoadingResultItem
 import eu.kanade.presentation.browse.components.GlobalSearchResultItem
 import eu.kanade.presentation.browse.components.GlobalSearchToolbar
+import eu.kanade.presentation.browse.components.GlobalSearchUnsupportedTagsItem
 import eu.kanade.tachiyomi.source.Source
 import eu.kanade.tachiyomi.ui.browse.source.globalsearch.SearchItemResult
 import eu.kanade.tachiyomi.ui.browse.source.globalsearch.SearchViewModel
 import eu.kanade.tachiyomi.ui.browse.source.globalsearch.SourceFilter
 import eu.kanade.tachiyomi.util.system.LocaleHelper
+import mihon.feature.search.CanonicalTag
+import mihon.feature.search.SearchHistoryEntry
+import mihon.feature.search.TagNormalizer
+import mihon.icons.materialsymbols.MaterialSymbols
+import mihon.icons.materialsymbols.rounded.Close
 import tachiyomi.domain.manga.model.Manga
 import tachiyomi.presentation.core.components.material.Scaffold
+import tachiyomi.presentation.core.components.material.padding
+import java.util.concurrent.TimeoutException
+import androidx.compose.ui.res.stringResource as androidStringResource
+import mihon.i18n.fork.R as ForkR
 
 @Composable
 fun GlobalSearchScreen(
@@ -30,6 +59,13 @@ fun GlobalSearchScreen(
     onClickSource: (Source) -> Unit,
     onClickItem: (Manga) -> Unit,
     onLongClickItem: (Manga) -> Unit,
+    onSelectSuggestedTag: (CanonicalTag) -> Unit = {},
+    onCycleActiveTag: (String) -> Unit = {},
+    onClearTags: () -> Unit = {},
+    onApplyHistory: (SearchHistoryEntry) -> Unit = {},
+    onRemoveHistory: (SearchHistoryEntry) -> Unit = {},
+    onClearHistory: () -> Unit = {},
+    onRetrySource: (Source) -> Unit = {},
 ) {
     Scaffold(
         topBar = { scrollBehavior ->
@@ -46,17 +82,161 @@ fun GlobalSearchScreen(
                 onlyShowHasResults = state.onlyShowHasResults,
                 onToggleResults = onToggleResults,
                 scrollBehavior = scrollBehavior,
+                includeTagIds = state.includeTagIds,
+                excludeTagIds = state.excludeTagIds,
+                tagCatalog = state.tagCatalog,
+                tagSuggestions = state.tagSuggestions,
+                showInlineTagSuggestions = state.items.isNotEmpty(),
+                onSelectSuggestedTag = onSelectSuggestedTag,
+                onCycleActiveTag = onCycleActiveTag,
+                onClearTags = onClearTags,
             )
         },
     ) { paddingValues ->
-        GlobalSearchContent(
-            items = state.filteredItems,
-            contentPadding = paddingValues,
-            getManga = getManga,
-            onClickSource = onClickSource,
-            onClickItem = onClickItem,
-            onLongClickItem = onLongClickItem,
-        )
+        if (state.items.isEmpty()) {
+            GlobalSearchDiscoveryContent(
+                contentPadding = paddingValues,
+                tagSuggestions = state.tagSuggestions,
+                tagCatalog = state.tagCatalog,
+                recentSearches = state.recentSearches,
+                isQueryTyped = !state.searchQuery.isNullOrBlank(),
+                onSelectSuggestedTag = onSelectSuggestedTag,
+                onApplyHistory = onApplyHistory,
+                onRemoveHistory = onRemoveHistory,
+                onClearHistory = onClearHistory,
+            )
+        } else {
+            GlobalSearchContent(
+                items = state.filteredItems,
+                contentPadding = paddingValues,
+                getManga = getManga,
+                onClickSource = onClickSource,
+                onClickItem = onClickItem,
+                onLongClickItem = onLongClickItem,
+                onRetrySource = onRetrySource,
+            )
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun GlobalSearchDiscoveryContent(
+    contentPadding: PaddingValues,
+    tagSuggestions: List<CanonicalTag>,
+    tagCatalog: Map<String, CanonicalTag>,
+    recentSearches: List<SearchHistoryEntry>,
+    isQueryTyped: Boolean,
+    onSelectSuggestedTag: (CanonicalTag) -> Unit,
+    onApplyHistory: (SearchHistoryEntry) -> Unit,
+    onRemoveHistory: (SearchHistoryEntry) -> Unit,
+    onClearHistory: () -> Unit,
+) {
+    LazyColumn(
+        contentPadding = contentPadding,
+        modifier = Modifier.padding(horizontal = MaterialTheme.padding.medium),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        if (tagSuggestions.isNotEmpty()) {
+            item(key = "recommended_tags") {
+                Column(modifier = Modifier.padding(top = MaterialTheme.padding.medium)) {
+                    val sectionTitleRes = if (isQueryTyped) {
+                        ForkR.string.search_matching_tags
+                    } else {
+                        ForkR.string.search_recommended_tags
+                    }
+                    Text(
+                        text = androidStringResource(sectionTitleRes),
+                        style = MaterialTheme.typography.titleSmall,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                    Text(
+                        text = androidStringResource(ForkR.string.search_tag_hint),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Spacer(modifier = Modifier.height(8.dp))
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        tagSuggestions.forEach { tag ->
+                            SuggestionChip(
+                                onClick = { onSelectSuggestedTag(tag) },
+                                label = {
+                                    Text(text = "${tag.displayName} · ${tag.supportedSourceCount}")
+                                },
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        if (recentSearches.isNotEmpty()) {
+            item(key = "recent_header") {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = androidStringResource(ForkR.string.search_recent_title),
+                        style = MaterialTheme.typography.titleSmall,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                    TextButton(onClick = onClearHistory) {
+                        Text(text = androidStringResource(ForkR.string.search_clear_all))
+                    }
+                }
+            }
+
+            recentSearches.forEach { entry ->
+                item(key = "history_${entry.key()}") {
+                    val label = buildString {
+                        if (entry.query.isNotBlank()) append(entry.query)
+                        val tagParts = buildList {
+                            entry.includeTagIds.forEach { id ->
+                                val name = tagCatalog[id]?.displayName
+                                    ?: TagNormalizer.displayNameFor(id, emptyList())
+                                add("+$name")
+                            }
+                            entry.excludeTagIds.forEach { id ->
+                                val name = tagCatalog[id]?.displayName
+                                    ?: TagNormalizer.displayNameFor(id, emptyList())
+                                add("-$name")
+                            }
+                        }
+                        if (tagParts.isNotEmpty()) {
+                            if (isNotEmpty()) append(" · ")
+                            append(tagParts.joinToString(" "))
+                        }
+                    }
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { onApplyHistory(entry) }
+                            .padding(vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Text(
+                            text = label,
+                            style = MaterialTheme.typography.bodyMedium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f),
+                        )
+                        IconButton(onClick = { onRemoveHistory(entry) }) {
+                            Icon(
+                                imageVector = MaterialSymbols.Rounded.Close,
+                                contentDescription = null,
+                            )
+                        }
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -69,17 +249,28 @@ internal fun GlobalSearchContent(
     onClickItem: (Manga) -> Unit,
     onLongClickItem: (Manga) -> Unit,
     fromSourceId: Long? = null,
+    onRetrySource: ((Source) -> Unit)? = null,
 ) {
     LazyColumn(
         contentPadding = contentPadding,
     ) {
         items.forEach { (source, result) ->
             item(key = source.id) {
+                val baseSubtitle = LocaleHelper.getLocalizedDisplayName(source.lang)
+                val subtitle = if (result is SearchItemResult.Success && result.isPartialTagMatch) {
+                    "$baseSubtitle · " + androidStringResource(
+                        ForkR.string.search_tag_partial_match,
+                        result.matchedTagCount,
+                        result.requestedTagCount,
+                    )
+                } else {
+                    baseSubtitle
+                }
                 GlobalSearchResultItem(
                     title = fromSourceId?.let {
                         "▶ ${source.name}".takeIf { source.id == fromSourceId }
                     } ?: source.name,
-                    subtitle = LocaleHelper.getLocalizedDisplayName(source.lang),
+                    subtitle = subtitle,
                     onClick = { onClickSource(source) },
                     modifier = Modifier.animateItem(),
                 ) {
@@ -96,7 +287,17 @@ internal fun GlobalSearchContent(
                             )
                         }
                         is SearchItemResult.Error -> {
-                            GlobalSearchErrorResultItem(message = result.throwable.message)
+                            val errorMessage = when (result.throwable) {
+                                is TimeoutException -> androidStringResource(ForkR.string.search_source_timeout)
+                                else -> result.throwable.message ?: result.throwable::class.simpleName
+                            }
+                            GlobalSearchErrorResultItem(
+                                message = errorMessage,
+                                onRetry = onRetrySource?.let { retry -> { retry(source) } },
+                            )
+                        }
+                        is SearchItemResult.UnsupportedTags -> {
+                            GlobalSearchUnsupportedTagsItem(missingTagLabels = result.missingTagLabels)
                         }
                     }
                 }
