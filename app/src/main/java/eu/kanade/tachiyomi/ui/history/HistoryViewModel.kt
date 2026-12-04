@@ -25,6 +25,7 @@ import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.receiveAsFlow
@@ -34,6 +35,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.plus
 import logcat.LogPriority
 import mihon.core.metro.AppCoroutineScope
+import mihon.feature.profile.ProfileManager
 import tachiyomi.core.common.preference.CheckboxState
 import tachiyomi.core.common.preference.mapAsCheckboxState
 import tachiyomi.core.common.util.lang.SubscriberGate
@@ -48,6 +50,7 @@ import tachiyomi.domain.history.interactor.RemoveHistory
 import tachiyomi.domain.history.model.HistoryWithRelations
 import tachiyomi.domain.library.service.LibraryPreferences
 import tachiyomi.domain.manga.interactor.GetDuplicateLibraryManga
+import tachiyomi.domain.manga.interactor.GetLibraryManga
 import tachiyomi.domain.manga.interactor.GetManga
 import tachiyomi.domain.manga.model.Manga
 import tachiyomi.domain.manga.model.MangaWithChapterCount
@@ -70,6 +73,8 @@ class HistoryViewModel(
     private val setMangaCategories: SetMangaCategories,
     private val updateManga: UpdateManga,
     private val sourceManager: SourceManager,
+    private val getLibraryManga: GetLibraryManga,
+    private val profileManager: ProfileManager,
 ) : ViewModel() {
 
     private val subscriberGate = SubscriberGate()
@@ -83,17 +88,46 @@ class HistoryViewModel(
 
     private val dialog = MutableStateFlow<Dialog?>(null)
 
-    private val history = searchQuery
-        .flatMapLatest { query ->
+    private val libraryCategoriesByMangaId = profileManager.state
+        .map { it.hasMultipleProfiles }
+        .distinctUntilChanged()
+        .flatMapLatest { hasMulti ->
+            if (!hasMulti) {
+                flowOf(emptyMap())
+            } else {
+                getLibraryManga.subscribe()
+                    .map { list -> list.associate { it.manga.id to it.categories } }
+                    .distinctUntilChanged()
+            }
+        }
+
+    private val history = combine(
+        searchQuery.flatMapLatest { query ->
             getHistory.subscribe(query ?: "")
                 .distinctUntilChanged()
                 .catch { error ->
                     logcat(LogPriority.ERROR, error)
                     _events.send(Event.InternalError)
                 }
-                .map { it.toHistoryUiModels() }
-                .flowOn(Dispatchers.Default)
+        },
+        profileManager.state,
+        libraryCategoriesByMangaId,
+    ) { entries, profileState, categoriesByMangaId ->
+        val visible = if (!profileState.hasMultipleProfiles) {
+            entries
+        } else {
+            entries.filter { entry ->
+                val cats = categoriesByMangaId[entry.mangaId]
+                if (cats == null) {
+                    profileState.activeProfile.isDefault
+                } else {
+                    profileState.isMangaVisible(cats)
+                }
+            }
         }
+        visible.toHistoryUiModels()
+    }
+        .flowOn(Dispatchers.Default)
         .stateIn(viewModelScope + subscriberGate, SharingStarted.Eagerly, emptyList())
 
     val state: StateFlow<State> = combine(

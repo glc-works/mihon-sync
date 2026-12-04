@@ -44,6 +44,7 @@ import mihon.core.metro.IsDebugBuild
 import mihon.data.cache.ChapterCache
 import mihon.domain.extension.interactor.GetExtensionStoreCountAsFlow
 import mihon.domain.extension.repository.ExtensionStoreRepository
+import mihon.feature.profile.ProfileManager
 import mihon.feature.sync.SyncOAuthCallbackActivity
 import mihon.sync.config.SyncPreferences
 import mihon.sync.engine.SyncCoordinator
@@ -103,6 +104,7 @@ interface AppGraph : ViewModelGraph, SyncWorkerInjector {
     // FORK -->
     val syncPreferences: SyncPreferences
     val syncCoordinator: SyncCoordinator
+    val profileManager: ProfileManager
     // <-- FORK
 
     val crashLogUtil: CrashLogUtil

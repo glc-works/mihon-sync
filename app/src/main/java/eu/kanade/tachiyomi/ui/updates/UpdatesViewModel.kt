@@ -36,6 +36,7 @@ import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.receiveAsFlow
@@ -48,6 +49,7 @@ import kotlinx.datetime.TimeZone
 import kotlinx.datetime.minus
 import logcat.LogPriority
 import mihon.core.metro.AppCoroutineScope
+import mihon.feature.profile.ProfileManager
 import tachiyomi.core.common.preference.TriState
 import tachiyomi.core.common.util.lang.SubscriberGate
 import tachiyomi.core.common.util.lang.pausedWhileUnsubscribed
@@ -81,6 +83,7 @@ class UpdatesViewModel(
     private val getChapter: GetChapter,
     private val libraryPreferences: LibraryPreferences,
     private val updatesPreferences: UpdatesPreferences,
+    private val profileManager: ProfileManager,
 ) : ViewModel() {
 
     private val subscriberGate = SubscriberGate()
@@ -162,17 +165,43 @@ class UpdatesViewModel(
 
     private val updateItems = combine(
         // needed for SQL filters (unread, started, bookmarked, etc)
-        getUpdatesItemPreferenceFlow()
+        combine(
+            getUpdatesItemPreferenceFlow().distinctUntilChanged(),
+            profileManager.state,
+            ::Pair,
+        )
             .distinctUntilChanged()
-            .flatMapLatest {
+            .flatMapLatest { (prefs, profileState) ->
+                val active = profileState.activeProfile
+                val effectiveIncluded: List<Long>
+                val effectiveExcluded: List<Long>
+                if (active.isDefault) {
+                    val claimed = profileState.claimedCustomCategoryIds
+                    effectiveExcluded = (prefs.filterExcludedCategories + claimed).distinct()
+                    effectiveIncluded = prefs.filterIncludedCategories.filterNot { it in claimed }
+                } else {
+                    if (active.categoryIds.isEmpty()) {
+                        return@flatMapLatest flowOf(emptyList())
+                    }
+                    effectiveIncluded = if (prefs.filterIncludedCategories.isEmpty()) {
+                        active.categoryIds.toList()
+                    } else {
+                        prefs.filterIncludedCategories.filter { it in active.categoryIds }
+                    }
+                    if (effectiveIncluded.isEmpty()) {
+                        return@flatMapLatest flowOf(emptyList())
+                    }
+                    effectiveExcluded = prefs.filterExcludedCategories
+                }
+
                 getUpdates.subscribe(
                     Clock.System.now().minus(3, DateTimeUnit.MONTH, TimeZone.currentSystemDefault()),
-                    unread = it.filterUnread.toBooleanOrNull(),
-                    started = it.filterStarted.toBooleanOrNull(),
-                    bookmarked = it.filterBookmarked.toBooleanOrNull(),
-                    hideExcludedScanlators = it.filterExcludedScanlators,
-                    includedCategories = it.filterIncludedCategories,
-                    excludedCategories = it.filterExcludedCategories,
+                    unread = prefs.filterUnread.toBooleanOrNull(),
+                    started = prefs.filterStarted.toBooleanOrNull(),
+                    bookmarked = prefs.filterBookmarked.toBooleanOrNull(),
+                    hideExcludedScanlators = prefs.filterExcludedScanlators,
+                    includedCategories = effectiveIncluded,
+                    excludedCategories = effectiveExcluded,
                 ).distinctUntilChanged()
             },
         downloadCache.changes.pausedWhileUnsubscribed(),

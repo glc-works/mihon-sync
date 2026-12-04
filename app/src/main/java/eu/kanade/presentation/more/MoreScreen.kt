@@ -15,7 +15,9 @@ import mihon.icons.materialsymbols.rounded.CloudOff
 import mihon.icons.materialsymbols.rounded.Download
 import mihon.icons.materialsymbols.rounded.Eyeglasses2
 import mihon.icons.materialsymbols.rounded.Info
+import mihon.icons.materialsymbols.rounded.Person
 import mihon.icons.materialsymbols.rounded.QueryStats
+import mihon.icons.materialsymbols.rounded.Security
 import mihon.icons.materialsymbols.rounded.Settings
 import mihon.icons.materialsymbols.rounded.Storage
 import mihon.icons.materialsymbols.roundedfilled.VolunteerActivism
@@ -25,6 +27,8 @@ import tachiyomi.presentation.core.components.ScrollbarLazyColumn
 import tachiyomi.presentation.core.components.material.Scaffold
 import tachiyomi.presentation.core.i18n.pluralStringResource
 import tachiyomi.presentation.core.i18n.stringResource
+import androidx.compose.ui.res.stringResource as androidStringResource
+import mihon.i18n.fork.R as ForkR
 
 @Composable
 fun MoreScreen(
@@ -40,6 +44,11 @@ fun MoreScreen(
     onClickSettings: () -> Unit,
     onClickSupport: () -> Unit,
     onClickAbout: () -> Unit,
+    activeProfileName: String = "Main",
+    isStealthProfileActive: Boolean = false,
+    showQuickLockVault: Boolean = false,
+    onClickProfiles: () -> Unit = {},
+    onClickLockVault: () -> Unit = {},
 ) {
     val uriHandler = LocalUriHandler.current
 
@@ -50,6 +59,31 @@ fun MoreScreen(
                     iconPadding = PaddingValues(vertical = 32.dp),
                 )
             }
+            item {
+                TextPreferenceWidget(
+                    title = androidStringResource(ForkR.string.profile_section_title),
+                    subtitle = if (isStealthProfileActive) {
+                        androidStringResource(ForkR.string.profile_stealth_active_summary)
+                    } else {
+                        androidStringResource(
+                            ForkR.string.profile_active_summary,
+                            activeProfileName,
+                        )
+                    },
+                    icon = MaterialSymbols.Rounded.Person,
+                    onPreferenceClick = onClickProfiles,
+                )
+            }
+            if (showQuickLockVault) {
+                item {
+                    TextPreferenceWidget(
+                        title = androidStringResource(ForkR.string.profile_lock_now),
+                        icon = MaterialSymbols.Rounded.Security,
+                        onPreferenceClick = onClickLockVault,
+                    )
+                }
+            }
+            item { HorizontalDivider() }
             item {
                 SwitchPreferenceWidget(
                     title = stringResource(MR.strings.label_downloaded_only),

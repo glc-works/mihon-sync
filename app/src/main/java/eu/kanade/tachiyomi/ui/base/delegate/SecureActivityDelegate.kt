@@ -19,6 +19,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
 import mihon.app.di.appGraph
+import mihon.feature.profile.ProfileManager
 
 interface SecureActivityDelegate {
     fun registerSecureActivity(activity: AppCompatActivity)
@@ -32,6 +33,10 @@ interface SecureActivityDelegate {
         var requireUnlock = true
 
         fun onApplicationStopped(context: Context) {
+            if (!AuthenticatorUtil.isAuthenticating) {
+                context.appGraph.profileManager.onAppBackground()
+            }
+
             val preferences = context.appGraph.securityPreferences
             if (!preferences.useAuthenticator.get()) return
 
@@ -80,6 +85,8 @@ class SecureActivityDelegateImpl : SecureActivityDelegate, DefaultLifecycleObser
 
     @Inject private lateinit var securityPreferences: SecurityPreferences
 
+    @Inject private lateinit var profileManager: ProfileManager
+
     override fun registerSecureActivity(activity: AppCompatActivity) {
         this.activity = activity
         activity.lifecycle.addObserver(this)
@@ -97,9 +104,11 @@ class SecureActivityDelegateImpl : SecureActivityDelegate, DefaultLifecycleObser
     private fun setSecureScreen() {
         val secureScreenFlow = securityPreferences.secureScreen.changes()
         val incognitoModeFlow = preferences.incognitoMode.changes()
-        combine(secureScreenFlow, incognitoModeFlow) { secureScreen, incognitoMode ->
+        val profileSecureFlow = profileManager.state
+        combine(secureScreenFlow, incognitoModeFlow, profileSecureFlow) { secureScreen, incognitoMode, profileState ->
             secureScreen == SecurityPreferences.SecureScreenMode.ALWAYS ||
-                (secureScreen == SecurityPreferences.SecureScreenMode.INCOGNITO && incognitoMode)
+                (secureScreen == SecurityPreferences.SecureScreenMode.INCOGNITO && incognitoMode) ||
+                profileState.activeProfile.forceSecureScreen
         }
             .onEach(activity.window::setSecureScreen)
             .launchIn(activity.lifecycleScope)

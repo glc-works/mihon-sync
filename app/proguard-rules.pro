@@ -76,6 +76,13 @@
 -keepclasseswithmembers class mihon.feature.search.** {
     kotlinx.serialization.KSerializer serializer(...);
 }
+-keep,includedescriptorclasses class mihon.feature.profile.**$$serializer { *; }
+-keepclassmembers class mihon.feature.profile.** {
+    *** Companion;
+}
+-keepclasseswithmembers class mihon.feature.profile.** {
+    kotlinx.serialization.KSerializer serializer(...);
+}
 
 -keep class kotlinx.serialization.**
 -keepclassmembers class kotlinx.serialization.** {

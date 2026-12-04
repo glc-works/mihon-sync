@@ -31,6 +31,8 @@ import mihon.core.navigation.DownloadQueueRoute
 import mihon.core.navigation.LocalNavigator
 import mihon.core.navigation.StatsRoute
 import mihon.core.navigation.SupportUsRoute
+import mihon.feature.profile.ProfileManager
+import mihon.feature.profile.ProfilesScreen
 import mihon.presentation.core.util.isTabletUi
 
 @Composable
@@ -39,6 +41,8 @@ fun MoreTab() {
     val isTabletUi = isTabletUi()
     val viewModel = metroViewModel<MoreViewModel>()
     val downloadQueueState by viewModel.downloadQueueState.collectAsState()
+    val profileState by viewModel.profileState.collectAsState()
+    val activeProfile = profileState.activeProfile
     MoreScreen(
         downloadQueueStateProvider = { downloadQueueState },
         downloadedOnly = viewModel.downloadedOnly,
@@ -54,6 +58,11 @@ fun MoreTab() {
         onClickSettings = { navigator.openSettings(twoPane = isTabletUi) },
         onClickSupport = { navigator.push(SupportUsRoute) },
         onClickAbout = { navigator.openSettings(AboutRoute, isTabletUi) },
+        activeProfileName = activeProfile.displayName,
+        isStealthProfileActive = activeProfile.isHidden,
+        showQuickLockVault = !activeProfile.isDefault && activeProfile.requiresAuth,
+        onClickProfiles = { navigator.push(ProfilesScreen) },
+        onClickLockVault = { viewModel.lockVault() },
     )
 
     ResultEffect<Unit>(resultKey = TopLevelRoute.More.reselectEventKey) {
@@ -66,8 +75,15 @@ fun MoreTab() {
 @ContributesIntoMap(AppScope::class)
 class MoreViewModel(
     private val downloadManager: DownloadManager,
+    private val profileManager: ProfileManager,
     preferences: BasePreferences,
 ) : ViewModel() {
+
+    val profileState = profileManager.state
+
+    fun lockVault() {
+        profileManager.lockToDefault()
+    }
 
     var downloadedOnly by preferences.downloadedOnly.asState(viewModelScope)
     var incognitoMode by preferences.incognitoMode.asState(viewModelScope)
