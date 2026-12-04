@@ -49,6 +49,7 @@ import mihon.core.common.utils.mutate
 import mihon.core.metro.AppCoroutineScope
 import mihon.domain.library.model.search.QueryNode
 import mihon.feature.library.matches
+import mihon.feature.profile.ProfileManager
 import mihon.feature.search.CanonicalTag
 import mihon.feature.search.SourceTagIndexer
 import mihon.feature.search.TagNormalizer
@@ -101,6 +102,7 @@ class LibraryViewModel(
     private val downloadManager: DownloadManager,
     private val downloadCache: DownloadCache,
     private val trackerManager: TrackerManager,
+    private val profileManager: ProfileManager,
 ) : ViewModel() {
 
     private val subscriberGate = SubscriberGate()
@@ -150,14 +152,17 @@ class LibraryViewModel(
     // first query result
     private val library = combine(
         searchQuery.debounce(0.25.seconds),
-        getCategories.subscribe(),
+        combine(getCategories.subscribe(), profileManager.state, ::Pair),
         getFavoritesFlow(),
         combine(tracks, getTrackingFiltersFlow(), ::Pair),
         getLibraryItemPreferencesFlow(),
-    ) { searchQuery, categories, favorites, (tracksMap, trackingFilters), itemPreferences ->
-        val showSystemCategory = favorites.any { it.libraryManga.categories.contains(0) }
+    ) { searchQuery, (categories, profileState), favorites, (tracksMap, trackingFilters), itemPreferences ->
+        val visibleCategories = categories.filter { profileState.isCategoryVisible(it.id) }
+        val visibleFavorites = favorites.filter { profileState.isMangaVisible(it.libraryManga.categories) }
+        val showSystemCategory = profileState.activeProfile.isDefault &&
+            visibleFavorites.any { it.libraryManga.categories.contains(0) }
         val libraryGenreCounts = hashMapOf<String, Int>()
-        for (item in favorites) {
+        for (item in visibleFavorites) {
             for (genre in item.libraryManga.manga.genre.orEmpty()) {
                 val trimmed = genre.trim()
                 if (trimmed.isNotEmpty()) {
@@ -169,7 +174,7 @@ class LibraryViewModel(
             sourceBindings = emptyMap(),
             libraryGenreCounts = libraryGenreCounts,
         )
-        val filteredFavorites = favorites
+        val filteredFavorites = visibleFavorites
             .applyFilters(tracksMap, trackingFilters, itemPreferences)
             .let { libraryItems ->
                 if (searchQuery.isNullOrEmpty()) {
@@ -183,7 +188,7 @@ class LibraryViewModel(
         LibraryData(
             isInitialized = true,
             showSystemCategory = showSystemCategory,
-            categories = categories,
+            categories = visibleCategories,
             favorites = filteredFavorites,
             tracksMap = tracksMap,
             loggedInTrackerIds = trackingFilters.keys,
