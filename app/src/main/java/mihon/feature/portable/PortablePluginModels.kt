@@ -1,0 +1,211 @@
+package mihon.feature.portable
+
+import androidx.compose.runtime.Immutable
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonClassDiscriminator
+
+const val PORTABLE_PLUGIN_ABI_VERSION = 1
+const val PORTABLE_REPO_SCHEMA_VERSION = 1
+
+@Immutable
+@Serializable
+data class SourcePluginManifest(
+    val pluginId: String,
+    val name: String,
+    val lang: String,
+    val version: String,
+    val abiVersion: Int = PORTABLE_PLUGIN_ABI_VERSION,
+    val isNsfw: Boolean = false,
+    val allowedHosts: List<String>,
+    val maxRequestsPerMinute: Int = 30,
+)
+
+@Immutable
+@Serializable
+enum class SourcePluginKind {
+    @SerialName("declarative_json")
+    DECLARATIVE_JSON,
+
+    @SerialName("declarative_html")
+    DECLARATIVE_HTML,
+}
+
+@Immutable
+@Serializable
+data class PluginRepoEntry(
+    val manifest: SourcePluginManifest,
+    val kind: SourcePluginKind,
+    val pluginUrl: String,
+    val sha256Hex: String,
+)
+
+@Immutable
+@Serializable
+data class PluginRepoIndex(
+    val schemaVersion: Int = PORTABLE_REPO_SCHEMA_VERSION,
+    val repoId: String,
+    val name: String,
+    val website: String? = null,
+    val signingKeyHex: String,
+    val updatedAtMs: Long,
+    val plugins: List<PluginRepoEntry> = emptyList(),
+)
+
+@Immutable
+@Serializable
+data class SignedPluginRepoIndex(
+    val payloadJson: String,
+    val signatureHex: String,
+)
+
+@Immutable
+@Serializable
+data class VerifiedPluginRepo(
+    val repoId: String,
+    val name: String,
+    val website: String? = null,
+    val signingKeyHex: String,
+    val updatedAtMs: Long,
+    val plugins: List<PluginRepoEntry>,
+)
+
+@Immutable
+@Serializable
+data class HtmlSearchSelectors(
+    val item: String,
+    val title: String,
+    val url: String,
+    val author: String? = null,
+    val cover: String? = null,
+    val coverAttr: String? = null,
+    val tags: String? = null,
+    val nextPage: String? = null,
+)
+
+@Immutable
+@Serializable
+data class HtmlChapterSelectors(
+    val item: String,
+    val name: String,
+    val url: String,
+    val scanlator: String? = null,
+)
+
+@Immutable
+@Serializable
+data class HtmlPageSelectors(
+    val image: String,
+    val imageAttr: String? = null,
+)
+
+@Immutable
+@Serializable
+@JsonClassDiscriminator("kind")
+sealed interface PluginBundle {
+    val manifest: SourcePluginManifest
+
+    @Immutable
+    @Serializable
+    @SerialName("declarative_json")
+    data class DeclarativeJson(
+        override val manifest: SourcePluginManifest,
+        val searchUrlTemplate: String,
+        val chaptersUrlTemplate: String,
+        val pagesUrlTemplate: String,
+    ) : PluginBundle
+
+    @Immutable
+    @Serializable
+    @SerialName("declarative_html")
+    data class DeclarativeHtml(
+        override val manifest: SourcePluginManifest,
+        val baseUrl: String,
+        val searchUrlTemplate: String,
+        val chaptersUrlTemplate: String? = null,
+        val pagesUrlTemplate: String? = null,
+        val search: HtmlSearchSelectors,
+        val chapters: HtmlChapterSelectors,
+        val pages: HtmlPageSelectors,
+        val headers: Map<String, String> = emptyMap(),
+    ) : PluginBundle
+}
+
+@Immutable
+@Serializable
+data class PortableSearchItem(
+    val id: String,
+    val url: String,
+    val title: String,
+    val author: String? = null,
+    val thumbnailUrl: String? = null,
+    val canonicalTags: List<String> = emptyList(),
+)
+
+@Immutable
+@Serializable
+data class PortableSearchPage(
+    val hasNextPage: Boolean = false,
+    val items: List<PortableSearchItem> = emptyList(),
+)
+
+@Immutable
+@Serializable
+data class PortableChapterItem(
+    val id: String,
+    val url: String,
+    val name: String,
+    val chapterNumber: Double? = null,
+    val scanlator: String? = null,
+)
+
+@Immutable
+@Serializable
+data class PortablePageList(
+    val chapterId: String,
+    val pageUrls: List<String> = emptyList(),
+)
+
+@Immutable
+data class VerifiedPluginBundle(
+    val manifest: SourcePluginManifest,
+    val kind: SourcePluginKind,
+    val sha256Hex: String,
+    val bundle: PluginBundle,
+)
+
+@Immutable
+data class PortableHttpRequestSpec(
+    val method: String = "GET",
+    val url: String,
+    val headers: Map<String, String> = emptyMap(),
+)
+
+@Immutable
+@Serializable
+data class SavedPortableRepo(
+    val indexUrl: String,
+    val repoId: String,
+    val name: String,
+    val website: String? = null,
+    val signingKeyHex: String,
+    val updatedAtMs: Long,
+    val plugins: List<PluginRepoEntry> = emptyList(),
+)
+
+@Immutable
+@Serializable
+data class InstalledPortablePlugin(
+    val manifest: SourcePluginManifest,
+    val kind: SourcePluginKind,
+    val sha256Hex: String,
+    val bundle: PluginBundle,
+    val installedAtMs: Long,
+)
+
+@Immutable
+@Serializable
+data class PortableProfileStore(
+    val repos: List<SavedPortableRepo> = emptyList(),
+    val installedPlugins: List<InstalledPortablePlugin> = emptyList(),
+)

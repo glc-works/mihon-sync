@@ -118,6 +118,13 @@
 -keepclasseswithmembers class mihon.feature.migration.** {
     kotlinx.serialization.KSerializer serializer(...);
 }
+-keep,includedescriptorclasses class mihon.feature.portable.**$$serializer { *; }
+-keepclassmembers class mihon.feature.portable.** {
+    *** Companion;
+}
+-keepclasseswithmembers class mihon.feature.portable.** {
+    kotlinx.serialization.KSerializer serializer(...);
+}
 -keep class mihon.feature.download.CbzCompactionWorker {
     public <init>(android.content.Context, androidx.work.WorkerParameters);
 }

@@ -115,6 +115,7 @@ interface AppGraph : ViewModelGraph, SyncWorkerInjector {
     val trackerSyncOutbox: mihon.feature.tracking.TrackerSyncOutbox
     val chapterDeduplicationPreferences: mihon.feature.chapter.ChapterDeduplicationPreferences
     val fallbackSourceBindingStore: mihon.feature.migration.FallbackSourceBindingStore
+    val portablePluginManager: mihon.feature.portable.PortablePluginManager
     // <-- FORK
 
     val crashLogUtil: CrashLogUtil

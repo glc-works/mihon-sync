@@ -8,16 +8,20 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
 import androidx.fragment.app.FragmentActivity
 import eu.kanade.presentation.more.settings.Preference
+import eu.kanade.tachiyomi.BuildConfig
 import eu.kanade.tachiyomi.util.system.AuthenticatorUtil.authenticate
 import kotlinx.serialization.Serializable
 import mihon.app.di.appGraph
 import mihon.core.navigation.ExtensionStoresRoute
 import mihon.core.navigation.LocalNavigator
 import mihon.domain.extension.model.ContentWarning
+import mihon.feature.portable.PortablePluginsScreen
 import tachiyomi.core.common.i18n.stringResource
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.i18n.pluralStringResource
 import tachiyomi.presentation.core.i18n.stringResource
+import androidx.compose.ui.res.stringResource as androidStringResource
+import mihon.i18n.fork.R as ForkR
 
 @Serializable
 data object SettingsBrowseScreen : SearchableSettings {
@@ -33,17 +37,34 @@ data object SettingsBrowseScreen : SearchableSettings {
 
         val sourcePreferences = remember { context.appGraph.sourcePreferences }
         val getExtensionStoreCountAsFlow = remember { context.appGraph.getExtensionStoreCountAsFlow }
+        val portablePluginManager = remember { context.appGraph.portablePluginManager }
 
         val reposCount by getExtensionStoreCountAsFlow().collectAsState(0)
+        val portableState by portablePluginManager.state.collectAsState()
 
-        return listOf(
-            Preference.PreferenceGroup(
-                title = stringResource(MR.strings.label_sources),
-                preferenceItems = listOf(
-                    Preference.PreferenceItem.SwitchPreference(
-                        preference = sourcePreferences.hideInLibraryItems,
-                        title = stringResource(MR.strings.pref_hide_in_library_items),
+        val sourceItems = buildList {
+            add(
+                Preference.PreferenceItem.SwitchPreference(
+                    preference = sourcePreferences.hideInLibraryItems,
+                    title = stringResource(MR.strings.pref_hide_in_library_items),
+                ),
+            )
+            // FORK -->
+            add(
+                Preference.PreferenceItem.TextPreference(
+                    title = androidStringResource(ForkR.string.portable_plugins_title),
+                    subtitle = androidStringResource(
+                        ForkR.string.portable_plugins_settings_summary,
+                        portableState.repos.size,
+                        portableState.installedPlugins.size,
                     ),
+                    onClick = {
+                        navigator.push(PortablePluginsScreen)
+                    },
+                ),
+            )
+            if (BuildConfig.ALLOW_APK_EXTENSIONS) {
+                add(
                     Preference.PreferenceItem.TextPreference(
                         title = stringResource(MR.strings.extensionStores),
                         subtitle = pluralStringResource(MR.plurals.num_repos, reposCount.toInt(), reposCount),
@@ -51,7 +72,21 @@ data object SettingsBrowseScreen : SearchableSettings {
                             navigator.push(ExtensionStoresRoute)
                         },
                     ),
-                ),
+                )
+            } else {
+                add(
+                    Preference.PreferenceItem.InfoPreference(
+                        androidStringResource(ForkR.string.portable_plugins_clean_mode_info),
+                    ),
+                )
+            }
+            // <-- FORK
+        }
+
+        return listOf(
+            Preference.PreferenceGroup(
+                title = stringResource(MR.strings.label_sources),
+                preferenceItems = sourceItems,
             ),
             Preference.PreferenceGroup(
                 title = stringResource(MR.strings.pref_category_extensions),
