@@ -55,6 +55,10 @@ class DelayedTrackingUpdateWorker(private val context: Context, workerParams: Wo
             // 1. Flush persistent outbox strictly scoped to the currently active/unlocked profile.
             val pendingForProfile = trackerSyncOutbox.getPendingForProfile(activeProfileId)
             for (item in pendingForProfile) {
+                // Re-check before every network call so a mid-flush vault lock immediately halts flushing.
+                if (profileManager.activeProfile.profileId != activeProfileId) {
+                    break
+                }
                 val track = getTracks.awaitOne(item.trackId)
                 if (track == null) {
                     trackerSyncOutbox.remove(activeProfileId, item.mangaId, item.trackerId)
@@ -63,12 +67,18 @@ class DelayedTrackingUpdateWorker(private val context: Context, workerParams: Wo
                 logcat(LogPriority.DEBUG) {
                     "Flushing outbox tracker update for profile=$activeProfileId manga=${item.mangaId} ch=${item.lastChapterRead}"
                 }
-                trackChapter.await(context, item.mangaId, item.lastChapterRead, setupJobOnFailure = false)
+                trackChapter.await(
+                    context = context,
+                    mangaId = item.mangaId,
+                    chapterNumber = item.lastChapterRead,
+                    setupJobOnFailure = false,
+                    expectedProfileId = activeProfileId,
+                )
             }
             // <-- FORK
 
             // 2. Drain legacy DelayedTrackingStore entries only on the default profile.
-            if (activeProfileId == DEFAULT_PROFILE_ID) {
+            if (activeProfileId == DEFAULT_PROFILE_ID && profileManager.activeProfile.profileId == DEFAULT_PROFILE_ID) {
                 delayedTrackingStore.getItems()
                     .mapNotNull {
                         val track = getTracks.awaitOne(it.trackId)
@@ -78,10 +88,17 @@ class DelayedTrackingUpdateWorker(private val context: Context, workerParams: Wo
                         track?.copy(lastChapterRead = it.lastChapterRead.toDouble())
                     }
                     .forEach { track ->
+                        if (profileManager.activeProfile.profileId != DEFAULT_PROFILE_ID) return@forEach
                         logcat(LogPriority.DEBUG) {
                             "Updating legacy delayed track item: ${track.mangaId}, last chapter read: ${track.lastChapterRead}"
                         }
-                        trackChapter.await(context, track.mangaId, track.lastChapterRead, setupJobOnFailure = false)
+                        trackChapter.await(
+                            context = context,
+                            mangaId = track.mangaId,
+                            chapterNumber = track.lastChapterRead,
+                            setupJobOnFailure = false,
+                            expectedProfileId = DEFAULT_PROFILE_ID,
+                        )
                     }
             }
         }

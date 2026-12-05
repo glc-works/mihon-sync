@@ -84,4 +84,44 @@ class BatchMigrationPlannerTest {
         store.removeBinding("default", 2L, 30L, "/m/vagabond")
         assertTrue(store.getBindings("default", 2L).isEmpty())
     }
+
+    @Test
+    fun `preserves Unicode CJK titles and ranks anchor matches ahead of unanchored candidates`() {
+        val jp = SourceMigrationItem(
+            mangaId = 5L,
+            sourceId = 10L,
+            title = "進撃の巨人",
+            author = "諫山創",
+            externalAnchors = setOf("mal:23390"),
+        )
+        val unanchoredExact = TargetMigrationCandidate(
+            sourceId = 20L,
+            sourceName = "A",
+            url = "/m/unanchored",
+            title = "進撃の巨人",
+            author = "諫山創",
+            chapterNames = listOf("Ch. 139"),
+        )
+        val anchored = TargetMigrationCandidate(
+            sourceId = 21L,
+            sourceName = "B",
+            url = "/m/anchored",
+            title = "Attack on Titan",
+            externalAnchors = setOf("mal:23390"),
+        )
+
+        // Without anchor, Unicode title still matches cleanly
+        val noAnchorPlan = BatchMigrationPlanner.buildPlan(
+            sourceItems = listOf(jp.copy(externalAnchors = emptySet())),
+            candidatesByMangaId = mapOf(5L to listOf(unanchoredExact)),
+        )
+        assertEquals("/m/unanchored", noAnchorPlan.entries.single().recommended?.candidate?.url)
+
+        // With anchor, anchor match strictly outranks unanchored candidate
+        val anchoredPlan = BatchMigrationPlanner.buildPlan(
+            sourceItems = listOf(jp),
+            candidatesByMangaId = mapOf(5L to listOf(unanchoredExact, anchored)),
+        )
+        assertEquals("/m/anchored", anchoredPlan.entries.single().recommended?.candidate?.url)
+    }
 }

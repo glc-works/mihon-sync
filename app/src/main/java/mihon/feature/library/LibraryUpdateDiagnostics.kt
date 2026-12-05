@@ -271,13 +271,30 @@ class LibraryUpdateDiagnosticsStore {
     private val _lastSummary = MutableStateFlow<LibraryUpdateRunSummary?>(null)
     val lastSummary: StateFlow<LibraryUpdateRunSummary?> = _lastSummary.asStateFlow()
 
+    private val pendingRetryBatches = ConcurrentHashMap<String, List<Long>>()
+
     fun publish(summary: LibraryUpdateRunSummary) {
         _lastSummary.value = summary
     }
 
     fun retryableMangaIds(): List<Long> = _lastSummary.value?.failedMangaIds.orEmpty()
 
+    /**
+     * Stages an arbitrarily large retry manga ID set outside WorkManager's 10 KiB `Data` limit
+     * and returns a short batch token for `LibraryUpdateWorker`.
+     */
+    fun stageRetryBatch(mangaIds: List<Long>): String {
+        val batchId = java.util.UUID.randomUUID().toString()
+        pendingRetryBatches[batchId] = mangaIds.distinct()
+        return batchId
+    }
+
+    fun consumeRetryBatch(batchId: String): Set<Long> {
+        return pendingRetryBatches.remove(batchId)?.toSet().orEmpty()
+    }
+
     fun clear() {
         _lastSummary.value = null
+        pendingRetryBatches.clear()
     }
 }

@@ -27,21 +27,51 @@ object DeltaCodec {
 
     private const val MAX_DECOMPRESSED_BYTES = 64L * 1024L * 1024L
 
+    private class BoundedInputStream(
+        private val delegate: java.io.InputStream,
+        private val maxBytes: Long,
+    ) : java.io.InputStream() {
+        private var bytesRead = 0L
+
+        override fun read(): Int {
+            val b = delegate.read()
+            if (b != -1) {
+                bytesRead++
+                if (bytesRead > maxBytes) {
+                    throw IllegalArgumentException("Decompressed sync payload exceeds safety limit ($maxBytes bytes)")
+                }
+            }
+            return b
+        }
+
+        override fun read(b: ByteArray, off: Int, len: Int): Int {
+            val count = delegate.read(b, off, len)
+            if (count > 0) {
+                bytesRead += count
+                if (bytesRead > maxBytes) {
+                    throw IllegalArgumentException("Decompressed sync payload exceeds safety limit ($maxBytes bytes)")
+                }
+            }
+            return count
+        }
+
+        override fun close() {
+            delegate.close()
+        }
+    }
+
     fun decodeGzipJsonl(bytes: ByteArray, json: Json): List<SyncOperation> {
         if (bytes.isEmpty()) return emptyList()
         val result = mutableListOf<SyncOperation>()
-        var totalChars = 0L
-        GZIPInputStream(ByteArrayInputStream(bytes)).bufferedReader(Charsets.UTF_8).useLines { lines ->
-            for (line in lines) {
-                totalChars += line.length + 1L
-                require(totalChars <= MAX_DECOMPRESSED_BYTES) {
-                    "Decompressed sync payload exceeds safety limit"
+        BoundedInputStream(GZIPInputStream(ByteArrayInputStream(bytes)), MAX_DECOMPRESSED_BYTES)
+            .bufferedReader(Charsets.UTF_8)
+            .useLines { lines ->
+                for (line in lines) {
+                    val trimmed = line.trim()
+                    if (trimmed.isEmpty()) continue
+                    result += json.decodeFromString(SyncOperation.serializer(), trimmed)
                 }
-                val trimmed = line.trim()
-                if (trimmed.isEmpty()) continue
-                result += json.decodeFromString(SyncOperation.serializer(), trimmed)
             }
-        }
         return result
     }
 

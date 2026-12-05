@@ -56,7 +56,13 @@ class SyncEventRecorder(
 
     private suspend fun toMetaWithTracks(manga: Manga): SyncMangaMetadata {
         val tracks = if (manga.id > 0L) {
-            runCatching { trackRepository.getTracksByMangaId(manga.id) }.getOrDefault(emptyList())
+            try {
+                trackRepository.getTracksByMangaId(manga.id)
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (_: Throwable) {
+                emptyList()
+            }
         } else {
             emptyList()
         }
@@ -130,22 +136,31 @@ class SyncEventRecorder(
     ) {
         if (!isEnabled() || SyncApplyContext.isSuppressed()) return
         val key = chapterKey(manga.source, manga.url, chapter.url)
+        val capturedAt = nowMs()
+        val meta = toMetaWithTracks(manga)
         val op = SyncOperation(
             opId = nextOpId(),
             deviceId = preferences.deviceId(),
-            timestamp = nowMs(),
+            timestamp = capturedAt,
             type = SyncOpType.CHAPTER_PROGRESS,
             manga = manga.toRef(),
-            mangaMeta = toMetaWithTracks(manga),
+            mangaMeta = meta,
             chapter = chapter.toMeta(),
             read = chapter.read,
             bookmark = chapter.bookmark,
             lastPageRead = chapter.lastPageRead,
         )
         if (!debounce || chapter.read) {
-            debounceMutex.withLock {
-                pendingChapterOps.remove(key)?.second?.cancel()
+            val superseded = debounceMutex.withLock {
+                val existing = pendingChapterOps[key]
+                if (existing != null && existing.first.timestamp > op.timestamp) {
+                    true
+                } else {
+                    pendingChapterOps.remove(key)?.second?.cancel()
+                    false
+                }
             }
+            if (superseded) return
             syncDb.recordEntityClock(key, op.timestamp)
             syncDb.enqueueOutbox(entityKey = key, operation = op)
             _outboxChanged.tryEmit(Unit)
@@ -153,6 +168,10 @@ class SyncEventRecorder(
         }
 
         debounceMutex.withLock {
+            val existing = pendingChapterOps[key]
+            if (existing != null && existing.first.timestamp > op.timestamp) {
+                return@withLock
+            }
             pendingChapterOps.remove(key)?.second?.cancel()
             val job = scope.launch {
                 delay(CHAPTER_PROGRESS_DEBOUNCE_MS)

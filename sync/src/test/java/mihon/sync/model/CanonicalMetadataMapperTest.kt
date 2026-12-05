@@ -127,4 +127,50 @@ class CanonicalMetadataMapperTest {
         val decoded = json.decodeFromString(SyncOperation.serializer(), raw)
         assertEquals(op, decoded)
     }
+
+    @Test
+    fun `round trips canonical metadata through gzipped MSE2 encrypted private profile envelope`() {
+        val manga = Manga.create().copy(
+            id = 99L,
+            source = 777L,
+            url = "/manga/vault-title",
+            title = "Private Vault Series",
+            genre = listOf("Fantasi", "Aksi"),
+        )
+        val track = Track(
+            id = 9L,
+            mangaId = 99L,
+            trackerId = CanonicalMetadataMapper.TRACKER_ANILIST,
+            remoteId = 555123L,
+            libraryId = null,
+            title = "Private Vault Series",
+            lastChapterRead = 10.0,
+            totalChapters = 50L,
+            status = 1L,
+            score = 9.0,
+            remoteUrl = "",
+            startDate = null,
+            finishDate = null,
+            private = true,
+        )
+        val op = SyncOperation(
+            opId = "op-vault-1",
+            deviceId = "dev-android",
+            seq = 1L,
+            timestamp = 1710000001000L,
+            type = SyncOpType.MANGA_FAVORITE,
+            manga = SyncMangaRef(source = 777L, url = "/manga/vault-title"),
+            mangaMeta = CanonicalMetadataMapper.toMetadata(manga, listOf(track)),
+            favorite = true,
+        )
+
+        val gz = mihon.sync.engine.DeltaCodec.encodeGzipJsonl(listOf(op), json)
+        val encrypted = mihon.sync.crypto.SyncE2eCipher.encrypt("vault-secret-pass", gz)
+        val decrypted = mihon.sync.crypto.SyncE2eCipher.decrypt("vault-secret-pass", encrypted)
+        val decoded = mihon.sync.engine.DeltaCodec.decodeGzipJsonl(decrypted, json)
+        assertEquals(1, decoded.size)
+        assertEquals("ext:al:555123", decoded[0].mangaMeta?.workId)
+        assertEquals(555123L, decoded[0].mangaMeta?.externalIds?.anilist)
+        assertEquals(listOf("fantasy", "action"), decoded[0].mangaMeta?.canonicalTags)
+    }
 }

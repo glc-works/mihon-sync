@@ -74,7 +74,7 @@ data class BatchMigrationPlan(
  */
 object BatchMigrationPlanner {
 
-    private val NON_ALNUM = Regex("""[^a-z0-9]+""")
+    private val NON_ALNUM = Regex("""[^\p{L}\p{N}]+""")
 
     fun buildPlan(
         sourceItems: List<SourceMigrationItem>,
@@ -87,7 +87,8 @@ object BatchMigrationPlanner {
             val scored = rawCandidates
                 .map { scoreCandidate(item, it) }
                 .sortedWith(
-                    compareByDescending<ScoredMigrationCandidate> { it.score }
+                    compareByDescending<ScoredMigrationCandidate> { it.matchedAnchor }
+                        .thenByDescending { it.score }
                         .thenByDescending { it.maxNormalizedChapter ?: Double.NEGATIVE_INFINITY },
                 )
             val top = scored.firstOrNull()?.takeIf { it.confidence != MigrationMatchConfidence.NO_MATCH }
@@ -119,7 +120,7 @@ object BatchMigrationPlanner {
         val authorBonus = if (!source.author.isNullOrBlank() && !candidate.author.isNullOrBlank()) {
             val a1 = normalizeText(source.author)
             val a2 = normalizeText(candidate.author)
-            if (a1.isNotEmpty() && (a1 == a2 || a1 in a2 || a2 in a1)) 0.12 else 0.0
+            if (a1.isNotEmpty() && a2.isNotEmpty() && (a1 == a2 || a1 in a2 || a2 in a1)) 0.12 else 0.0
         } else {
             0.0
         }

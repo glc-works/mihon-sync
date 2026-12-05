@@ -733,7 +733,14 @@ class SyncEngine(
         }
         val tracksByManga = buildMap {
             for (chunk in favorites.map { it.id }.chunked(SQLITE_IN_CHUNK_SIZE)) {
-                putAll(runCatching { trackRepository.getTracksByMangaIds(chunk) }.getOrDefault(emptyMap()))
+                val batch = try {
+                    trackRepository.getTracksByMangaIds(chunk)
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    throw e
+                } catch (_: Throwable) {
+                    emptyMap()
+                }
+                putAll(batch)
             }
         }
         val trackedMangas = linkedMapOf<Long, tachiyomi.domain.manga.model.Manga>()
@@ -780,7 +787,13 @@ class SyncEngine(
         for (chunk in mangaIds.chunked(SQLITE_IN_CHUNK_SIZE)) {
             val chaptersByManga = chapterRepository.getChaptersByMangaIds(chunk)
             val historiesByManga = historyRepository.getHistoryByMangaIds(chunk)
-            val chunkTracks = runCatching { trackRepository.getTracksByMangaIds(chunk) }.getOrDefault(emptyMap())
+            val chunkTracks = try {
+                trackRepository.getTracksByMangaIds(chunk)
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (_: Throwable) {
+                emptyMap()
+            }
 
             for (mangaId in chunk) {
                 val manga = trackedMangas[mangaId] ?: continue

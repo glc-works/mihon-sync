@@ -98,5 +98,11 @@ class TrackerSyncOutboxTest {
         assertTrue(outbox.getPendingForProfile("default").isEmpty())
         assertEquals(1, outbox.pendingCountForProfile("prof_stealth_vault"))
         assertEquals(42.0, outbox.getPendingForProfile("prof_stealth_vault").single().lastChapterRead)
+
+        // Conditional removal must preserve higher pending chapters
+        outbox.removeIfCovered("prof_stealth_vault", 99L, 2L, coveredChapterNumber = 40.0)
+        assertEquals(1, outbox.pendingCountForProfile("prof_stealth_vault"))
+        outbox.removeIfCovered("prof_stealth_vault", 99L, 2L, coveredChapterNumber = 42.0)
+        assertEquals(0, outbox.pendingCountForProfile("prof_stealth_vault"))
     }
 }

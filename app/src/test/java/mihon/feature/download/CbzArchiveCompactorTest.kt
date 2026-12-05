@@ -126,4 +126,22 @@ class CbzArchiveCompactorTest {
         assertTrue(res.deletedSource)
         assertTrue(secret.isFile, "Symlink target outside folder must remain untouched")
     }
+
+    @Test
+    fun `skips parent manga directory with cover image and skips active _tmp staging folders`(@TempDir tempDir: File) {
+        val mangaDir = File(tempDir, "Source/One Piece").apply { mkdirs() }
+        val cover = File(mangaDir, "cover.jpg").apply { writeBytes(byteArrayOf(5, 5)) }
+        val ch1 = File(mangaDir, "Ch. 1").apply { mkdirs() }
+        File(ch1, "001.jpg").writeBytes(byteArrayOf(1, 2))
+        val activeTmp = File(mangaDir, "Ch. 2_tmp").apply { mkdirs() }
+        val tmpPage = File(activeTmp, "001.jpg").apply { writeBytes(byteArrayOf(3, 4)) }
+
+        val summary = CbzArchiveCompactor.compactDownloadsTree(tempDir, deleteSource = true)
+        assertEquals(1, summary.compactedCount)
+        assertEquals(0, summary.failedCount)
+        assertTrue(File(mangaDir, "Ch. 1.cbz").isFile, "Completed leaf chapter must be compacted")
+        assertFalse(ch1.exists(), "Completed leaf chapter folder deleted when deleteSource=true")
+        assertTrue(cover.isFile, "Parent manga folder with cover.jpg must NEVER be deleted")
+        assertTrue(tmpPage.isFile, "Active _tmp download staging folder must NEVER be touched")
+    }
 }

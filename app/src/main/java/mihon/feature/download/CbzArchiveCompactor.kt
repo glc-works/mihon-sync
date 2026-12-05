@@ -179,7 +179,19 @@ object CbzArchiveCompactor {
             val sourceName = sourceDir?.name
             val targetCbz = File(mangaDir ?: dir.parentFile, "$chapterTitle.cbz")
             if (targetCbz.exists()) {
-                skipped++
+                if (deleteSource) {
+                    val looseCount = listLooseImages(dir).size
+                    val verifiedExisting = runCatching {
+                        verifyExistingArchiveHasImages(targetCbz, looseCount)
+                    }.isSuccess
+                    if (verifiedExisting && dir.deleteRecursively()) {
+                        compacted++
+                    } else {
+                        failed++
+                    }
+                } else {
+                    skipped++
+                }
                 continue
             }
             val parsed = ChapterNumberNormalizer.parse(chapterTitle, mangaTitle = seriesTitle)
@@ -192,8 +204,12 @@ object CbzArchiveCompactor {
             )
             runCatching {
                 compactChapterFolder(dir, targetCbz, meta, deleteSource = deleteSource)
-            }.onSuccess {
-                compacted++
+            }.onSuccess { result ->
+                if (deleteSource && !result.deletedSource) {
+                    failed++
+                } else {
+                    compacted++
+                }
             }.onFailure {
                 failed++
             }
@@ -315,6 +331,37 @@ object CbzArchiveCompactor {
         }
     }
 
+    private fun verifyExistingArchiveHasImages(archiveFile: File, expectedImageCount: Int) {
+        require(expectedImageCount > 0) { "No loose images to match against existing archive" }
+        ZipFile(archiveFile).use { zip ->
+            var imageCount = 0
+            val buf = ByteArray(16 * 1024)
+            val entries = zip.entries()
+            while (entries.hasMoreElements()) {
+                val entry = entries.nextElement()
+                validateZipEntryName(entry.name)
+                val ext = entry.name.substringAfterLast('.', "").lowercase()
+                if (!entry.isDirectory && ext in IMAGE_EXTENSIONS) {
+                    imageCount++
+                }
+                val crc = CRC32()
+                zip.getInputStream(entry).use { input ->
+                    while (true) {
+                        val read = input.read(buf)
+                        if (read <= 0) break
+                        crc.update(buf, 0, read)
+                    }
+                }
+                if (entry.crc != -1L && crc.value != entry.crc) {
+                    throw IOException("CRC32 mismatch for ${entry.name}")
+                }
+            }
+            if (imageCount < expectedImageCount) {
+                throw IOException("Existing CBZ has $imageCount images, expected at least $expectedImageCount")
+            }
+        }
+    }
+
     private fun listLooseImages(dir: File): List<File> {
         val files = dir.listFiles() ?: return emptyList()
         return files
@@ -328,18 +375,24 @@ object CbzArchiveCompactor {
     }
 
     private fun collectLooseChapterDirs(dir: File, out: MutableList<File>) {
+        // Never touch in-progress download staging directories (<chapter>_tmp).
+        if (dir.name.endsWith("_tmp", ignoreCase = true)) return
         val children = dir.listFiles() ?: return
         var hasImages = false
         val subdirs = mutableListOf<File>()
         for (child in children) {
             if (child.name.startsWith(".") || Files.isSymbolicLink(child.toPath())) continue
             if (child.isDirectory) {
-                subdirs += child
+                if (!child.name.endsWith("_tmp", ignoreCase = true)) {
+                    subdirs += child
+                }
             } else if (child.isFile && child.extension.lowercase() in IMAGE_EXTENSIONS) {
                 hasImages = true
             }
         }
-        if (hasImages) {
+        // Only treat leaf directories as chapter directories so a manga folder containing cover.jpg
+        // alongside chapter subdirectories is never mistaken for a chapter and deleted recursively.
+        if (hasImages && subdirs.isEmpty()) {
             out += dir
         }
         subdirs.sortedBy { it.name }.forEach { collectLooseChapterDirs(it, out) }

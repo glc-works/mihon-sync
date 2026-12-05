@@ -79,4 +79,14 @@ class ChapterNumberNormalizerTest {
         )
         assertEquals(3, disabled.size)
     }
+
+    @Test
+    fun `short manga titles never strip letters inside chapter keywords like Extra`() {
+        val main = ChapterNumberNormalizer.parse("Ch. 12", mangaTitle = "X")
+        val extra = ChapterNumberNormalizer.parse("Ch. 12 Extra", mangaTitle = "X")
+        assertFalse(main.isExtra)
+        assertTrue(extra.isExtra)
+        assertEquals(ChapterKind.EXTRA, extra.kind)
+        assertNotEquals(main.dedupKey(), extra.dedupKey())
+    }
 }

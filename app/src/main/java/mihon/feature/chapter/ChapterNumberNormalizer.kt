@@ -95,8 +95,12 @@ object ChapterNumberNormalizer {
         mangaTitle: String? = null,
     ): NormalizedChapterNumber {
         val normalized = Normalizer.normalize(chapterName, Normalizer.Form.NFKC).trim()
-        val cleaned = if (!mangaTitle.isNullOrBlank()) {
-            normalized.replace(mangaTitle, " ", ignoreCase = true)
+        val trimmedTitle = mangaTitle?.trim().orEmpty()
+        val cleaned = if (trimmedTitle.length >= 2) {
+            val titleBoundary = Regex(
+                """(?i)(?:^|(?<=[\s:\-–—/|]))${Regex.escape(trimmedTitle)}(?=$|[\s:\-–—/|])""",
+            )
+            titleBoundary.replace(normalized, " ").trim()
         } else {
             normalized
         }

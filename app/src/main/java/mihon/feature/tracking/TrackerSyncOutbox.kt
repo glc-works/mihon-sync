@@ -77,6 +77,26 @@ class TrackerSyncOutbox(
         }
     }
 
+    /**
+     * Removes the pending update only if its queued `lastChapterRead` is already covered by
+     * [coveredChapterNumber] (`<= coveredChapterNumber`), preserving any higher chapter queued later.
+     */
+    @Synchronized
+    fun removeIfCovered(
+        profileId: String,
+        mangaId: Long,
+        trackerId: Long,
+        coveredChapterNumber: Double,
+    ) {
+        val current = loadAllMutable()
+        val key = "$profileId|$mangaId|$trackerId"
+        val existing = current[key] ?: return
+        if (existing.lastChapterRead <= coveredChapterNumber) {
+            current.remove(key)
+            saveAll(current.values.toList())
+        }
+    }
+
     @Synchronized
     fun removeByTrackId(profileId: String, trackId: Long) {
         val current = loadAllMutable()
