@@ -104,6 +104,12 @@ jobs:
           cp app/build/outputs/apk/release/app-arm64-v8a-release.apk "dist/mihon-sync-${TAG}-nogms_arm64-v8a.apk"
           cp app/build/outputs/apk/release/app-universal-release.apk "dist/mihon-sync-${TAG}-nogms_universal.apk"
 
+          # Also build Clean (Huawei EMUI / AppGallery) APKs with zero APK-installer permissions
+          # and portable non-APK BYOR plugin support (.msync-src.json).
+          ./gradlew :app:assembleClean -Pdist=ci -Pinclude-telemetry=false
+          cp app/build/outputs/apk/clean/app-arm64-v8a-clean.apk "dist/mihon-sync-${TAG}-clean_arm64-v8a.apk"
+          cp app/build/outputs/apk/clean/app-universal-clean.apk "dist/mihon-sync-${TAG}-clean_universal.apk"
+
       - name: Package & publish GitHub Release
         shell: bash
         env:

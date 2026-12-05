@@ -44,6 +44,9 @@ android {
 
         buildConfigField("boolean", "TELEMETRY_INCLUDED", "${Config.includeTelemetry}")
         buildConfigField("boolean", "UPDATER_ENABLED", "${Config.enableUpdater}")
+        // FORK -->
+        buildConfigField("boolean", "ALLOW_APK_EXTENSIONS", "true")
+        // <-- FORK
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
@@ -95,6 +98,16 @@ android {
 
             matchingFallbacks.addAll(commonMatchingFallbacks)
         }
+        // FORK -->
+        create("clean") {
+            initWith(release)
+
+            applicationIdSuffix = ".clean"
+            buildConfigField("boolean", "ALLOW_APK_EXTENSIONS", "false")
+
+            matchingFallbacks.addAll(commonMatchingFallbacks)
+        }
+        // <-- FORK
         create("nightly") {
             initWith(release)
 
