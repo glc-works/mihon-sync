@@ -148,4 +148,12 @@
     <string name="profile_field_sync_id">ID Namespace Sync (opsional)</string>
     <string name="profile_field_sync_id_hint">Kosongkan untuk buat otomatis, atau tempel ID Sync dari perangkat lain / MSync Web untuk menautkan vault ini.</string>
     <string name="profile_field_e2e_clear">Hapus passphrase E2E tersimpan (matikan enkripsi)</string>
+    <string name="pref_compact_downloads_cbz">Padatkan folder unduhan ke .cbz</string>
+    <string name="pref_compact_downloads_cbz_summary">Pemadatan arsip aman-crash di latar belakang dengan ComicInfo.xml &amp; msync.json (folder lama tetap aman kecuali opsi hapus diaktifkan)</string>
+    <string name="pref_compact_downloads_dialog_title">Padatkan unduhan ke .cbz?</string>
+    <string name="pref_compact_downloads_dialog_body">Setiap folder bab akan diverifikasi ke arsip .cbz.part lalu diubah nama secara atomik menjadi .cbz. Gambar asli tetap aman jika proses terhenti.</string>
+    <string name="pref_compact_downloads_delete_loose">Hapus folder gambar lama setelah verifikasi</string>
+    <string name="pref_compact_downloads_started">Pemadatan .cbz di latar belakang dimulai</string>
+    <string name="library_update_retry_failed">Ulangi yang gagal saja</string>
+    <string name="library_update_verify_domains">Verifikasi %1$d domain di WebView</string>
 </resources>

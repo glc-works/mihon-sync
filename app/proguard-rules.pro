@@ -83,6 +83,44 @@
 -keepclasseswithmembers class mihon.feature.profile.** {
     kotlinx.serialization.KSerializer serializer(...);
 }
+-keep,includedescriptorclasses class mihon.feature.chapter.**$$serializer { *; }
+-keepclassmembers class mihon.feature.chapter.** {
+    *** Companion;
+}
+-keepclasseswithmembers class mihon.feature.chapter.** {
+    kotlinx.serialization.KSerializer serializer(...);
+}
+-keep,includedescriptorclasses class mihon.feature.library.**$$serializer { *; }
+-keepclassmembers class mihon.feature.library.** {
+    *** Companion;
+}
+-keepclasseswithmembers class mihon.feature.library.** {
+    kotlinx.serialization.KSerializer serializer(...);
+}
+-keep,includedescriptorclasses class mihon.feature.download.**$$serializer { *; }
+-keepclassmembers class mihon.feature.download.** {
+    *** Companion;
+}
+-keepclasseswithmembers class mihon.feature.download.** {
+    kotlinx.serialization.KSerializer serializer(...);
+}
+-keep,includedescriptorclasses class mihon.feature.tracking.**$$serializer { *; }
+-keepclassmembers class mihon.feature.tracking.** {
+    *** Companion;
+}
+-keepclasseswithmembers class mihon.feature.tracking.** {
+    kotlinx.serialization.KSerializer serializer(...);
+}
+-keep,includedescriptorclasses class mihon.feature.migration.**$$serializer { *; }
+-keepclassmembers class mihon.feature.migration.** {
+    *** Companion;
+}
+-keepclasseswithmembers class mihon.feature.migration.** {
+    kotlinx.serialization.KSerializer serializer(...);
+}
+-keep class mihon.feature.download.CbzCompactionWorker {
+    public <init>(android.content.Context, androidx.work.WorkerParameters);
+}
 
 -keep class kotlinx.serialization.**
 -keepclassmembers class kotlinx.serialization.** {

@@ -149,4 +149,12 @@
     <string name="profile_field_sync_id">Sync Namespace ID (optional)</string>
     <string name="profile_field_sync_id_hint">Leave blank to auto-generate, or paste the Sync ID from another device or MSync Web to pair this private vault.</string>
     <string name="profile_field_e2e_clear">Remove saved E2E passphrase (disable encryption)</string>
+    <string name="pref_compact_downloads_cbz">Compact loose downloads to .cbz</string>
+    <string name="pref_compact_downloads_cbz_summary">Crash-safe background archive compaction with ComicInfo.xml &amp; msync.json (keeps loose folders unless delete is enabled)</string>
+    <string name="pref_compact_downloads_dialog_title">Compact loose downloads?</string>
+    <string name="pref_compact_downloads_dialog_body">Each loose chapter folder will be verified into a .cbz.part archive and atomically renamed to .cbz. Existing loose files remain safe if interrupted.</string>
+    <string name="pref_compact_downloads_delete_loose">Delete loose folders after verification</string>
+    <string name="pref_compact_downloads_started">Background CBZ compaction started</string>
+    <string name="library_update_retry_failed">Retry failed only</string>
+    <string name="library_update_verify_domains">Verify %1$d domains in WebView</string>
 </resources>

@@ -24,6 +24,8 @@ enum class SyncOpType {
     EXTENSION_STORE_UPSERT,
     EXTENSION_STORE_DELETE,
     MANGA_MIGRATED,
+    WORK_MERGE,
+    WORK_SPLIT,
 }
 
 @Serializable
@@ -32,6 +34,21 @@ data class SyncMangaRef(
     val url: String,
 ) {
     fun key(): String = "$source|$url"
+}
+
+/**
+ * Optional cross-platform external tracker anchors matching `msync-core::WireExternalIds`.
+ */
+@Serializable
+data class WireExternalIds(
+    val mal: Long? = null,
+    val anilist: Long? = null,
+    val mangaupdates: String? = null,
+    val mangadex: String? = null,
+    val kitsu: Long? = null,
+) {
+    fun isEmpty(): Boolean =
+        mal == null && anilist == null && mangaupdates.isNullOrBlank() && mangadex.isNullOrBlank() && kitsu == null
 }
 
 /**
@@ -45,6 +62,9 @@ data class SyncMangaMetadata(
     val author: String? = null,
     val artist: String? = null,
     val status: Long = 0L,
+    val workId: String? = null,
+    val externalIds: WireExternalIds? = null,
+    val canonicalTags: List<String>? = null,
 )
 
 @Serializable
@@ -95,6 +115,8 @@ data class SyncOperation(
     val targetMangaMeta: SyncMangaMetadata? = null,
     val replaceOld: Boolean? = null,
     val migratedChapters: List<MigratedChapterState>? = null,
+    val targetWorkId: String? = null,
+    val sourceWorkId: String? = null,
 )
 
 @Serializable

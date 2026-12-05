@@ -103,10 +103,11 @@ class SyncEngineEndToEndTest {
         val historyRepo = mockk<HistoryRepositoryImpl>(relaxed = true)
         val categoryRepo = mockk<CategoryRepositoryImpl>(relaxed = true)
         val extRepo = mockk<ExtensionStoreRepositoryImpl>(relaxed = true)
+        val trackRepo = mockk<tachiyomi.data.track.TrackRepositoryImpl>(relaxed = true)
         val storageFactory = mockk<SyncStorageFactory>(relaxed = true)
         val scopeHolder = SyncProfileScopeHolder()
 
-        val recorder = SyncEventRecorder(syncDb, prefs, backgroundScope)
+        val recorder = SyncEventRecorder(syncDb, prefs, backgroundScope, trackRepo)
         val applier = SyncApplier(syncDb, mangaRepo, chapterRepo, historyRepo, categoryRepo, extRepo)
         val engine = SyncEngine(
             syncDb = syncDb,
@@ -120,6 +121,7 @@ class SyncEngineEndToEndTest {
             historyRepository = historyRepo,
             categoryRepository = categoryRepo,
             extensionStoreRepository = extRepo,
+            trackRepository = trackRepo,
             profileScopeHolder = scopeHolder,
         )
         return DeviceNode(

@@ -15,6 +15,7 @@ import kotlinx.coroutines.sync.withLock
 import mihon.core.metro.AppCoroutineScope
 import mihon.sync.config.SyncPreferences
 import mihon.sync.db.SyncStateDatabase
+import mihon.sync.model.CanonicalMetadataMapper
 import mihon.sync.model.MigratedChapterState
 import mihon.sync.model.SyncBackendType
 import mihon.sync.model.SyncChapterMetadata
@@ -23,8 +24,10 @@ import mihon.sync.model.SyncMangaRef
 import mihon.sync.model.SyncOpType
 import mihon.sync.model.SyncOperation
 import mihon.sync.model.TombstoneKind
+import tachiyomi.data.track.TrackRepositoryImpl
 import tachiyomi.domain.chapter.model.Chapter
 import tachiyomi.domain.manga.model.Manga
+import tachiyomi.domain.track.model.Track
 import java.util.UUID
 
 /**
@@ -37,6 +40,7 @@ class SyncEventRecorder(
     private val syncDb: SyncStateDatabase,
     private val preferences: SyncPreferences,
     @AppCoroutineScope private val scope: CoroutineScope,
+    private val trackRepository: TrackRepositoryImpl,
 ) {
     private val debounceMutex = Mutex()
     private val pendingChapterOps = linkedMapOf<String, Pair<SyncOperation, Job>>()
@@ -49,6 +53,21 @@ class SyncEventRecorder(
     private fun nowMs(): Long = System.currentTimeMillis()
 
     private fun nextOpId(): String = UUID.randomUUID().toString()
+
+    private suspend fun toMetaWithTracks(manga: Manga): SyncMangaMetadata {
+        val tracks = if (manga.id > 0L) {
+            try {
+                trackRepository.getTracksByMangaId(manga.id)
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (_: Throwable) {
+                emptyList()
+            }
+        } else {
+            emptyList()
+        }
+        return CanonicalMetadataMapper.toMetadata(manga, tracks)
+    }
 
     suspend fun recordHistoryUpsert(
         manga: Manga,
@@ -64,7 +83,7 @@ class SyncEventRecorder(
             timestamp = nowMs(),
             type = SyncOpType.HISTORY_UPSERT,
             manga = manga.toRef(),
-            mangaMeta = manga.toMeta(),
+            mangaMeta = toMetaWithTracks(manga),
             chapter = chapter.toMeta(),
             readAtMs = readAtMs,
             readDurationMs = readDurationMs,
@@ -117,22 +136,31 @@ class SyncEventRecorder(
     ) {
         if (!isEnabled() || SyncApplyContext.isSuppressed()) return
         val key = chapterKey(manga.source, manga.url, chapter.url)
+        val capturedAt = nowMs()
+        val meta = toMetaWithTracks(manga)
         val op = SyncOperation(
             opId = nextOpId(),
             deviceId = preferences.deviceId(),
-            timestamp = nowMs(),
+            timestamp = capturedAt,
             type = SyncOpType.CHAPTER_PROGRESS,
             manga = manga.toRef(),
-            mangaMeta = manga.toMeta(),
+            mangaMeta = meta,
             chapter = chapter.toMeta(),
             read = chapter.read,
             bookmark = chapter.bookmark,
             lastPageRead = chapter.lastPageRead,
         )
         if (!debounce || chapter.read) {
-            debounceMutex.withLock {
-                pendingChapterOps.remove(key)?.second?.cancel()
+            val superseded = debounceMutex.withLock {
+                val existing = pendingChapterOps[key]
+                if (existing != null && existing.first.timestamp > op.timestamp) {
+                    true
+                } else {
+                    pendingChapterOps.remove(key)?.second?.cancel()
+                    false
+                }
             }
+            if (superseded) return
             syncDb.recordEntityClock(key, op.timestamp)
             syncDb.enqueueOutbox(entityKey = key, operation = op)
             _outboxChanged.tryEmit(Unit)
@@ -140,6 +168,10 @@ class SyncEventRecorder(
         }
 
         debounceMutex.withLock {
+            val existing = pendingChapterOps[key]
+            if (existing != null && existing.first.timestamp > op.timestamp) {
+                return@withLock
+            }
             pendingChapterOps.remove(key)?.second?.cancel()
             val job = scope.launch {
                 delay(CHAPTER_PROGRESS_DEBOUNCE_MS)
@@ -167,7 +199,7 @@ class SyncEventRecorder(
             timestamp = now,
             type = SyncOpType.MANGA_FAVORITE,
             manga = ref,
-            mangaMeta = manga.toMeta(),
+            mangaMeta = toMetaWithTracks(manga),
             favorite = favorite,
             favoriteAtMs = favoriteAtMs,
         )
@@ -185,7 +217,7 @@ class SyncEventRecorder(
             timestamp = nowMs(),
             type = SyncOpType.MANGA_CATEGORIES,
             manga = ref,
-            mangaMeta = manga.toMeta(),
+            mangaMeta = toMetaWithTracks(manga),
             categoryNames = categoryNames,
         )
         syncDb.recordEntityClock(key, op.timestamp)
@@ -299,7 +331,7 @@ class SyncEventRecorder(
             type = SyncOpType.MANGA_MIGRATED,
             manga = oldRef,
             targetManga = newManga.toRef(),
-            targetMangaMeta = newManga.toMeta(),
+            targetMangaMeta = toMetaWithTracks(newManga),
             replaceOld = replaceOld,
             favoriteAtMs = favoriteAtMs,
             categoryNames = categoryNames,
@@ -346,13 +378,8 @@ class SyncEventRecorder(
 
         fun Manga.toRef() = SyncMangaRef(source = source, url = url)
 
-        fun Manga.toMeta() = SyncMangaMetadata(
-            title = title,
-            thumbnailUrl = thumbnailUrl,
-            author = author,
-            artist = artist,
-            status = status,
-        )
+        fun Manga.toMeta(tracks: List<Track> = emptyList()) =
+            CanonicalMetadataMapper.toMetadata(this, tracks)
 
         fun Chapter.toMeta() = SyncChapterMetadata(
             url = url,

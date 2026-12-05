@@ -11,6 +11,9 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import logcat.LogPriority
+import mihon.feature.profile.ProfileManager
+import mihon.feature.tracking.PendingTrackerUpdate
+import mihon.feature.tracking.TrackerSyncOutbox
 import tachiyomi.core.common.util.system.logcat
 import tachiyomi.domain.track.interactor.GetTracks
 import tachiyomi.domain.track.interactor.UpsertTrack
@@ -21,10 +24,23 @@ class TrackChapter(
     private val trackerManager: TrackerManager,
     private val upsertTrack: UpsertTrack,
     private val delayedTrackingStore: DelayedTrackingStore,
+    private val trackerSyncOutbox: TrackerSyncOutbox,
+    private val profileManager: ProfileManager,
 ) {
 
-    suspend fun await(context: Context, mangaId: Long, chapterNumber: Double, setupJobOnFailure: Boolean = true) {
+    suspend fun await(
+        context: Context,
+        mangaId: Long,
+        chapterNumber: Double,
+        setupJobOnFailure: Boolean = true,
+        expectedProfileId: String? = null,
+    ) {
         coroutineScope {
+            val activeProfileId = profileManager.activeProfile.profileId
+            if (expectedProfileId != null && activeProfileId != expectedProfileId) {
+                return@coroutineScope
+            }
+            val targetProfileId = expectedProfileId ?: activeProfileId
             val tracks = getTracks.await(mangaId)
             if (tracks.isEmpty()) return@coroutineScope
 
@@ -36,15 +52,38 @@ class TrackChapter(
 
                 async {
                     runCatching {
+                        if (profileManager.activeProfile.profileId != targetProfileId) {
+                            return@runCatching
+                        }
                         try {
                             val updatedTrack = service.refresh(track.toDbTrack())
                                 .toDomainTrack(idRequired = true)!!
                                 .copy(lastChapterRead = chapterNumber)
+                            if (profileManager.activeProfile.profileId != targetProfileId) {
+                                return@runCatching
+                            }
                             service.update(updatedTrack.toDbTrack(), true)
                             upsertTrack.await(updatedTrack)
                             delayedTrackingStore.remove(track.id)
+                            trackerSyncOutbox.removeIfCovered(
+                                profileId = targetProfileId,
+                                mangaId = mangaId,
+                                trackerId = track.trackerId,
+                                coveredChapterNumber = chapterNumber,
+                            )
                         } catch (e: Exception) {
-                            delayedTrackingStore.add(track.id, chapterNumber)
+                            trackerSyncOutbox.enqueue(
+                                PendingTrackerUpdate(
+                                    profileId = targetProfileId,
+                                    mangaId = mangaId,
+                                    trackerId = track.trackerId,
+                                    trackId = track.id,
+                                    lastChapterRead = chapterNumber,
+                                    status = track.status,
+                                    score = track.score,
+                                    updatedAtMs = System.currentTimeMillis(),
+                                ),
+                            )
                             if (setupJobOnFailure) {
                                 DelayedTrackingUpdateWorker.setupTask(context)
                             }

@@ -104,6 +104,12 @@ class LibraryUpdateWorker(private val context: Context, workerParams: WorkerPara
 
     @Inject private lateinit var notifier: LibraryUpdateNotifier
 
+    // FORK -->
+    @Inject private lateinit var diagnosticsStore: mihon.feature.library.LibraryUpdateDiagnosticsStore
+
+    @Inject private lateinit var domainVerificationQueue: mihon.feature.library.DomainVerificationQueue
+    // <-- FORK
+
     private var mangaToUpdate: List<LibraryManga> = mutableListOf()
 
     override suspend fun doWork(): Result {
@@ -128,7 +134,13 @@ class LibraryUpdateWorker(private val context: Context, workerParams: WorkerPara
         libraryPreferences.lastUpdatedTimestamp.set(Clock.System.now().toEpochMilliseconds())
 
         val categoryId = inputData.getLong(KEY_CATEGORY, -1L)
-        addMangaToQueue(categoryId)
+        val retryBatchId = inputData.getString(KEY_RETRY_BATCH_ID)
+        val targetedMangaIds = if (!retryBatchId.isNullOrBlank()) {
+            diagnosticsStore.consumeRetryBatch(retryBatchId)
+        } else {
+            inputData.getLongArray(KEY_MANGA_IDS)?.toSet().orEmpty()
+        }
+        addMangaToQueue(categoryId, targetedMangaIds)
 
         return withContext(Dispatchers.IO) {
             try {
@@ -164,9 +176,21 @@ class LibraryUpdateWorker(private val context: Context, workerParams: WorkerPara
      * Adds list of manga to be updated.
      *
      * @param categoryId the ID of the category to update, or -1 if no category specified.
+     * @param targetedMangaIds optional non-empty set of manga IDs for "Retry Failed Only" runs.
      */
-    private suspend fun addMangaToQueue(categoryId: Long) {
+    private suspend fun addMangaToQueue(
+        categoryId: Long,
+        targetedMangaIds: Set<Long> = emptySet(),
+    ) {
         val libraryManga = getLibraryManga.await()
+
+        if (targetedMangaIds.isNotEmpty()) {
+            mangaToUpdate = libraryManga
+                .filter { it.manga.id in targetedMangaIds }
+                .sortedBy { it.manga.title }
+            notifier.showQueueSizeWarningNotificationIfNeeded(mangaToUpdate)
+            return
+        }
 
         val listToUpdate = if (categoryId != -1L) {
             libraryManga.filter { categoryId in it.categories }
@@ -257,6 +281,11 @@ class LibraryUpdateWorker(private val context: Context, workerParams: WorkerPara
         val hasDownloads = AtomicBoolean(false)
         val timeZone = TimeZone.currentSystemDefault()
         val fetchWindow = fetchInterval.getWindow(Clock.System.now().toLocalDateTime(timeZone).date, timeZone)
+        // FORK -->
+        val circuitBreaker = mihon.feature.library.SourceCircuitBreaker()
+        val diagnosticsRecorder = mihon.feature.library.LibraryUpdateRunRecorder()
+        val challengeTrippedSources = java.util.concurrent.ConcurrentHashMap<Long, String>()
+        // <-- FORK
 
         coroutineScope {
             mangaToUpdate.groupBy { it.manga.source }.values
@@ -272,6 +301,33 @@ class LibraryUpdateWorker(private val context: Context, workerParams: WorkerPara
                                 if (getManga.await(manga.id)?.favorite != true) {
                                     return@forEach
                                 }
+
+                                // FORK -->
+                                val source = sourceManager.getOrStub(manga.source)
+                                if (circuitBreaker.isOpen(manga.source)) {
+                                    diagnosticsRecorder.recordFailure(
+                                        sourceId = manga.source,
+                                        sourceName = source.name,
+                                        mangaId = manga.id,
+                                        category = mihon.feature.library.UpdateFailureCategory.CIRCUIT_OPEN,
+                                        circuitTripped = true,
+                                    )
+                                    challengeTrippedSources[manga.source]?.let { sampleUrl ->
+                                        domainVerificationQueue.enqueue(
+                                            sourceId = manga.source,
+                                            sourceName = source.name,
+                                            url = sampleUrl,
+                                            mangaId = manga.id,
+                                            mangaTitle = manga.title,
+                                        )
+                                    }
+                                    failedUpdates.add(
+                                        manga to "Skipped: ${source.name} paused after consecutive failures",
+                                    )
+                                    progressCount.incrementAndFetch()
+                                    return@forEach
+                                }
+                                // <-- FORK
 
                                 withUpdateNotification(
                                     currentlyUpdatingManga,
@@ -298,7 +354,43 @@ class LibraryUpdateWorker(private val context: Context, workerParams: WorkerPara
                                             // Convert to the manga that contains new chapters
                                             newUpdates.add(manga to newChapters.toTypedArray())
                                         }
+
+                                        // FORK -->
+                                        circuitBreaker.recordSuccess(manga.source)
+                                        diagnosticsRecorder.recordSuccess(
+                                            sourceId = manga.source,
+                                            sourceName = source.name,
+                                            hasNewChapters = newChapters.isNotEmpty(),
+                                        )
+                                        // <-- FORK
                                     } catch (e: Throwable) {
+                                        // FORK -->
+                                        val category = mihon.feature.library.UpdateErrorClassifier.classify(e)
+                                        val tripped = circuitBreaker.recordFailure(manga.source, category)
+                                        diagnosticsRecorder.recordFailure(
+                                            sourceId = manga.source,
+                                            sourceName = source.name,
+                                            mangaId = manga.id,
+                                            category = category,
+                                            circuitTripped = tripped,
+                                        )
+                                        if (category ==
+                                            mihon.feature.library.UpdateFailureCategory.CHALLENGE_REQUIRED
+                                        ) {
+                                            val httpSource = source as? eu.kanade.tachiyomi.source.online.HttpSource
+                                            val sampleUrl = httpSource?.baseUrl?.takeIf { it.isNotBlank() } ?: manga.url
+                                            if (tripped) {
+                                                challengeTrippedSources[manga.source] = sampleUrl
+                                            }
+                                            domainVerificationQueue.enqueue(
+                                                sourceId = manga.source,
+                                                sourceName = source.name,
+                                                url = sampleUrl,
+                                                mangaId = manga.id,
+                                                mangaTitle = manga.title,
+                                            )
+                                        }
+                                        // <-- FORK
                                         val errorMessage = when (e) {
                                             is NoChaptersException -> context.stringResource(
                                                 MR.strings.no_chapters_error,
@@ -319,6 +411,11 @@ class LibraryUpdateWorker(private val context: Context, workerParams: WorkerPara
                 .awaitAll()
         }
 
+        // FORK -->
+        val summary = diagnosticsRecorder.buildSummary()
+        diagnosticsStore.publish(summary)
+        // <-- FORK
+
         notifier.cancelProgressNotification()
 
         if (newUpdates.isNotEmpty()) {
@@ -329,7 +426,7 @@ class LibraryUpdateWorker(private val context: Context, workerParams: WorkerPara
         }
 
         if (failedUpdates.isNotEmpty()) {
-            val errorFile = writeErrorFile(failedUpdates)
+            val errorFile = writeErrorFile(failedUpdates, summary)
             notifier.showUpdateErrorNotification(
                 failedUpdates.size,
                 errorFile.getUriCompat(context),
@@ -395,12 +492,20 @@ class LibraryUpdateWorker(private val context: Context, workerParams: WorkerPara
     /**
      * Writes basic file of update errors to cache dir.
      */
-    private suspend fun writeErrorFile(errors: List<Pair<Manga, String?>>): File {
+    private suspend fun writeErrorFile(
+        errors: List<Pair<Manga, String?>>,
+        summary: mihon.feature.library.LibraryUpdateRunSummary? = null,
+    ): File {
         try {
             if (errors.isNotEmpty()) {
                 val file = context.createFileInCacheDir("mihon_update_errors.txt")
                 file.bufferedWriter().use { out ->
                     out.write(context.stringResource(MR.strings.library_errors_help, ERROR_LOG_HELP_URL) + "\n\n")
+                    // FORK -->
+                    if (summary != null) {
+                        out.write("Summary: ${summary.formatConciseSummary()}\n\n")
+                    }
+                    // <-- FORK
                     // Error file format:
                     // ! Error
                     //   # Source
@@ -429,6 +534,8 @@ class LibraryUpdateWorker(private val context: Context, workerParams: WorkerPara
 
         // FORK -->
         private const val ERROR_LOG_HELP_URL = "https://glc-works.github.io/mihon-sync/#faq"
+        private const val KEY_MANGA_IDS = "manga_ids"
+        private const val KEY_RETRY_BATCH_ID = "retry_batch_id"
         // <-- FORK
 
         private const val MANGA_PER_SOURCE_QUEUE_WARNING_THRESHOLD = 60
@@ -511,6 +618,32 @@ class LibraryUpdateWorker(private val context: Context, workerParams: WorkerPara
 
             return true
         }
+
+        // FORK -->
+        suspend fun startRetryFailed(
+            workManager: WorkManager,
+            diagnosticsStore: mihon.feature.library.LibraryUpdateDiagnosticsStore,
+            mangaIds: List<Long>,
+        ): Boolean {
+            val distinct = mangaIds.distinct()
+            if (distinct.isEmpty() || workManager.isRunning(TAG)) {
+                return false
+            }
+
+            val batchId = diagnosticsStore.stageRetryBatch(distinct)
+            val inputData = workDataOf(
+                KEY_RETRY_BATCH_ID to batchId,
+            )
+            val request = OneTimeWorkRequestBuilder<LibraryUpdateWorker>()
+                .addTag(TAG)
+                .addTag(WORK_NAME_MANUAL)
+                .setInputData(inputData)
+                .build()
+            workManager.enqueueUniqueWork(WORK_NAME_MANUAL, ExistingWorkPolicy.KEEP, request)
+
+            return true
+        }
+        // <-- FORK
 
         suspend fun stop(context: Context) {
             val workManager = context.workManager
