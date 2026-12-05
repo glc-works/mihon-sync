@@ -36,6 +36,67 @@ data object SettingsDownloadScreen : SearchableSettings {
         val allCategories by getCategories.subscribe().collectAsState(initial = emptyList())
 
         val downloadPreferences = remember { context.appGraph.downloadPreferences }
+        // FORK -->
+        var showCompactDialog by rememberSaveable { mutableStateOf(false) }
+        var deleteLooseAfterCompact by rememberSaveable { mutableStateOf(false) }
+        if (showCompactDialog) {
+            androidx.compose.material3.AlertDialog(
+                onDismissRequest = { showCompactDialog = false },
+                title = {
+                    androidx.compose.material3.Text(
+                        androidx.compose.ui.res.stringResource(
+                            mihon.i18n.fork.R.string.pref_compact_downloads_dialog_title,
+                        ),
+                    )
+                },
+                text = {
+                    androidx.compose.foundation.layout.Column {
+                        androidx.compose.material3.Text(
+                            androidx.compose.ui.res.stringResource(
+                                mihon.i18n.fork.R.string.pref_compact_downloads_dialog_body,
+                            ),
+                        )
+                        androidx.compose.foundation.layout.Row(
+                            verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+                        ) {
+                            androidx.compose.material3.Checkbox(
+                                checked = deleteLooseAfterCompact,
+                                onCheckedChange = { deleteLooseAfterCompact = it },
+                            )
+                            androidx.compose.material3.Text(
+                                androidx.compose.ui.res.stringResource(
+                                    mihon.i18n.fork.R.string.pref_compact_downloads_delete_loose,
+                                ),
+                            )
+                        }
+                    }
+                },
+                confirmButton = {
+                    androidx.compose.material3.TextButton(
+                        onClick = {
+                            mihon.feature.download.CbzCompactionWorker.enqueue(
+                                context = context,
+                                deleteSource = deleteLooseAfterCompact,
+                            )
+                            android.widget.Toast.makeText(
+                                context,
+                                context.getString(mihon.i18n.fork.R.string.pref_compact_downloads_started),
+                                android.widget.Toast.LENGTH_SHORT,
+                            ).show()
+                            showCompactDialog = false
+                        },
+                    ) {
+                        androidx.compose.material3.Text(stringResource(MR.strings.action_ok))
+                    }
+                },
+                dismissButton = {
+                    androidx.compose.material3.TextButton(onClick = { showCompactDialog = false }) {
+                        androidx.compose.material3.Text(stringResource(MR.strings.action_cancel))
+                    }
+                },
+            )
+        }
+        // <-- FORK
         return listOf(
             Preference.PreferenceItem.SwitchPreference(
                 preference = downloadPreferences.downloadOnlyOverWifi,
@@ -45,6 +106,15 @@ data object SettingsDownloadScreen : SearchableSettings {
                 preference = downloadPreferences.saveChaptersAsCBZ,
                 title = stringResource(MR.strings.save_chapter_as_cbz),
             ),
+            // FORK -->
+            Preference.PreferenceItem.TextPreference(
+                title = androidx.compose.ui.res.stringResource(mihon.i18n.fork.R.string.pref_compact_downloads_cbz),
+                subtitle = androidx.compose.ui.res.stringResource(
+                    mihon.i18n.fork.R.string.pref_compact_downloads_cbz_summary,
+                ),
+                onClick = { showCompactDialog = true },
+            ),
+            // <-- FORK
             Preference.PreferenceItem.SliderPreference(
                 preference = downloadPreferences.parallelSourceLimit,
                 valueRange = 1..10,

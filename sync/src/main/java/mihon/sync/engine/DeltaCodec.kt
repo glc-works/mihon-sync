@@ -25,11 +25,18 @@ object DeltaCodec {
         return out.toByteArray()
     }
 
+    private const val MAX_DECOMPRESSED_BYTES = 64L * 1024L * 1024L
+
     fun decodeGzipJsonl(bytes: ByteArray, json: Json): List<SyncOperation> {
         if (bytes.isEmpty()) return emptyList()
         val result = mutableListOf<SyncOperation>()
+        var totalChars = 0L
         GZIPInputStream(ByteArrayInputStream(bytes)).bufferedReader(Charsets.UTF_8).useLines { lines ->
             for (line in lines) {
+                totalChars += line.length + 1L
+                require(totalChars <= MAX_DECOMPRESSED_BYTES) {
+                    "Decompressed sync payload exceeds safety limit"
+                }
                 val trimmed = line.trim()
                 if (trimmed.isEmpty()) continue
                 result += json.decodeFromString(SyncOperation.serializer(), trimmed)
@@ -115,6 +122,14 @@ object DeltaCodec {
                         latestByKey.remove("fav:$oldKey")
                     }
                     latestByKey["migrated:$oldKey->${op.targetManga?.key()}"] = op
+                }
+                SyncOpType.WORK_MERGE -> {
+                    val key = "work_link:${op.manga?.key() ?: op.sourceWorkId}"
+                    latestByKey[key] = op
+                }
+                SyncOpType.WORK_SPLIT -> {
+                    val key = "work_link:${op.manga?.key() ?: op.sourceWorkId}"
+                    latestByKey[key] = op
                 }
             }
         }

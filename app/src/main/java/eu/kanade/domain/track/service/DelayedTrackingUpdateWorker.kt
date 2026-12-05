@@ -17,6 +17,9 @@ import kotlinx.coroutines.withContext
 import logcat.LogPriority
 import mihon.app.di.AppGraph
 import mihon.core.metro.metroGraph
+import mihon.feature.profile.DEFAULT_PROFILE_ID
+import mihon.feature.profile.ProfileManager
+import mihon.feature.tracking.TrackerSyncOutbox
 import tachiyomi.core.common.util.system.logcat
 import tachiyomi.domain.track.interactor.GetTracks
 import java.util.concurrent.TimeUnit
@@ -32,31 +35,60 @@ class DelayedTrackingUpdateWorker(private val context: Context, workerParams: Wo
 
     @Inject lateinit var delayedTrackingStore: DelayedTrackingStore
 
+    // FORK -->
+    @Inject lateinit var trackerSyncOutbox: TrackerSyncOutbox
+
+    @Inject lateinit var profileManager: ProfileManager
+    // <-- FORK
+
     override suspend fun doWork(): Result {
         graph.inject(this)
 
-        if (runAttemptCount > 3) {
+        if (runAttemptCount > 5) {
             return Result.failure()
         }
 
+        val activeProfileId = profileManager.activeProfile.profileId
+
         withContext(Dispatchers.IO) {
-            delayedTrackingStore.getItems()
-                .mapNotNull {
-                    val track = getTracks.awaitOne(it.trackId)
-                    if (track == null) {
-                        delayedTrackingStore.remove(it.trackId)
-                    }
-                    track?.copy(lastChapterRead = it.lastChapterRead.toDouble())
+            // FORK -->
+            // 1. Flush persistent outbox strictly scoped to the currently active/unlocked profile.
+            val pendingForProfile = trackerSyncOutbox.getPendingForProfile(activeProfileId)
+            for (item in pendingForProfile) {
+                val track = getTracks.awaitOne(item.trackId)
+                if (track == null) {
+                    trackerSyncOutbox.remove(activeProfileId, item.mangaId, item.trackerId)
+                    continue
                 }
-                .forEach { track ->
-                    logcat(LogPriority.DEBUG) {
-                        "Updating delayed track item: ${track.mangaId}, last chapter read: ${track.lastChapterRead}"
-                    }
-                    trackChapter.await(context, track.mangaId, track.lastChapterRead, setupJobOnFailure = false)
+                logcat(LogPriority.DEBUG) {
+                    "Flushing outbox tracker update for profile=$activeProfileId manga=${item.mangaId} ch=${item.lastChapterRead}"
                 }
+                trackChapter.await(context, item.mangaId, item.lastChapterRead, setupJobOnFailure = false)
+            }
+            // <-- FORK
+
+            // 2. Drain legacy DelayedTrackingStore entries only on the default profile.
+            if (activeProfileId == DEFAULT_PROFILE_ID) {
+                delayedTrackingStore.getItems()
+                    .mapNotNull {
+                        val track = getTracks.awaitOne(it.trackId)
+                        if (track == null) {
+                            delayedTrackingStore.remove(it.trackId)
+                        }
+                        track?.copy(lastChapterRead = it.lastChapterRead.toDouble())
+                    }
+                    .forEach { track ->
+                        logcat(LogPriority.DEBUG) {
+                            "Updating legacy delayed track item: ${track.mangaId}, last chapter read: ${track.lastChapterRead}"
+                        }
+                        trackChapter.await(context, track.mangaId, track.lastChapterRead, setupJobOnFailure = false)
+                    }
+            }
         }
 
-        return if (delayedTrackingStore.getItems().isEmpty()) Result.success() else Result.retry()
+        val remainingForActive = trackerSyncOutbox.pendingCountForProfile(activeProfileId) +
+            if (activeProfileId == DEFAULT_PROFILE_ID) delayedTrackingStore.getItems().size else 0
+        return if (remainingForActive == 0) Result.success() else Result.retry()
     }
 
     companion object {

@@ -84,6 +84,7 @@ interface AppGraph : ViewModelGraph, SyncWorkerInjector {
 
     // FORK -->
     fun inject(syncOAuthCallbackActivity: SyncOAuthCallbackActivity)
+    fun inject(cbzCompactionWorker: mihon.feature.download.CbzCompactionWorker)
     // <-- FORK
 
     val context: Context
@@ -109,6 +110,11 @@ interface AppGraph : ViewModelGraph, SyncWorkerInjector {
     val syncCoordinator: SyncCoordinator
     val syncProfileScopeHolder: SyncProfileScopeHolder
     val profileManager: ProfileManager
+    val libraryUpdateDiagnosticsStore: mihon.feature.library.LibraryUpdateDiagnosticsStore
+    val domainVerificationQueue: mihon.feature.library.DomainVerificationQueue
+    val trackerSyncOutbox: mihon.feature.tracking.TrackerSyncOutbox
+    val chapterDeduplicationPreferences: mihon.feature.chapter.ChapterDeduplicationPreferences
+    val fallbackSourceBindingStore: mihon.feature.migration.FallbackSourceBindingStore
     // <-- FORK
 
     val crashLogUtil: CrashLogUtil

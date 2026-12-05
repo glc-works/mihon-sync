@@ -11,6 +11,9 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import logcat.LogPriority
+import mihon.feature.profile.ProfileManager
+import mihon.feature.tracking.PendingTrackerUpdate
+import mihon.feature.tracking.TrackerSyncOutbox
 import tachiyomi.core.common.util.system.logcat
 import tachiyomi.domain.track.interactor.GetTracks
 import tachiyomi.domain.track.interactor.UpsertTrack
@@ -21,12 +24,15 @@ class TrackChapter(
     private val trackerManager: TrackerManager,
     private val upsertTrack: UpsertTrack,
     private val delayedTrackingStore: DelayedTrackingStore,
+    private val trackerSyncOutbox: TrackerSyncOutbox,
+    private val profileManager: ProfileManager,
 ) {
 
     suspend fun await(context: Context, mangaId: Long, chapterNumber: Double, setupJobOnFailure: Boolean = true) {
         coroutineScope {
             val tracks = getTracks.await(mangaId)
             if (tracks.isEmpty()) return@coroutineScope
+            val activeProfileId = profileManager.activeProfile.profileId
 
             tracks.mapNotNull { track ->
                 val service = trackerManager.get(track.trackerId)
@@ -43,8 +49,20 @@ class TrackChapter(
                             service.update(updatedTrack.toDbTrack(), true)
                             upsertTrack.await(updatedTrack)
                             delayedTrackingStore.remove(track.id)
+                            trackerSyncOutbox.remove(activeProfileId, mangaId, track.trackerId)
                         } catch (e: Exception) {
-                            delayedTrackingStore.add(track.id, chapterNumber)
+                            trackerSyncOutbox.enqueue(
+                                PendingTrackerUpdate(
+                                    profileId = activeProfileId,
+                                    mangaId = mangaId,
+                                    trackerId = track.trackerId,
+                                    trackId = track.id,
+                                    lastChapterRead = chapterNumber,
+                                    status = track.status,
+                                    score = track.score,
+                                    updatedAtMs = System.currentTimeMillis(),
+                                ),
+                            )
                             if (setupJobOnFailure) {
                                 DelayedTrackingUpdateWorker.setupTask(context)
                             }

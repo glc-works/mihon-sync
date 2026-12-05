@@ -107,6 +107,17 @@ class SyncApplier(
             SyncOpType.EXTENSION_STORE_UPSERT -> applyExtensionStoreUpsert(op)
             SyncOpType.EXTENSION_STORE_DELETE -> applyExtensionStoreDelete(op)
             SyncOpType.MANGA_MIGRATED -> applyMangaMigrated(op, cache)
+            SyncOpType.WORK_MERGE -> applyWorkMergeOrSplit(op, "work_merge")
+            SyncOpType.WORK_SPLIT -> applyWorkMergeOrSplit(op, "work_split")
+        }
+    }
+
+    private suspend fun applyWorkMergeOrSplit(op: SyncOperation, prefix: String) {
+        val mangaKey = op.manga?.key() ?: op.sourceWorkId ?: return
+        val clockKey = "$prefix:$mangaKey"
+        val lastTs = syncDb.getEntityClock(clockKey)
+        if (lastTs == null || op.timestamp >= lastTs) {
+            syncDb.recordEntityClock(clockKey, op.timestamp)
         }
     }
 

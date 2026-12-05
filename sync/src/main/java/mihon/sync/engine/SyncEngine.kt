@@ -29,6 +29,7 @@ import tachiyomi.data.category.CategoryRepositoryImpl
 import tachiyomi.data.chapter.ChapterRepositoryImpl
 import tachiyomi.data.history.HistoryRepositoryImpl
 import tachiyomi.data.manga.MangaRepositoryImpl
+import tachiyomi.data.track.TrackRepositoryImpl
 import java.security.GeneralSecurityException
 import java.util.UUID
 
@@ -64,6 +65,7 @@ class SyncEngine(
     private val historyRepository: HistoryRepositoryImpl,
     private val categoryRepository: CategoryRepositoryImpl,
     private val extensionStoreRepository: ExtensionStoreRepositoryImpl,
+    private val trackRepository: TrackRepositoryImpl,
     private val profileScopeHolder: SyncProfileScopeHolder = SyncProfileScopeHolder(),
 ) {
     private val syncMutex = Mutex()
@@ -729,6 +731,11 @@ class SyncEngine(
                 putAll(categoryRepository.getCategoriesByMangaIds(chunk))
             }
         }
+        val tracksByManga = buildMap {
+            for (chunk in favorites.map { it.id }.chunked(SQLITE_IN_CHUNK_SIZE)) {
+                putAll(runCatching { trackRepository.getTracksByMangaIds(chunk) }.getOrDefault(emptyMap()))
+            }
+        }
         val trackedMangas = linkedMapOf<Long, tachiyomi.domain.manga.model.Manga>()
         for (manga in favorites) {
             val mangaCats = catsByManga[manga.id].orEmpty()
@@ -736,13 +743,14 @@ class SyncEngine(
             if (!scope.isMangaInScope(catIds)) continue
             trackedMangas[manga.id] = manga
             val ref = manga.toRef()
+            val meta = manga.toMeta(tracksByManga[manga.id].orEmpty())
             out += "fav:${ref.key()}" to SyncOperation(
                 opId = UUID.randomUUID().toString(),
                 deviceId = deviceId,
                 timestamp = manga.favoriteAt?.toEpochMilliseconds() ?: now,
                 type = SyncOpType.MANGA_FAVORITE,
                 manga = ref,
-                mangaMeta = manga.toMeta(),
+                mangaMeta = meta,
                 favorite = true,
                 favoriteAtMs = manga.favoriteAt?.toEpochMilliseconds() ?: now,
             )
@@ -754,7 +762,7 @@ class SyncEngine(
                     timestamp = now,
                     type = SyncOpType.MANGA_CATEGORIES,
                     manga = ref,
-                    mangaMeta = manga.toMeta(),
+                    mangaMeta = meta,
                     categoryNames = names,
                 )
             }
@@ -772,11 +780,12 @@ class SyncEngine(
         for (chunk in mangaIds.chunked(SQLITE_IN_CHUNK_SIZE)) {
             val chaptersByManga = chapterRepository.getChaptersByMangaIds(chunk)
             val historiesByManga = historyRepository.getHistoryByMangaIds(chunk)
+            val chunkTracks = runCatching { trackRepository.getTracksByMangaIds(chunk) }.getOrDefault(emptyMap())
 
             for (mangaId in chunk) {
                 val manga = trackedMangas[mangaId] ?: continue
                 val ref = manga.toRef()
-                val meta = manga.toMeta()
+                val meta = manga.toMeta(tracksByManga[mangaId] ?: chunkTracks[mangaId].orEmpty())
                 val chapters = chaptersByManga[mangaId].orEmpty()
                 val chaptersById = chapters.associateBy { it.id }
 
