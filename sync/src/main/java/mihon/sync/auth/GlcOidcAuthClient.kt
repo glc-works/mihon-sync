@@ -58,11 +58,11 @@ class GlcOidcAuthClient(
     private val redirectUri = "${context.packageName}:/oauth/callback"
 
     fun beginAuthorization(): Result<String> {
-        val clientId = preferences.glcClientId.get().trim().ifEmpty { SyncPreferences.DEFAULT_GLC_CLIENT_ID }
+        val clientId = SyncPreferences.DEFAULT_GLC_CLIENT_ID.trim()
         if (clientId.isEmpty()) {
             return Result.failure(IllegalStateException("GLC OIDC Client ID is not configured"))
         }
-        val issuer = preferences.glcIssuerUrl.get().trim().ifEmpty { SyncPreferences.DEFAULT_GLC_ISSUER }
+        val issuer = SyncPreferences.DEFAULT_GLC_ISSUER.trim()
         val session = PkceHelper.generateSession()
         preferences.pendingOidcState.set(session.state)
         preferences.pendingOidcVerifier.set(session.codeVerifier)
@@ -95,8 +95,8 @@ class GlcOidcAuthClient(
             return@withContext GlcPairingResult.Error("Invalid or expired OIDC callback state")
         }
 
-        val issuer = preferences.glcIssuerUrl.get().trim().ifEmpty { SyncPreferences.DEFAULT_GLC_ISSUER }.trimEnd('/')
-        val clientId = preferences.glcClientId.get().trim().ifEmpty { SyncPreferences.DEFAULT_GLC_CLIENT_ID }
+        val issuer = SyncPreferences.DEFAULT_GLC_ISSUER.trim().trimEnd('/')
+        val clientId = SyncPreferences.DEFAULT_GLC_CLIENT_ID.trim()
         val form = FormBody.Builder()
             .add("grant_type", "authorization_code")
             .add("client_id", clientId)
@@ -139,9 +139,7 @@ class GlcOidcAuthClient(
         mailbox: String?,
         appVersion: String,
     ): GlcPairingResult = withContext(Dispatchers.IO) {
-        val panelUrl = preferences.glcPanelUrl.get().trim().ifEmpty {
-            SyncPreferences.DEFAULT_GLC_PANEL_URL
-        }.trimEnd('/')
+        val panelUrl = SyncPreferences.DEFAULT_GLC_PANEL_URL.trim().trimEnd('/')
         val payload = json.encodeToString(
             DrivePairRequest.serializer(),
             DrivePairRequest(
@@ -167,6 +165,7 @@ class GlcOidcAuthClient(
                         val displayLabel = paired.email?.takeIf { it.isNotBlank() } ?: paired.username
                         preferences.webdavUrl.set(paired.webdavUrl)
                         preferences.webdavUsername.set(paired.username)
+                        preferences.remotePrefix.set(SyncPreferences.DEFAULT_PREFIX)
                         preferences.glcSub.set(paired.sub)
                         preferences.accountLabel.set(displayLabel)
                         preferences.backendType.set(SyncBackendType.GLC_DRIVE)
@@ -222,9 +221,7 @@ class GlcOidcAuthClient(
 
     suspend fun revokeCurrentDevice() = withContext(Dispatchers.IO) {
         val token = credentialStore.getSecret(SyncCredentialStore.KEY_WEBDAV_PASSWORD) ?: return@withContext
-        val panelUrl = preferences.glcPanelUrl.get().trim().ifEmpty {
-            SyncPreferences.DEFAULT_GLC_PANEL_URL
-        }.trimEnd('/')
+        val panelUrl = SyncPreferences.DEFAULT_GLC_PANEL_URL.trim().trimEnd('/')
         val request = Request.Builder()
             .url("$panelUrl/api/drive/devices/current")
             .header("Authorization", "Bearer $token")

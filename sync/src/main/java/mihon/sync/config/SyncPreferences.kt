@@ -41,10 +41,8 @@ class SyncPreferences(
 
     val lastSyncAtMs = preferenceStore.getLong("sync_last_sync_at_ms", 0L)
 
-    // GLC Account OIDC + Drive Bridge defaults
-    val glcIssuerUrl = preferenceStore.getString("sync_glc_issuer_url", DEFAULT_GLC_ISSUER)
-    val glcPanelUrl = preferenceStore.getString("sync_glc_panel_url", DEFAULT_GLC_PANEL_URL)
-    val glcClientId = preferenceStore.getString("sync_glc_client_id", DEFAULT_GLC_CLIENT_ID)
+    val huaweiBgTipDismissed = preferenceStore.getBoolean("sync_huawei_bg_tip_dismissed", false)
+
     val glcSub = preferenceStore.getString("sync_glc_sub", "")
 
     // WebDAV settings (shared by GLC Drive and Custom WebDAV)
@@ -63,9 +61,9 @@ class SyncPreferences(
     val pendingOidcVerifier = preferenceStore.getString("sync_oidc_pending_verifier", "")
 
     companion object {
-        const val DEFAULT_PREFIX = "MihonSync"
-        const val DEFAULT_GLC_ISSUER = "https://account.glcode.id"
-        const val DEFAULT_GLC_PANEL_URL = "https://panel.glcode.id"
-        const val DEFAULT_GLC_CLIENT_ID = "efd3f074-59f4-438c-baa0-c29c6ef71fcf"
+        val DEFAULT_PREFIX: String = mihon.sync.BuildConfig.GLC_REMOTE_PREFIX
+        val DEFAULT_GLC_ISSUER: String = mihon.sync.BuildConfig.GLC_OIDC_ISSUER
+        val DEFAULT_GLC_PANEL_URL: String = mihon.sync.BuildConfig.GLC_PANEL_URL
+        val DEFAULT_GLC_CLIENT_ID: String = mihon.sync.BuildConfig.GLC_OIDC_CLIENT_ID
     }
 }

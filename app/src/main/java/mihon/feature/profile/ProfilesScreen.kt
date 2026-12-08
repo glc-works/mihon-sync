@@ -5,6 +5,7 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.content.ContextWrapper
 import android.widget.Toast
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -844,15 +845,28 @@ private fun ProfileEditorDialog(
                 )
 
                 if (existing == null) {
-                    OutlinedTextField(
-                        value = customProfileId,
-                        onValueChange = { customProfileId = it },
-                        label = { Text(stringResource(ForkR.string.profile_field_sync_id)) },
-                        supportingText = { Text(stringResource(ForkR.string.profile_field_sync_id_hint)) },
-                        singleLine = true,
+                    var showSyncIdField by remember { mutableStateOf(false) }
+                    TextButton(
+                        onClick = { showSyncIdField = !showSyncIdField },
                         enabled = !isSaving,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
+                        contentPadding = PaddingValues(horizontal = 4.dp, vertical = 2.dp),
+                    ) {
+                        Text(
+                            text = stringResource(ForkR.string.profile_link_existing_id_toggle),
+                            style = MaterialTheme.typography.labelMedium,
+                        )
+                    }
+                    AnimatedVisibility(visible = showSyncIdField) {
+                        OutlinedTextField(
+                            value = customProfileId,
+                            onValueChange = { customProfileId = it },
+                            label = { Text(stringResource(ForkR.string.profile_field_sync_id)) },
+                            supportingText = { Text(stringResource(ForkR.string.profile_field_sync_id_hint)) },
+                            singleLine = true,
+                            enabled = !isSaving,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
                 }
 
                 if (!isDefault) {

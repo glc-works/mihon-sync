@@ -211,7 +211,7 @@
     <string name="sync_section_settings">Pengaturan sinkronisasi</string>
     <string name="sync_section_backup">Cadangan &amp; migrasi</string>
     <string name="sync_section_advanced">Lanjutan &amp; diagnostik</string>
-    <string name="sync_section_advanced_summary">Ganti penyedia, server OAuth, reseed, diagnostik</string>
+    <string name="sync_section_advanced_summary">Ganti penyedia, reseed, diagnostik</string>
     <string name="sync_change_provider">Ganti penyedia cloud</string>
     <string name="profile_manage_action">Kelola</string>
     <string name="profile_quick_pin_action">PIN</string>
@@ -251,4 +251,7 @@
     <string name="sync_verify_empty">Tidak ada manga pada filter ini</string>
     <string name="sync_verify_dialog_title">Verifikasi sinkronisasi</string>
     <string name="sync_verify_last_cloud">Sync Cloud terakhir: %1$s</string>
+    <string name="sync_huawei_bg_dismiss">Tutup</string>
+    <string name="sync_save">Simpan</string>
+    <string name="profile_link_existing_id_toggle">Lanjutan: Tautkan ID profil yang ada</string>
 </resources>
