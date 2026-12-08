@@ -161,6 +161,17 @@ object DeltaCodec {
                     val key = "work_link:${op.manga?.key() ?: op.sourceWorkId}"
                     latestByKey[key] = op
                 }
+                SyncOpType.TRACK_UPSERT -> {
+                    val trackerId = op.track?.trackerId ?: op.trackerId ?: continue
+                    val key = "track:${op.manga?.key()}|$trackerId"
+                    latestByKey.remove("track_del:${op.manga?.key()}|$trackerId")
+                    latestByKey[key] = op
+                }
+                SyncOpType.TRACK_DELETE -> {
+                    val trackerId = op.trackerId ?: op.track?.trackerId ?: continue
+                    latestByKey.remove("track:${op.manga?.key()}|$trackerId")
+                    latestByKey["track_del:${op.manga?.key()}|$trackerId"] = op
+                }
             }
         }
         return latestByKey.values.sortedWith(compareBy<SyncOperation> { it.seq }.thenBy { it.timestamp })

@@ -150,9 +150,51 @@ object CanonicalMetadataMapper {
         }
     }
 
+    private val BRACKET_NOISE_REGEX = Regex(
+        """(?i)[\(\[\{]\s*(official|colored|full\s*color|digital|uncensored|raw|scan|remastered|webtoon|manga|manhwa|manhua|colored\s*edition|official\s*colored)\s*[\)\]\}]""",
+    )
+    private val PUNCT_KEEP_UNICODE_REGEX = Regex("""[^\p{L}\p{N}]+""")
+
+    fun normalizeTitleForFingerprint(raw: String): String {
+        val nfkc = Normalizer.normalize(raw, Normalizer.Form.NFKC)
+        val stripped = BRACKET_NOISE_REGEX.replace(nfkc, " ")
+        return PUNCT_KEEP_UNICODE_REGEX.replace(stripped, " ")
+            .trim()
+            .lowercase()
+    }
+
+    fun normalizeAuthorForFingerprint(raw: String?): String? {
+        if (raw.isNullOrBlank()) return null
+        val nfkc = Normalizer.normalize(raw, Normalizer.Form.NFKC)
+        return PUNCT_KEEP_UNICODE_REGEX.replace(nfkc, " ")
+            .trim()
+            .lowercase()
+            .takeIf { it.isNotEmpty() }
+    }
+
+    fun buildFingerprint(manga: Manga, tracks: List<Track> = emptyList()): CanonicalWorkFingerprint? {
+        val normalizedTitle = normalizeTitleForFingerprint(manga.title)
+        if (normalizedTitle.isEmpty()) return null
+        return CanonicalWorkFingerprint(
+            normalizedTitle = normalizedTitle,
+            normalizedAuthor = normalizeAuthorForFingerprint(manga.author ?: manga.artist),
+            externalIds = extractExternalIds(manga.url, tracks),
+            canonicalTags = canonicalizeTags(manga.genre),
+        )
+    }
+
     fun toMetadata(manga: Manga, tracks: List<Track> = emptyList()): SyncMangaMetadata {
         val externalIds = extractExternalIds(manga.url, tracks)
         val canonicalTags = canonicalizeTags(manga.genre)
+        val normalizedTitle = normalizeTitleForFingerprint(manga.title)
+        val fingerprint = normalizedTitle.takeIf { it.isNotEmpty() }?.let {
+            CanonicalWorkFingerprint(
+                normalizedTitle = it,
+                normalizedAuthor = normalizeAuthorForFingerprint(manga.author ?: manga.artist),
+                externalIds = externalIds,
+                canonicalTags = canonicalTags,
+            )
+        }
         return SyncMangaMetadata(
             title = manga.title,
             thumbnailUrl = manga.thumbnailUrl,
@@ -162,6 +204,7 @@ object CanonicalMetadataMapper {
             workId = deriveWorkId(externalIds),
             externalIds = externalIds,
             canonicalTags = canonicalTags,
+            fingerprint = fingerprint,
         )
     }
 }

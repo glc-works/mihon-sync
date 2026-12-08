@@ -26,6 +26,8 @@ enum class SyncOpType {
     MANGA_MIGRATED,
     WORK_MERGE,
     WORK_SPLIT,
+    TRACK_UPSERT,
+    TRACK_DELETE,
 }
 
 @Serializable
@@ -52,6 +54,17 @@ data class WireExternalIds(
 }
 
 /**
+ * Deterministic client-side work fingerprint for future cross-source entity resolution and catalog deduplication.
+ */
+@Serializable
+data class CanonicalWorkFingerprint(
+    val normalizedTitle: String,
+    val normalizedAuthor: String? = null,
+    val externalIds: WireExternalIds? = null,
+    val canonicalTags: List<String>? = null,
+)
+
+/**
  * Lightweight metadata carried alongside history/progress/favorite ops so a brand-new device can render
  * reading history and library entries immediately before installing extensions or fetching remote details.
  */
@@ -65,6 +78,23 @@ data class SyncMangaMetadata(
     val workId: String? = null,
     val externalIds: WireExternalIds? = null,
     val canonicalTags: List<String>? = null,
+    val fingerprint: CanonicalWorkFingerprint? = null,
+)
+
+@Serializable
+data class SyncTrackData(
+    val trackerId: Long,
+    val remoteId: Long,
+    val libraryId: Long? = null,
+    val title: String = "",
+    val lastChapterRead: Double = 0.0,
+    val totalChapters: Long = 0L,
+    val status: Long = 0L,
+    val score: Double = 0.0,
+    val remoteUrl: String = "",
+    val startDateMs: Long? = null,
+    val finishDateMs: Long? = null,
+    val private: Boolean = false,
 )
 
 @Serializable
@@ -117,6 +147,8 @@ data class SyncOperation(
     val migratedChapters: List<MigratedChapterState>? = null,
     val targetWorkId: String? = null,
     val sourceWorkId: String? = null,
+    val track: SyncTrackData? = null,
+    val trackerId: Long? = null,
 )
 
 @Serializable
@@ -174,4 +206,5 @@ enum class TombstoneKind(val wireName: String) {
     MANGA_MIGRATED_FROM("manga_migrated_from"),
     CATEGORY_DELETED("category_deleted"),
     EXTENSION_STORE_DELETED("extension_store_deleted"),
+    TRACK_DELETED("track_deleted"),
 }

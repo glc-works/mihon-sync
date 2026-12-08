@@ -479,6 +479,91 @@ class SyncStateDatabase(
         }
     }
 
+    suspend fun recordEntityClocksBatch(entries: List<Pair<String, Long>>) = withDbLock {
+        if (entries.isEmpty()) return@withDbLock
+        val conn = openLocked()
+        conn.execSQL("BEGIN IMMEDIATE")
+        try {
+            val stmt = conn.prepare(
+                """
+                INSERT INTO sync_entity_clocks (entity_key, updated_at)
+                VALUES (?, ?)
+                ON CONFLICT(entity_key) DO UPDATE SET
+                    updated_at = MAX(sync_entity_clocks.updated_at, excluded.updated_at)
+                """.trimIndent(),
+            )
+            try {
+                for ((key, ts) in entries) {
+                    stmt.reset()
+                    stmt.bindText(1, key)
+                    stmt.bindLong(2, ts)
+                    stmt.step()
+                }
+            } finally {
+                stmt.close()
+            }
+            conn.execSQL("COMMIT")
+        } catch (e: Throwable) {
+            runCatching { conn.execSQL("ROLLBACK") }
+            throw e
+        }
+    }
+
+    /**
+     * Computes per-manga cloud sync status directly from local `sync_outbox` and `sync_entity_clocks`
+     * without requiring any remote network requests.
+     */
+    suspend fun getMangaCloudSyncStates(
+        mangaKeys: Collection<String>,
+    ): Map<String, MangaCloudSyncSnapshot> = withDbLock {
+        if (mangaKeys.isEmpty()) return@withDbLock emptyMap()
+        val wanted = mangaKeys.toHashSet()
+        val pendingCounts = HashMap<String, Int>()
+        val lastSynced = HashMap<String, Long>()
+        val conn = openLocked()
+
+        conn.prepare("SELECT entity_key, pushed_at FROM sync_outbox").use { stmt ->
+            while (stmt.step()) {
+                val entityKey = stmt.getText(0)
+                val mangaKey = extractMangaKeyFromEntityKey(entityKey) ?: continue
+                if (mangaKey !in wanted) continue
+                if (stmt.isNull(1)) {
+                    pendingCounts[mangaKey] = (pendingCounts[mangaKey] ?: 0) + 1
+                } else {
+                    val pushedAt = stmt.getLong(1)
+                    val prev = lastSynced[mangaKey]
+                    if (prev == null || pushedAt > prev) {
+                        lastSynced[mangaKey] = pushedAt
+                    }
+                }
+            }
+        }
+
+        conn.prepare("SELECT entity_key, updated_at FROM sync_entity_clocks WHERE entity_key LIKE 'manga_synced:%'")
+            .use { stmt ->
+                while (stmt.step()) {
+                    val entityKey = stmt.getText(0)
+                    val mangaKey = entityKey.removePrefix("manga_synced:")
+                    if (mangaKey !in wanted) continue
+                    val ts = stmt.getLong(1)
+                    val prev = lastSynced[mangaKey]
+                    if (prev == null || ts > prev) {
+                        lastSynced[mangaKey] = ts
+                    }
+                }
+            }
+
+        wanted.associateWith { key ->
+            val pending = pendingCounts[key] ?: 0
+            val syncedAt = lastSynced[key]
+            MangaCloudSyncSnapshot(
+                pendingOpCount = pending,
+                lastSyncedAtMs = syncedAt,
+                hasEverSynced = syncedAt != null,
+            )
+        }
+    }
+
     suspend fun clearAllState() = withDbLock {
         val conn = openLocked()
         conn.execSQL("DELETE FROM sync_outbox")
@@ -502,5 +587,29 @@ class SyncStateDatabase(
         const val META_OP_FILES = "local_op_files"
         const val META_BOOTSTRAPPED = "local_bootstrapped"
         const val META_PEER_NAMES = "peer_device_names"
+
+        internal fun extractMangaKeyFromEntityKey(entityKey: String): String? {
+            val rest = when {
+                entityKey.startsWith("fav:") -> return entityKey.removePrefix("fav:")
+                entityKey.startsWith("mcats:") -> return entityKey.removePrefix("mcats:")
+                entityKey.startsWith("manga_synced:") -> return entityKey.removePrefix("manga_synced:")
+                entityKey.startsWith("chapter:") -> entityKey.removePrefix("chapter:")
+                entityKey.startsWith("history:") -> entityKey.removePrefix("history:")
+                entityKey.startsWith("history_del:") -> entityKey.removePrefix("history_del:")
+                entityKey.startsWith("track:") -> entityKey.removePrefix("track:")
+                entityKey.startsWith("track_del:") -> entityKey.removePrefix("track_del:")
+                else -> return null
+            }
+            val firstPipe = rest.indexOf('|')
+            if (firstPipe <= 0) return null
+            val secondPipe = rest.indexOf('|', firstPipe + 1)
+            return if (secondPipe > firstPipe) rest.substring(0, secondPipe) else rest
+        }
     }
 }
+
+data class MangaCloudSyncSnapshot(
+    val pendingOpCount: Int,
+    val lastSyncedAtMs: Long?,
+    val hasEverSynced: Boolean,
+)

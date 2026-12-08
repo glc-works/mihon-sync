@@ -345,6 +345,109 @@ class SyncEventRecorder(
         _outboxChanged.tryEmit(Unit)
     }
 
+    suspend fun recordTrackUpsert(manga: Manga, track: Track) {
+        if (!isEnabled() || SyncApplyContext.isSuppressed()) return
+        val now = nowMs()
+        val ref = manga.toRef()
+        val entityKey = "track:${ref.key()}|${track.trackerId}"
+        val op = SyncOperation(
+            opId = nextOpId(),
+            deviceId = preferences.deviceId(),
+            timestamp = now,
+            type = SyncOpType.TRACK_UPSERT,
+            manga = ref,
+            mangaMeta = toMetaWithTracks(manga),
+            track = track.toSyncData(),
+            trackerId = track.trackerId,
+        )
+        syncDb.recordEntityClock(entityKey, now)
+        syncDb.enqueueOutbox(entityKey = entityKey, operation = op)
+        _outboxChanged.tryEmit(Unit)
+    }
+
+    suspend fun recordTrackDelete(manga: Manga, trackerId: Long) {
+        if (!isEnabled() || SyncApplyContext.isSuppressed()) return
+        val now = nowMs()
+        val ref = manga.toRef()
+        val tombstoneKey = "${ref.key()}|$trackerId"
+        syncDb.recordTombstone(tombstoneKey, TombstoneKind.TRACK_DELETED, now)
+        val op = SyncOperation(
+            opId = nextOpId(),
+            deviceId = preferences.deviceId(),
+            timestamp = now,
+            type = SyncOpType.TRACK_DELETE,
+            manga = ref,
+            trackerId = trackerId,
+        )
+        syncDb.enqueueOutbox(entityKey = "track_del:$tombstoneKey", operation = op)
+        _outboxChanged.tryEmit(Unit)
+    }
+
+    suspend fun recordMangaResync(
+        manga: Manga,
+        categoryNames: List<String>,
+        chapters: List<Chapter>,
+        tracks: List<Track>,
+    ) {
+        if (!isEnabled()) return
+        flushPending()
+        val now = nowMs()
+        val deviceId = preferences.deviceId()
+        val ref = manga.toRef()
+        val meta = manga.toMeta(tracks)
+        val batch = mutableListOf<Pair<String, SyncOperation>>()
+        batch += "fav:${ref.key()}" to SyncOperation(
+            opId = nextOpId(),
+            deviceId = deviceId,
+            timestamp = manga.favoriteAt?.toEpochMilliseconds() ?: now,
+            type = SyncOpType.MANGA_FAVORITE,
+            manga = ref,
+            mangaMeta = meta,
+            favorite = manga.favorite,
+            favoriteAtMs = manga.favoriteAt?.toEpochMilliseconds(),
+        )
+        if (manga.favorite) {
+            batch += "mcats:${ref.key()}" to SyncOperation(
+                opId = nextOpId(),
+                deviceId = deviceId,
+                timestamp = now,
+                type = SyncOpType.MANGA_CATEGORIES,
+                manga = ref,
+                mangaMeta = meta,
+                categoryNames = categoryNames,
+            )
+        }
+        for (ch in chapters) {
+            if (!ch.read && !ch.bookmark && ch.lastPageRead <= 0) continue
+            batch += "chapter:${ref.key()}|${ch.url}" to SyncOperation(
+                opId = nextOpId(),
+                deviceId = deviceId,
+                timestamp = now,
+                type = SyncOpType.CHAPTER_PROGRESS,
+                manga = ref,
+                mangaMeta = meta,
+                chapter = ch.toMeta(),
+                read = ch.read,
+                bookmark = ch.bookmark,
+                lastPageRead = ch.lastPageRead,
+            )
+        }
+        for (track in tracks) {
+            batch += "track:${ref.key()}|${track.trackerId}" to SyncOperation(
+                opId = nextOpId(),
+                deviceId = deviceId,
+                timestamp = now,
+                type = SyncOpType.TRACK_UPSERT,
+                manga = ref,
+                mangaMeta = meta,
+                track = track.toSyncData(),
+                trackerId = track.trackerId,
+            )
+        }
+        syncDb.enqueueOutboxBatch(batch)
+        _outboxChanged.tryEmit(Unit)
+    }
+
     suspend fun flushPending() {
         val drained = debounceMutex.withLock {
             val copy = pendingChapterOps.entries.map { it.key to it.value }
@@ -387,6 +490,21 @@ class SyncEventRecorder(
             chapterNumber = chapterNumber,
             scanlator = scanlator,
             sourceOrder = sourceOrder,
+        )
+
+        fun Track.toSyncData() = mihon.sync.model.SyncTrackData(
+            trackerId = trackerId,
+            remoteId = remoteId,
+            libraryId = libraryId,
+            title = title,
+            lastChapterRead = lastChapterRead,
+            totalChapters = totalChapters,
+            status = status,
+            score = score,
+            remoteUrl = remoteUrl,
+            startDateMs = startDate?.toEpochMilliseconds(),
+            finishDateMs = finishDate?.toEpochMilliseconds(),
+            private = private,
         )
     }
 }

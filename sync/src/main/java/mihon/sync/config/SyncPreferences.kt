@@ -33,6 +33,8 @@ class SyncPreferences(
 
     val autoSyncEnabled = preferenceStore.getBoolean("sync_auto_enabled", true)
 
+    val autoSyncTrackersAfterCloudSync = preferenceStore.getBoolean("sync_auto_trackers_after_cloud", true)
+
     val remotePrefix = preferenceStore.getString("sync_remote_prefix", DEFAULT_PREFIX)
 
     val accountLabel = preferenceStore.getString("sync_account_label", "")
