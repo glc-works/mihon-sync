@@ -46,6 +46,8 @@ fun HistoryScreen(
     onClickResume: (mangaId: Long, chapterId: Long) -> Unit,
     onClickFavorite: (mangaId: Long) -> Unit,
     onDialogChange: (HistoryViewModel.Dialog?) -> Unit,
+    onClickMoveToProfile: ((mangaId: Long) -> Unit)? = null,
+    onClickMoveAllToProfile: (() -> Unit)? = null,
 ) {
     Scaffold(
         topBar = { scrollBehavior ->
@@ -54,8 +56,8 @@ fun HistoryScreen(
                 searchQuery = state.searchQuery,
                 onChangeSearchQuery = onSearchQueryChange,
                 actions = {
-                    AppBarActions(
-                        listOf(
+                    val actions = buildList {
+                        add(
                             AppBar.Action(
                                 title = stringResource(MR.strings.pref_clear_history),
                                 icon = MaterialSymbols.Rounded.DeleteSweep,
@@ -63,8 +65,21 @@ fun HistoryScreen(
                                     onDialogChange(HistoryViewModel.Dialog.DeleteAll)
                                 },
                             ),
-                        ),
-                    )
+                        )
+                        if (state.hasMultipleProfiles && onClickMoveAllToProfile != null &&
+                            !state.list.isNullOrEmpty()
+                        ) {
+                            add(
+                                AppBar.OverflowAction(
+                                    title = androidx.compose.ui.res.stringResource(
+                                        mihon.i18n.fork.R.string.profile_move_all_history_action,
+                                    ),
+                                    onClick = onClickMoveAllToProfile,
+                                ),
+                            )
+                        }
+                    }
+                    AppBarActions(actions)
                 },
                 scrollBehavior = scrollBehavior,
             )
@@ -92,6 +107,11 @@ fun HistoryScreen(
                     onClickResume = { history -> onClickResume(history.mangaId, history.chapterId) },
                     onClickDelete = { item -> onDialogChange(HistoryViewModel.Dialog.Delete(item)) },
                     onClickFavorite = { history -> onClickFavorite(history.mangaId) },
+                    onClickMoveToProfile = if (state.hasMultipleProfiles && onClickMoveToProfile != null) {
+                        { history -> onClickMoveToProfile(history.mangaId) }
+                    } else {
+                        null
+                    },
                 )
             }
         }
@@ -106,6 +126,7 @@ private fun HistoryScreenContent(
     onClickResume: (HistoryWithRelations) -> Unit,
     onClickDelete: (HistoryWithRelations) -> Unit,
     onClickFavorite: (HistoryWithRelations) -> Unit,
+    onClickMoveToProfile: ((HistoryWithRelations) -> Unit)? = null,
 ) {
     val context = LocalContext.current
     val locale = LocalLocale.current
@@ -145,6 +166,7 @@ private fun HistoryScreenContent(
                         onClickResume = { onClickResume(value) },
                         onClickDelete = { onClickDelete(value) },
                         onClickFavorite = { onClickFavorite(value) },
+                        onClickMoveToProfile = onClickMoveToProfile?.let { cb -> { cb(value) } },
                     )
                 }
             }

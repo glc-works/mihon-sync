@@ -186,4 +186,23 @@
     <string name="portable_plugin_read_failed">Could not read selected plugin file</string>
     <string name="portable_plugins_rust_engine_active">Rust engine: msync-core v%1$s active (Tier 1 JSON · Tier 2 HTML · Tier 3 wasmi WASM)</string>
     <string name="portable_plugins_rust_engine_unavailable">Rust engine unavailable on this ABI (Tier 1 JSON &amp; Tier 2 HTML active)</string>
+    <string name="profile_move_action">Move to profile</string>
+    <string name="profile_move_all_history_action">Move all history to profile</string>
+    <string name="profile_transfer_action">Transfer manga &amp; history</string>
+    <string name="profile_move_dialog_title">Move to profile</string>
+    <string name="profile_transfer_dialog_title">Transfer from %1$s</string>
+    <string name="profile_move_dialog_subtitle">Moves %1$d selected item(s) along with their reading history and progress.</string>
+    <string name="profile_transfer_dialog_subtitle">Move manga and reading history out of the currently active profile into another profile.</string>
+    <string name="profile_transfer_include_library">Library manga &amp; history (%1$d)</string>
+    <string name="profile_transfer_include_history_only">Non-library reading history (%1$d)</string>
+    <string name="profile_transfer_history_only_note">Non-library history items will be added to the destination profile\'s category so their history stays hidden from Main.</string>
+    <string name="profile_transfer_nothing_to_move">No manga or reading history found in this profile.</string>
+    <string name="profile_move_destination_label">Destination profile</string>
+    <string name="profile_move_no_visible_targets">No other visible profiles. Use PIN below to move into a hidden profile.</string>
+    <string name="profile_move_hidden_pin_action">Hidden / PIN profile…</string>
+    <string name="profile_move_hidden_pin_selected">Hidden profile selected: %1$s</string>
+    <string name="profile_move_confirm">Move</string>
+    <string name="profile_move_moving">Moving…</string>
+    <string name="profile_move_success_toast">Moved %1$d item(s) &amp; history to %2$s</string>
+    <string name="profile_move_same_profile_error">Select a different profile than the active one</string>
 </resources>

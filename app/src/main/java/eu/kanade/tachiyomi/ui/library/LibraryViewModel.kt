@@ -102,7 +102,8 @@ class LibraryViewModel(
     private val downloadManager: DownloadManager,
     private val downloadCache: DownloadCache,
     private val trackerManager: TrackerManager,
-    private val profileManager: ProfileManager,
+    val profileManager: ProfileManager,
+    private val profileTransferManager: mihon.feature.profile.ProfileTransferManager,
 ) : ViewModel() {
 
     private val subscriberGate = SubscriberGate()
@@ -793,6 +794,22 @@ class LibraryViewModel(
         dialog.update { Dialog.DeleteManga(selectedManga) }
     }
 
+    fun openMoveToProfileDialog() {
+        val ids = selection.value.toList()
+        if (ids.isEmpty()) return
+        dialog.update { Dialog.MoveToProfile(ids) }
+    }
+
+    suspend fun moveMangaToProfile(
+        mangaIds: List<Long>,
+        targetProfileId: String,
+    ): Result<mihon.feature.profile.ProfileTransferSummary> {
+        return profileTransferManager.moveMangaToProfile(mangaIds, targetProfileId).onSuccess {
+            clearSelection()
+            closeDialog()
+        }
+    }
+
     fun closeDialog() {
         dialog.update { null }
     }
@@ -805,6 +822,7 @@ class LibraryViewModel(
         ) : Dialog
 
         data class DeleteManga(val manga: List<Manga>) : Dialog
+        data class MoveToProfile(val mangaIds: List<Long>) : Dialog
     }
 
     @Immutable

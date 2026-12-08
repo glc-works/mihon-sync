@@ -18,8 +18,10 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
@@ -75,6 +77,8 @@ fun LibraryTab() {
     val viewModel = metroViewModel<LibraryViewModel>()
     val settingsViewModel = metroViewModel<LibrarySettingsViewModel>()
     val state by viewModel.state.collectAsStateWithLifecycle()
+    val profileState by viewModel.profileManager.state.collectAsStateWithLifecycle()
+    var isMovingToProfile by remember { androidx.compose.runtime.mutableStateOf(false) }
 
     val snackbarHostState = remember { SnackbarHostState() }
 
@@ -163,6 +167,8 @@ fun LibraryTab() {
                     viewModel.clearSelection()
                     navigator.push(MigrationConfigRoute(selection))
                 },
+                onMoveToProfileClicked = viewModel::openMoveToProfileDialog
+                    .takeIf { profileState.hasMultipleProfiles },
             )
         },
         snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
@@ -257,6 +263,35 @@ fun LibraryTab() {
                 onConfirm = { deleteManga, deleteChapter ->
                     viewModel.removeMangas(dialog.manga, deleteManga, deleteChapter)
                     viewModel.clearSelection()
+                },
+            )
+        }
+        is LibraryViewModel.Dialog.MoveToProfile -> {
+            mihon.feature.profile.MoveToProfileDialog(
+                profileState = profileState,
+                itemCount = dialog.mangaIds.size,
+                isMoving = isMovingToProfile,
+                onVerifyPin = { pin -> viewModel.profileManager.verifyProfileByPin(pin) },
+                onDismiss = { if (!isMovingToProfile) onDismissRequest() },
+                onConfirm = { targetProfileId, _, _ ->
+                    isMovingToProfile = true
+                    scope.launch {
+                        val result = viewModel.moveMangaToProfile(dialog.mangaIds, targetProfileId)
+                        isMovingToProfile = false
+                        result
+                            .onSuccess { summary ->
+                                snackbarHostState.showSnackbar(
+                                    context.getString(
+                                        mihon.i18n.fork.R.string.profile_move_success_toast,
+                                        summary.movedCount,
+                                        summary.targetProfileName,
+                                    ),
+                                )
+                            }
+                            .onFailure { err ->
+                                snackbarHostState.showSnackbar(err.message ?: "Move failed")
+                            }
+                    }
                 },
             )
         }

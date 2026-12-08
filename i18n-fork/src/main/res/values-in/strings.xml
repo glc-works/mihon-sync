@@ -185,4 +185,23 @@
     <string name="portable_plugin_read_failed">Tidak dapat membaca berkas plugin yang dipilih</string>
     <string name="portable_plugins_rust_engine_active">Mesin Rust: msync-core v%1$s aktif (Tier 1 JSON · Tier 2 HTML · Tier 3 wasmi WASM)</string>
     <string name="portable_plugins_rust_engine_unavailable">Mesin Rust tidak tersedia di ABI ini (Tier 1 JSON &amp; Tier 2 HTML aktif)</string>
+    <string name="profile_move_action">Pindahkan ke profil</string>
+    <string name="profile_move_all_history_action">Pindahkan semua riwayat ke profil</string>
+    <string name="profile_transfer_action">Transfer manga &amp; riwayat</string>
+    <string name="profile_move_dialog_title">Pindahkan ke profil</string>
+    <string name="profile_transfer_dialog_title">Transfer dari %1$s</string>
+    <string name="profile_move_dialog_subtitle">Memindahkan %1$d item terpilih beserta seluruh riwayat dan progres bacanya.</string>
+    <string name="profile_transfer_dialog_subtitle">Pindahkan manga dan riwayat baca dari profil yang sedang aktif ke profil lain.</string>
+    <string name="profile_transfer_include_library">Manga pustaka &amp; riwayatnya (%1$d)</string>
+    <string name="profile_transfer_include_history_only">Riwayat baca non-pustaka (%1$d)</string>
+    <string name="profile_transfer_history_only_note">Item riwayat non-pustaka akan ditambahkan ke kategori profil tujuan agar riwayatnya tidak tampil di profil Utama.</string>
+    <string name="profile_transfer_nothing_to_move">Tidak ada manga atau riwayat baca di profil ini.</string>
+    <string name="profile_move_destination_label">Profil tujuan</string>
+    <string name="profile_move_no_visible_targets">Tidak ada profil terlihat lain. Gunakan PIN di bawah untuk memindahkan ke profil tersembunyi.</string>
+    <string name="profile_move_hidden_pin_action">Profil tersembunyi / PIN…</string>
+    <string name="profile_move_hidden_pin_selected">Profil tersembunyi dipilih: %1$s</string>
+    <string name="profile_move_confirm">Pindahkan</string>
+    <string name="profile_move_moving">Memindahkan…</string>
+    <string name="profile_move_success_toast">%1$d item &amp; riwayat dipindahkan ke %2$s</string>
+    <string name="profile_move_same_profile_error">Pilih profil tujuan yang berbeda dari profil aktif</string>
 </resources>

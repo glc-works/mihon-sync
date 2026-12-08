@@ -289,6 +289,18 @@ class ProfileManager(
     }
 
     /**
+     * Resolves a visible or stealth profile matching [pin] without switching the active session.
+     * Used when choosing a hidden/locked destination profile for moving manga and reading history.
+     */
+    fun verifyProfileByPin(pin: String): ProfileConfig? {
+        val candidate = pin.trim()
+        if (candidate.isEmpty()) return null
+        val snapshot = _state.value.registry.profiles
+        val matched = findMatchingPinProfile(snapshot, candidate, excludeProfileId = null) ?: return null
+        return _state.value.registry.findById(matched.profileId)
+    }
+
+    /**
      * Unlocks any visible or stealth hidden profile matching [pin].
      * Evaluates every PIN-enabled profile without short-circuiting so timing does not leak stealth profiles,
      * and aborts activation if the app went to background while PBKDF2 verification was running.
