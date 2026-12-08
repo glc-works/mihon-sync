@@ -264,6 +264,57 @@ class PortablePluginEngineTest {
         }
     }
 
+    @Test
+    fun `PortableExtensionAdapter maps portable repos and plugins into native Extension models`() {
+        val bundle = sampleWasmGraphqlBundle()
+        val entry = PluginRepoEntry(
+            manifest = bundle.manifest,
+            kind = SourcePluginKind.WASM_SANDBOX,
+            pluginUrl = "https://repo.example.org/plugins/example-wasm-graphql.msync-src.json",
+            sha256Hex = "a".repeat(64),
+        )
+        val repo = SavedPortableRepo(
+            indexUrl = "https://repo.example.org/index.json",
+            repoId = "community-repo",
+            name = "Community Store",
+            website = "https://repo.example.org",
+            signingKeyHex = "b".repeat(64),
+            updatedAtMs = 1_733_300_000_000L,
+            plugins = listOf(entry),
+        )
+
+        val store = with(PortableExtensionAdapter) { repo.toExtensionStore() }
+        store.indexUrl shouldBe "https://repo.example.org/index.json"
+        store.name shouldBe "Community Store"
+        store.signingKey shouldBe "b".repeat(64)
+
+        val available = with(PortableExtensionAdapter) { entry.toAvailableExtension(repo) }
+        PortableExtensionAdapter.isPortablePkg(available.pkgName).shouldBeTrue()
+        PortableExtensionAdapter.pluginIdFromPkg(available.pkgName) shouldBe "example-wasm-graphql"
+        available.store.name shouldBe "Community Store"
+        available.sources shouldHaveSize 1
+        available.sources.first().baseUrl shouldBe "https://api.example.org"
+
+        val installedUpToDate = InstalledPortablePlugin(
+            manifest = bundle.manifest,
+            kind = SourcePluginKind.WASM_SANDBOX,
+            sha256Hex = "a".repeat(64),
+            bundle = bundle,
+            installedAtMs = 1_733_300_000_000L,
+        )
+        val loadedSame = with(PortableExtensionAdapter) {
+            installedUpToDate.toLoadedExtension(repo, entry, allowNsfw = false)
+        }
+        loadedSame.hasUpdate.shouldBeFalse()
+        loadedSame.pkgName shouldBe available.pkgName
+
+        val installedOlder = installedUpToDate.copy(sha256Hex = "c".repeat(64))
+        val loadedWithUpdate = with(PortableExtensionAdapter) {
+            installedOlder.toLoadedExtension(repo, entry, allowNsfw = false)
+        }
+        loadedWithUpdate.hasUpdate.shouldBeTrue()
+    }
+
     private fun sampleWasmGraphqlBundle(): PluginBundle.WasmSandbox {
         // Real compiled zero-import wasmi module from msync-plugin-repo-template/plugins/example-wasm-graphql.msync-src.json
         val wasmB64 = "AGFzbQEAAAABDAJgAX8Bf2ACf38BfgMEAwABAQUDAQABB0UEBm1lbW9yeQIAC21zeW5jX2FsbG9jAAAT" +

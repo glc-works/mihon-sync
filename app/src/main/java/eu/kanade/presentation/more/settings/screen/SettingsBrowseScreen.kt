@@ -15,7 +15,6 @@ import mihon.app.di.appGraph
 import mihon.core.navigation.ExtensionStoresRoute
 import mihon.core.navigation.LocalNavigator
 import mihon.domain.extension.model.ContentWarning
-import mihon.feature.portable.PortablePluginsScreen
 import tachiyomi.core.common.i18n.stringResource
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.i18n.pluralStringResource
@@ -41,6 +40,7 @@ data object SettingsBrowseScreen : SearchableSettings {
 
         val reposCount by getExtensionStoreCountAsFlow().collectAsState(0)
         val portableState by portablePluginManager.state.collectAsState()
+        val totalStoresCount = reposCount + portableState.repos.size
 
         val sourceItems = buildList {
             add(
@@ -52,28 +52,18 @@ data object SettingsBrowseScreen : SearchableSettings {
             // FORK -->
             add(
                 Preference.PreferenceItem.TextPreference(
-                    title = androidStringResource(ForkR.string.portable_plugins_title),
-                    subtitle = androidStringResource(
-                        ForkR.string.portable_plugins_settings_summary,
-                        portableState.repos.size,
-                        portableState.installedPlugins.size,
+                    title = stringResource(MR.strings.extensionStores),
+                    subtitle = pluralStringResource(
+                        MR.plurals.num_repos,
+                        totalStoresCount.toInt(),
+                        totalStoresCount,
                     ),
                     onClick = {
-                        navigator.push(PortablePluginsScreen)
+                        navigator.push(ExtensionStoresRoute)
                     },
                 ),
             )
-            if (BuildConfig.ALLOW_APK_EXTENSIONS) {
-                add(
-                    Preference.PreferenceItem.TextPreference(
-                        title = stringResource(MR.strings.extensionStores),
-                        subtitle = pluralStringResource(MR.plurals.num_repos, reposCount.toInt(), reposCount),
-                        onClick = {
-                            navigator.push(ExtensionStoresRoute)
-                        },
-                    ),
-                )
-            } else {
+            if (!BuildConfig.ALLOW_APK_EXTENSIONS) {
                 add(
                     Preference.PreferenceItem.InfoPreference(
                         androidStringResource(ForkR.string.portable_plugins_clean_mode_info),

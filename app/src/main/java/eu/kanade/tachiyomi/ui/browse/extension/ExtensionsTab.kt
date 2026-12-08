@@ -83,7 +83,13 @@ fun extensionsTab(
                     }
                 },
                 onInstallExtension = extensionsViewModel::installExtension,
-                onOpenExtension = { navigator.push(ExtensionDetailsRoute(it.pkgName)) },
+                onOpenExtension = {
+                    if (mihon.feature.portable.PortableExtensionAdapter.isPortablePkg(it.pkgName)) {
+                        privateExtensionToUninstall = it
+                    } else {
+                        navigator.push(ExtensionDetailsRoute(it.pkgName))
+                    }
+                },
                 onTrustExtension = { extensionsViewModel.trustExtension(it) },
                 onUninstallExtension = { extensionsViewModel.uninstallExtension(it) },
                 onUpdateExtension = extensionsViewModel::updateExtension,
