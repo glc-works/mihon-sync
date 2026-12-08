@@ -1,5 +1,7 @@
 package mihon.feature.portable
 
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
 import org.jsoup.Jsoup
 import org.jsoup.nodes.Element
 import java.net.URI
@@ -30,6 +32,7 @@ object PortablePluginParser {
         bundle: PluginBundle,
         query: String,
         page: Int,
+        allowNsfw: Boolean = true,
     ): PortableHttpRequestSpec {
         val safePage = page.coerceAtLeast(1)
         return when (bundle) {
@@ -56,10 +59,22 @@ object PortablePluginParser {
                     },
                 )
             }
+            is PluginBundle.WasmSandbox -> {
+                val action = buildJsonObject {
+                    put("action", "search")
+                    put("query", query)
+                    put("page", safePage)
+                }
+                RustCoreBridge.buildRequest(bundle, allowNsfw, action)
+            }
         }
     }
 
-    fun buildChaptersRequest(bundle: PluginBundle, mangaIdOrUrl: String): PortableHttpRequestSpec {
+    fun buildChaptersRequest(
+        bundle: PluginBundle,
+        mangaIdOrUrl: String,
+        allowNsfw: Boolean = true,
+    ): PortableHttpRequestSpec {
         return when (bundle) {
             is PluginBundle.DeclarativeJson -> {
                 val url = bundle.chaptersUrlTemplate.replace("{mangaId}", urlEncode(mangaIdOrUrl))
@@ -86,10 +101,21 @@ object PortablePluginParser {
                     },
                 )
             }
+            is PluginBundle.WasmSandbox -> {
+                val action = buildJsonObject {
+                    put("action", "chapters")
+                    put("mangaId", mangaIdOrUrl)
+                }
+                RustCoreBridge.buildRequest(bundle, allowNsfw, action)
+            }
         }
     }
 
-    fun buildPagesRequest(bundle: PluginBundle, chapterIdOrUrl: String): PortableHttpRequestSpec {
+    fun buildPagesRequest(
+        bundle: PluginBundle,
+        chapterIdOrUrl: String,
+        allowNsfw: Boolean = true,
+    ): PortableHttpRequestSpec {
         return when (bundle) {
             is PluginBundle.DeclarativeJson -> {
                 val url = bundle.pagesUrlTemplate.replace("{chapterId}", urlEncode(chapterIdOrUrl))
@@ -116,10 +142,24 @@ object PortablePluginParser {
                     },
                 )
             }
+            is PluginBundle.WasmSandbox -> {
+                val action = buildJsonObject {
+                    put("action", "pages")
+                    put("chapterId", chapterIdOrUrl)
+                }
+                RustCoreBridge.buildRequest(bundle, allowNsfw, action)
+            }
         }
     }
 
-    fun parseSearchResponse(bundle: PluginBundle, body: String): PortableSearchPage {
+    fun parseSearchResponse(
+        bundle: PluginBundle,
+        body: String,
+        requestUrl: String = "",
+        query: String = "",
+        page: Int = 1,
+        status: Int = 200,
+    ): PortableSearchPage {
         return when (bundle) {
             is PluginBundle.DeclarativeJson -> {
                 val parsed = PortablePluginSecurity.json.decodeFromString<PortableSearchPage>(body)
@@ -135,19 +175,46 @@ object PortablePluginParser {
                 )
             }
             is PluginBundle.DeclarativeHtml -> parseSearchHtml(bundle, body)
+            is PluginBundle.WasmSandbox -> {
+                val action = buildJsonObject {
+                    put("action", "search")
+                    put("query", query)
+                    put("page", page.coerceAtLeast(1))
+                }
+                RustCoreBridge.parseSearchResponse(bundle, action, requestUrl, status, body)
+            }
         }
     }
 
-    fun parseChaptersResponse(bundle: PluginBundle, body: String): List<PortableChapterItem> {
+    fun parseChaptersResponse(
+        bundle: PluginBundle,
+        body: String,
+        requestUrl: String = "",
+        mangaId: String = "",
+        status: Int = 200,
+    ): List<PortableChapterItem> {
         return when (bundle) {
             is PluginBundle.DeclarativeJson -> {
                 PortablePluginSecurity.json.decodeFromString<List<PortableChapterItem>>(body)
             }
             is PluginBundle.DeclarativeHtml -> parseChaptersHtml(bundle, body)
+            is PluginBundle.WasmSandbox -> {
+                val action = buildJsonObject {
+                    put("action", "chapters")
+                    put("mangaId", mangaId)
+                }
+                RustCoreBridge.parseChaptersResponse(bundle, action, requestUrl, status, body)
+            }
         }
     }
 
-    fun parsePagesResponse(bundle: PluginBundle, chapterId: String, body: String): PortablePageList {
+    fun parsePagesResponse(
+        bundle: PluginBundle,
+        chapterId: String,
+        body: String,
+        requestUrl: String = "",
+        status: Int = 200,
+    ): PortablePageList {
         return when (bundle) {
             is PluginBundle.DeclarativeJson -> {
                 val parsed = PortablePluginSecurity.json.decodeFromString<PortablePageList>(body)
@@ -157,6 +224,13 @@ object PortablePluginParser {
                 parsed
             }
             is PluginBundle.DeclarativeHtml -> parsePagesHtml(bundle, chapterId, body)
+            is PluginBundle.WasmSandbox -> {
+                val action = buildJsonObject {
+                    put("action", "pages")
+                    put("chapterId", chapterId)
+                }
+                RustCoreBridge.parsePagesResponse(bundle, action, requestUrl, status, body)
+            }
         }
     }
 

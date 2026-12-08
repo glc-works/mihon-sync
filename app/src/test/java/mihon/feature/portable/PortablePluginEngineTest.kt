@@ -213,6 +213,83 @@ class PortablePluginEngineTest {
         id1 shouldNotBe idOther
     }
 
+    @Test
+    fun `Tier-3 wasmi WASM plugin executes GraphQL POST via RustCoreBridge when native lib is loaded`() {
+        val wasmBundle = sampleWasmGraphqlBundle()
+        val bundleJson = PortablePluginSecurity.json.encodeToString(PluginBundle.serializer(), wasmBundle)
+        val bundleSha = PortablePluginSecurity.sha256Hex(bundleJson.toByteArray(Charsets.UTF_8))
+
+        if (RustCoreBridge.isAvailable) {
+            val verified = PortablePluginSecurity.verifyPluginBundleJson(bundleJson, bundleSha)
+            verified.kind shouldBe SourcePluginKind.WASM_SANDBOX
+            verified.sha256Hex shouldBe bundleSha
+
+            val req = PortablePluginParser.buildSearchRequest(wasmBundle, "solo", 1, allowNsfw = false)
+            req.method shouldBe "POST"
+            req.url shouldBe "https://api.example.org/graphql"
+            req.headers["content-type"] shouldBe "application/json"
+            req.body shouldBe """{"query":"{ catalog { id title } }"}"""
+
+            val page = PortablePluginParser.parseSearchResponse(
+                bundle = wasmBundle,
+                body = """{"data":{"catalog":[]}}""",
+                requestUrl = req.url,
+                query = "solo",
+                page = 1,
+                status = 200,
+            )
+            page.hasNextPage.shouldBeFalse()
+            page.items shouldHaveSize 1
+            page.items.first().id shouldBe "demo-1"
+            page.items.first().title shouldBe "Example WASM Series"
+            page.items.first().author shouldBe "Template Author"
+            page.items.first().thumbnailUrl shouldBe "https://cdn.example.org/cover.webp"
+            page.items.first().canonicalTags shouldContainExactly listOf("fantasy", "adventure")
+
+            // Verify PortableHttpSource constructs an actual POST OkHttp Request with JSON body
+            val source = PortableHttpSource(wasmBundle)
+            source.baseUrl shouldBe "https://api.example.org"
+            val okReq = source.buildOkHttpRequest(req)
+            okReq.method shouldBe "POST"
+            okReq.url.toString() shouldBe "https://api.example.org/graphql"
+            okReq.body shouldNotBe null
+        } else {
+            // In plain JVM CI without MSYNC_RUST_LIB_DIR, verify clean error reporting rather than crashing
+            shouldThrow<PortablePluginException.InvalidManifest> {
+                PortablePluginSecurity.verifyPluginBundleJson(bundleJson, bundleSha)
+            }
+            shouldThrow<PortablePluginException.InvalidManifest> {
+                PortablePluginParser.buildSearchRequest(wasmBundle, "solo", 1, allowNsfw = false)
+            }
+        }
+    }
+
+    private fun sampleWasmGraphqlBundle(): PluginBundle.WasmSandbox {
+        // Real compiled zero-import wasmi module from msync-plugin-repo-template/plugins/example-wasm-graphql.msync-src.json
+        val wasmB64 = "AGFzbQEAAAABDAJgAX8Bf2ACf38BfgMEAwABAQUDAQABB0UEBm1lbW9yeQIAC21zeW5jX2FsbG9jAAAT" +
+            "bXN5bmNfYnVpbGRfcmVxdWVzdAABFG1zeW5jX3BhcnNlX3Jlc3BvbnNlAAIKHgMGAEGAgAELCgBCmYGAgICAAQs" +
+            "KAEKLgoCAgIAECwuzAwIAQYAIC5kBeyJtZXRob2QiOiJQT1NUIiwidXJsIjoiaHR0cHM6Ly9hcGkuZXhhbXBsZS" +
+            "5vcmcvZ3JhcGhxbCIsImhlYWRlcnMiOnsiY29udGVudC10eXBlIjoiYXBwbGljYXRpb24vanNvbiJ9LCJib2R5Ij" +
+            "oie1wicXVlcnlcIjpcInsgY2F0YWxvZyB7IGlkIHRpdGxlIH0gfVwifSJ9AEGAIAuLAnsia2luZCI6InNlYXJja" +
+            "CIsInBhZ2UiOnsiaGFzTmV4dFBhZ2UiOmZhbHNlLCJpdGVtcyI6W3siaWQiOiJkZW1vLTEiLCJ1cmwiOiJodHRw" +
+            "czovL2FwaS5leGFtcGxlLm9yZy9zZXJpZXMvZGVtby0xIiwidGl0bGUiOiJFeGFtcGxlIFdBU00gU2VyaWVzIiw" +
+            "iYXV0aG9yIjoiVGVtcGxhdGUgQXV0aG9yIiwidGh1bWJuYWlsVXJsIjoiaHR0cHM6Ly9jZG4uZXhhbXBsZS5vcm" +
+            "cvY292ZXIud2VicCIsImNhbm9uaWNhbFRhZ3MiOlsiRmFudGFzeSIsIkFkdmVudHVyZSJdfV19fQ=="
+        return PluginBundle.WasmSandbox(
+            manifest = SourcePluginManifest(
+                pluginId = "example-wasm-graphql",
+                name = "Example WASM GraphQL",
+                lang = "en",
+                version = "1.0.0",
+                isNsfw = false,
+                allowedHosts = listOf("api.example.org", "cdn.example.org"),
+            ),
+            wasmBase64 = wasmB64,
+            maxFuel = 5_000_000L,
+            maxMemoryPages = 64,
+        )
+    }
+
     private fun sampleHtmlBundle(pluginId: String, isNsfw: Boolean): PluginBundle.DeclarativeHtml {
         return PluginBundle.DeclarativeHtml(
             manifest = SourcePluginManifest(

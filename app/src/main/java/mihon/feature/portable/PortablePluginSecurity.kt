@@ -232,10 +232,15 @@ object PortablePluginSecurity {
         } catch (e: Exception) {
             throw PortablePluginException.InvalidManifest("Malformed plugin bundle JSON: ${e.message}")
         }
-        validateBundle(bundle)
+        if (bundle is PluginBundle.WasmSandbox) {
+            RustCoreBridge.validateWasmBundle(bundleJson, expectedSha256Hex)
+        } else {
+            validateBundle(bundle)
+        }
         val kind = when (bundle) {
             is PluginBundle.DeclarativeJson -> SourcePluginKind.DECLARATIVE_JSON
             is PluginBundle.DeclarativeHtml -> SourcePluginKind.DECLARATIVE_HTML
+            is PluginBundle.WasmSandbox -> SourcePluginKind.WASM_SANDBOX
         }
         return VerifiedPluginBundle(
             manifest = bundle.manifest,
@@ -258,6 +263,10 @@ object PortablePluginSecurity {
                 PortablePluginParser.buildSearchRequest(bundle, "test", 1)
                 PortablePluginParser.buildChaptersRequest(bundle, "test")
                 PortablePluginParser.buildPagesRequest(bundle, "test")
+            }
+            is PluginBundle.WasmSandbox -> {
+                val encoded = json.encodeToString(PluginBundle.serializer(), bundle)
+                RustCoreBridge.validateWasmBundle(encoded, null)
             }
             is PluginBundle.DeclarativeHtml -> {
                 validateSandboxedUrl(bundle.baseUrl, m.allowedHosts)

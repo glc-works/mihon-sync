@@ -150,3 +150,10 @@
     public <init>();
     public void destroy();
 }
+
+# Rust msync-core UniFFI + JNA bindings (libmsync_uniffi.so)
+-keep class com.sun.jna.** { *; }
+-keep class * implements com.sun.jna.** { *; }
+-keep class uniffi.msync_uniffi.** { *; }
+-dontwarn com.sun.jna.**
+-dontwarn java.awt.**

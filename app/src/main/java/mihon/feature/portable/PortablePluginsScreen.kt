@@ -135,6 +135,19 @@ data object PortablePluginsScreen : NavKey {
                                 style = MaterialTheme.typography.labelMedium,
                                 color = MaterialTheme.colorScheme.primary,
                             )
+                            val rustAvailable = remember { RustCoreBridge.isAvailable }
+                            Text(
+                                text = if (rustAvailable) {
+                                    stringResource(
+                                        ForkR.string.portable_plugins_rust_engine_active,
+                                        RustCoreBridge.CORE_VERSION,
+                                    )
+                                } else {
+                                    stringResource(ForkR.string.portable_plugins_rust_engine_unavailable)
+                                },
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.secondary,
+                            )
                             Row(
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                                 verticalAlignment = Alignment.CenterVertically,
@@ -243,11 +256,7 @@ data object PortablePluginsScreen : NavKey {
                                                 text = "${entry.manifest.name} (${entry.manifest.lang.uppercase()})",
                                                 style = MaterialTheme.typography.bodyMedium,
                                             )
-                                            val kindLabel = if (entry.kind == SourcePluginKind.DECLARATIVE_HTML) {
-                                                "HTML"
-                                            } else {
-                                                "JSON"
-                                            }
+                                            val kindLabel = pluginKindLabel(entry.kind)
                                             Text(
                                                 text = "v${entry.manifest.version} · $kindLabel · " +
                                                     "SHA-256 ${entry.sha256Hex.take(10)}…",
@@ -325,9 +334,10 @@ data object PortablePluginsScreen : NavKey {
                                         style = MaterialTheme.typography.titleSmall,
                                     )
                                     Text(
-                                        text = "${plugin.manifest.pluginId} v${plugin.manifest.version} · ${
-                                            plugin.manifest.allowedHosts.joinToString(", ")
-                                        }",
+                                        text = "${plugin.manifest.pluginId} v${plugin.manifest.version} · " +
+                                            "${pluginKindLabel(plugin.kind)} · ${
+                                                plugin.manifest.allowedHosts.joinToString(", ")
+                                            }",
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     )
@@ -410,4 +420,10 @@ private fun AddPortableRepoDialog(
             }
         },
     )
+}
+
+private fun pluginKindLabel(kind: SourcePluginKind): String = when (kind) {
+    SourcePluginKind.DECLARATIVE_JSON -> "JSON"
+    SourcePluginKind.DECLARATIVE_HTML -> "HTML"
+    SourcePluginKind.WASM_SANDBOX -> "WASM (Tier 3)"
 }

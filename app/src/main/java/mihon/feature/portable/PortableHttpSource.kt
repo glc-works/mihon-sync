@@ -1,6 +1,7 @@
 package mihon.feature.portable
 
 import eu.kanade.tachiyomi.network.GET
+import eu.kanade.tachiyomi.network.POST
 import eu.kanade.tachiyomi.source.model.FilterList
 import eu.kanade.tachiyomi.source.model.MangasPage
 import eu.kanade.tachiyomi.source.model.Page
@@ -8,8 +9,10 @@ import eu.kanade.tachiyomi.source.model.SChapter
 import eu.kanade.tachiyomi.source.model.SManga
 import eu.kanade.tachiyomi.source.online.HttpSource
 import okhttp3.Headers
+import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.Response
 import java.net.URI
 import java.security.MessageDigest
@@ -39,6 +42,7 @@ class PortableHttpSource(
             )
             "${uri.scheme}://${uri.authority}"
         }
+        is PluginBundle.WasmSandbox -> "https://${bundle.manifest.allowedHosts.first().trim()}"
     }
 
     override val id: Long = generatePortableId(bundle.manifest.pluginId, bundle.manifest.lang)
@@ -76,47 +80,69 @@ class PortableHttpSource(
         return builder
     }
 
-    private fun toOkHttpRequest(spec: PortableHttpRequestSpec): Request {
+    private fun toOkHttpRequest(spec: PortableHttpRequestSpec): Request =
+        buildOkHttpRequest(spec, headersBuilder())
+
+    internal fun buildOkHttpRequest(
+        spec: PortableHttpRequestSpec,
+        baseHeaders: Headers.Builder = Headers.Builder(),
+    ): Request {
         enforcePolicyAndRateLimit()
         PortablePluginSecurity.validateSandboxedUrl(spec.url, bundle.manifest.allowedHosts)
-        val mergedHeaders = headersBuilder().apply {
+        val mergedHeaders = baseHeaders.apply {
             for ((k, v) in spec.headers) {
                 set(k, v)
             }
         }.build()
-        return GET(spec.url, mergedHeaders)
+        return if (spec.method.equals("POST", ignoreCase = true)) {
+            val contentType = spec.headers.entries
+                .firstOrNull { it.key.equals("Content-Type", ignoreCase = true) }
+                ?.value ?: "application/json; charset=utf-8"
+            POST(spec.url, mergedHeaders, (spec.body ?: "").toRequestBody(contentType.toMediaType()))
+        } else {
+            GET(spec.url, mergedHeaders)
+        }
     }
 
-    private fun readCheckedBody(response: Response): String {
+    private data class CheckedResponse(
+        val url: String,
+        val status: Int,
+        val body: String,
+    )
+
+    private fun readCheckedBody(response: Response): CheckedResponse {
         val url = response.request.url.toString()
+        val status = response.code
         val body = response.use { it.body.string() }
-        PortablePluginSecurity.detectChallengeResponse(url, response.code, body)
-        return body
+        PortablePluginSecurity.detectChallengeResponse(url, status, body)
+        return CheckedResponse(url = url, status = status, body = body)
     }
 
     @Deprecated("Overrides HttpSource template method")
     override fun popularMangaRequest(page: Int): Request {
-        return toOkHttpRequest(PortablePluginParser.buildSearchRequest(bundle, "", page))
+        return toOkHttpRequest(PortablePluginParser.buildSearchRequest(bundle, "", page, allowNsfwProvider()))
     }
 
     @Deprecated("Overrides HttpSource template method")
     override fun popularMangaParse(response: Response): MangasPage {
-        return parseSearchPage(readCheckedBody(response))
+        val checked = readCheckedBody(response)
+        return parseSearchPage(checked)
     }
 
     @Deprecated("Overrides HttpSource template method")
     override fun searchMangaRequest(page: Int, query: String, filters: FilterList): Request {
-        return toOkHttpRequest(PortablePluginParser.buildSearchRequest(bundle, query, page))
+        return toOkHttpRequest(PortablePluginParser.buildSearchRequest(bundle, query, page, allowNsfwProvider()))
     }
 
     @Deprecated("Overrides HttpSource template method")
     override fun searchMangaParse(response: Response): MangasPage {
-        return parseSearchPage(readCheckedBody(response))
+        val checked = readCheckedBody(response)
+        return parseSearchPage(checked)
     }
 
     @Deprecated("Overrides HttpSource template method")
     override fun mangaDetailsRequest(manga: SManga): Request {
-        return toOkHttpRequest(PortablePluginParser.buildChaptersRequest(bundle, manga.url))
+        return toOkHttpRequest(PortablePluginParser.buildChaptersRequest(bundle, manga.url, allowNsfwProvider()))
     }
 
     @Deprecated("Overrides HttpSource template method")
@@ -129,13 +155,18 @@ class PortableHttpSource(
 
     @Deprecated("Overrides HttpSource template method")
     override fun chapterListRequest(manga: SManga): Request {
-        return toOkHttpRequest(PortablePluginParser.buildChaptersRequest(bundle, manga.url))
+        return toOkHttpRequest(PortablePluginParser.buildChaptersRequest(bundle, manga.url, allowNsfwProvider()))
     }
 
     @Deprecated("Overrides HttpSource template method")
     override fun chapterListParse(response: Response): List<SChapter> {
-        val body = readCheckedBody(response)
-        val parsed = PortablePluginParser.parseChaptersResponse(bundle, body)
+        val checked = readCheckedBody(response)
+        val parsed = PortablePluginParser.parseChaptersResponse(
+            bundle = bundle,
+            body = checked.body,
+            requestUrl = checked.url,
+            status = checked.status,
+        )
         return parsed.map { item ->
             SChapter.create().apply {
                 url = item.id
@@ -148,16 +179,18 @@ class PortableHttpSource(
 
     @Deprecated("Overrides HttpSource template method")
     override fun pageListRequest(chapter: SChapter): Request {
-        return toOkHttpRequest(PortablePluginParser.buildPagesRequest(bundle, chapter.url))
+        return toOkHttpRequest(PortablePluginParser.buildPagesRequest(bundle, chapter.url, allowNsfwProvider()))
     }
 
     @Deprecated("Overrides HttpSource template method")
     override fun pageListParse(response: Response): List<Page> {
-        val body = readCheckedBody(response)
+        val checked = readCheckedBody(response)
         val parsed = PortablePluginParser.parsePagesResponse(
             bundle = bundle,
-            chapterId = response.request.url.toString(),
-            body = body,
+            chapterId = checked.url,
+            body = checked.body,
+            requestUrl = checked.url,
+            status = checked.status,
         )
         return parsed.pageUrls.mapIndexed { idx, imgUrl ->
             Page(index = idx, url = "", imageUrl = imgUrl)
@@ -171,8 +204,13 @@ class PortableHttpSource(
         return GET(imgUrl, headers)
     }
 
-    private fun parseSearchPage(body: String): MangasPage {
-        val parsed = PortablePluginParser.parseSearchResponse(bundle, body)
+    private fun parseSearchPage(checked: CheckedResponse): MangasPage {
+        val parsed = PortablePluginParser.parseSearchResponse(
+            bundle = bundle,
+            body = checked.body,
+            requestUrl = checked.url,
+            status = checked.status,
+        )
         val mangas = parsed.items.map { item ->
             SManga.create().apply {
                 url = item.id

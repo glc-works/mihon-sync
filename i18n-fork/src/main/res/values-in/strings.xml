@@ -183,4 +183,6 @@
     <string name="portable_plugins_repo_added_toast">%1$s terverifikasi (%2$d plugin)</string>
     <string name="portable_plugin_installed_toast">%1$s terpasang (SHA-256 terverifikasi)</string>
     <string name="portable_plugin_read_failed">Tidak dapat membaca berkas plugin yang dipilih</string>
+    <string name="portable_plugins_rust_engine_active">Mesin Rust: msync-core v%1$s aktif (Tier 1 JSON · Tier 2 HTML · Tier 3 wasmi WASM)</string>
+    <string name="portable_plugins_rust_engine_unavailable">Mesin Rust tidak tersedia di ABI ini (Tier 1 JSON &amp; Tier 2 HTML aktif)</string>
 </resources>
