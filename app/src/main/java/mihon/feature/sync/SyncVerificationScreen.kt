@@ -1,0 +1,811 @@
+package mihon.feature.sync
+
+import android.widget.Toast
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.navigation3.runtime.NavKey
+import eu.kanade.presentation.components.AppBar
+import eu.kanade.presentation.components.AppBarActions
+import kotlinx.coroutines.launch
+import kotlinx.serialization.Serializable
+import mihon.app.di.appGraph
+import mihon.core.navigation.LocalNavigator
+import mihon.core.navigation.MangaRoute
+import mihon.icons.materialsymbols.MaterialSymbols
+import mihon.icons.materialsymbols.rounded.Refresh
+import mihon.icons.materialsymbols.rounded.Sync
+import tachiyomi.presentation.core.components.material.Scaffold
+import java.text.DateFormat
+import java.util.Date
+import kotlin.math.floor
+import mihon.i18n.fork.R as ForkR
+
+private enum class VerificationFilter {
+    ALL,
+    NEEDS_ATTENTION,
+    CLOUD_PENDING,
+    TRACKER_MISMATCH,
+    SYNCED,
+}
+
+@Serializable
+data object SyncVerificationScreen : NavKey {
+
+    @OptIn(ExperimentalLayoutApi::class)
+    @Composable
+    fun Content() {
+        val context = LocalContext.current
+        val navigator = LocalNavigator.current
+        val scope = rememberCoroutineScope()
+        val verificationService = remember { context.appGraph.mangaSyncVerificationService }
+        val syncCoordinator = remember { context.appGraph.syncCoordinator }
+        val syncStatus by syncCoordinator.status.collectAsState()
+
+        var items by remember { mutableStateOf<List<MangaSyncAuditItem>>(emptyList()) }
+        var isLoading by remember { mutableStateOf(true) }
+        var isWorking by remember { mutableStateOf(false) }
+        var verifyProgress by remember { mutableStateOf<Pair<Int, Int>?>(null) }
+        var selectedFilter by remember { mutableStateOf(VerificationFilter.ALL) }
+        var refreshTrigger by remember { mutableIntStateOf(0) }
+
+        LaunchedEffect(refreshTrigger, syncStatus.lastSyncAtMs, syncStatus.pendingOutboxCount) {
+            isLoading = items.isEmpty()
+            items = verificationService.auditActiveProfileLibrary()
+            isLoading = false
+        }
+
+        val attentionCount = remember(items) { items.count { it.needsAttention } }
+        val cloudIssueCount = remember(items) { items.count { it.hasCloudIssue } }
+        val trackerIssueCount = remember(items) { items.count { it.hasTrackerIssue } }
+        val syncedCount = remember(items) { items.count { it.isFullySynced } }
+
+        val filteredItems = remember(items, selectedFilter) {
+            when (selectedFilter) {
+                VerificationFilter.ALL -> items
+                VerificationFilter.NEEDS_ATTENTION -> items.filter { it.needsAttention }
+                VerificationFilter.CLOUD_PENDING -> items.filter { it.hasCloudIssue }
+                VerificationFilter.TRACKER_MISMATCH -> items.filter { it.hasTrackerIssue }
+                VerificationFilter.SYNCED -> items.filter { it.isFullySynced }
+            }
+        }
+
+        val refreshTitle = stringResource(ForkR.string.sync_action_now)
+
+        Scaffold(
+            topBar = { scrollBehavior ->
+                AppBar(
+                    title = stringResource(ForkR.string.sync_verification_title),
+                    navigateUp = navigator::pop,
+                    actions = {
+                        AppBarActions(
+                            listOf(
+                                AppBar.Action(
+                                    title = refreshTitle,
+                                    icon = MaterialSymbols.Rounded.Refresh,
+                                    onClick = { refreshTrigger++ },
+                                ),
+                            ),
+                        )
+                    },
+                    scrollBehavior = scrollBehavior,
+                )
+            },
+        ) { contentPadding ->
+            if (isLoading) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(contentPadding),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    CircularProgressIndicator()
+                }
+                return@Scaffold
+            }
+
+            LazyColumn(
+                contentPadding = PaddingValues(
+                    start = 16.dp,
+                    end = 16.dp,
+                    top = contentPadding.calculateTopPadding() + 8.dp,
+                    bottom = contentPadding.calculateBottomPadding() + 24.dp,
+                ),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                item(key = "summary_card") {
+                    Surface(
+                        shape = RoundedCornerShape(18.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainerLow,
+                        tonalElevation = 1.dp,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(16.dp),
+                            verticalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            Text(
+                                text = stringResource(ForkR.string.sync_verification_summary),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            verifyProgress?.let { (done, total) ->
+                                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    Text(
+                                        text = stringResource(ForkR.string.sync_verify_checking_progress, done, total),
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = MaterialTheme.colorScheme.primary,
+                                    )
+                                    LinearProgressIndicator(
+                                        progress = { if (total > 0) done.toFloat() / total.toFloat() else 0f },
+                                        modifier = Modifier.fillMaxWidth(),
+                                    )
+                                }
+                            }
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                Button(
+                                    modifier = Modifier.weight(1f),
+                                    enabled = !isWorking && (cloudIssueCount > 0 || items.any { it.hasTrackerBehind }),
+                                    onClick = {
+                                        scope.launch {
+                                            isWorking = true
+                                            try {
+                                                val pushedTrackers = verificationService.pushAllBehindTrackers(items)
+                                                if (syncStatus.isConnected && cloudIssueCount > 0) {
+                                                    val notSynced = items.filter {
+                                                        it.cloudState == CloudMangaSyncState.NOT_SYNCED
+                                                    }
+                                                    if (notSynced.isNotEmpty()) {
+                                                        syncCoordinator.forceReseedAndSync()
+                                                    } else {
+                                                        syncCoordinator.syncNow()
+                                                    }
+                                                }
+                                                if (pushedTrackers > 0) {
+                                                    Toast.makeText(
+                                                        context,
+                                                        context.getString(
+                                                            ForkR.string.sync_verify_push_toast,
+                                                            pushedTrackers,
+                                                        ),
+                                                        Toast.LENGTH_SHORT,
+                                                    ).show()
+                                                }
+                                                refreshTrigger++
+                                            } finally {
+                                                isWorking = false
+                                            }
+                                        }
+                                    },
+                                ) {
+                                    Icon(
+                                        imageVector = MaterialSymbols.Rounded.Sync,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(18.dp),
+                                    )
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text(
+                                        text = stringResource(ForkR.string.sync_verify_fix_all),
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                                OutlinedButton(
+                                    modifier = Modifier.weight(1f),
+                                    enabled = !isWorking && items.any { it.trackerItems.isNotEmpty() },
+                                    onClick = {
+                                        scope.launch {
+                                            isWorking = true
+                                            verifyProgress = 0 to items.sumOf { it.trackerItems.size }
+                                            try {
+                                                val res = verificationService.verifyRemoteTrackersThrottled(items) {
+                                                        d,
+                                                        t,
+                                                    ->
+                                                    verifyProgress = d to t
+                                                }
+                                                Toast.makeText(
+                                                    context,
+                                                    context.getString(
+                                                        ForkR.string.sync_verify_remote_done_toast,
+                                                        res.checkedCount,
+                                                        res.failedCount,
+                                                    ),
+                                                    Toast.LENGTH_SHORT,
+                                                ).show()
+                                                refreshTrigger++
+                                            } finally {
+                                                verifyProgress = null
+                                                isWorking = false
+                                            }
+                                        }
+                                    },
+                                ) {
+                                    Text(
+                                        text = stringResource(ForkR.string.sync_verify_check_remote),
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
+                item(key = "filter_chips") {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        FilterChip(
+                            selected = selectedFilter == VerificationFilter.ALL,
+                            onClick = { selectedFilter = VerificationFilter.ALL },
+                            label = { Text(stringResource(ForkR.string.sync_verify_filter_all, items.size)) },
+                        )
+                        FilterChip(
+                            selected = selectedFilter == VerificationFilter.NEEDS_ATTENTION,
+                            onClick = { selectedFilter = VerificationFilter.NEEDS_ATTENTION },
+                            label = { Text(stringResource(ForkR.string.sync_verify_filter_attention, attentionCount)) },
+                        )
+                        FilterChip(
+                            selected = selectedFilter == VerificationFilter.CLOUD_PENDING,
+                            onClick = { selectedFilter = VerificationFilter.CLOUD_PENDING },
+                            label = { Text(stringResource(ForkR.string.sync_verify_filter_cloud, cloudIssueCount)) },
+                        )
+                        FilterChip(
+                            selected = selectedFilter == VerificationFilter.TRACKER_MISMATCH,
+                            onClick = { selectedFilter = VerificationFilter.TRACKER_MISMATCH },
+                            label = {
+                                Text(stringResource(ForkR.string.sync_verify_filter_tracker, trackerIssueCount))
+                            },
+                        )
+                        FilterChip(
+                            selected = selectedFilter == VerificationFilter.SYNCED,
+                            onClick = { selectedFilter = VerificationFilter.SYNCED },
+                            label = { Text(stringResource(ForkR.string.sync_verify_filter_synced, syncedCount)) },
+                        )
+                    }
+                }
+
+                if (filteredItems.isEmpty()) {
+                    item(key = "empty") {
+                        Text(
+                            text = stringResource(ForkR.string.sync_verify_empty),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(horizontal = 4.dp, vertical = 20.dp),
+                        )
+                    }
+                } else {
+                    items(items = filteredItems, key = { it.mangaId }) { item ->
+                        MangaSyncAuditCard(
+                            item = item,
+                            enabled = !isWorking,
+                            onOpenManga = { navigator.push(MangaRoute(item.mangaId)) },
+                            onSyncCloud = {
+                                scope.launch {
+                                    isWorking = true
+                                    try {
+                                        verificationService.syncMangaToCloud(item.mangaId)
+                                        refreshTrigger++
+                                    } finally {
+                                        isWorking = false
+                                    }
+                                }
+                            },
+                            onPushTrackers = {
+                                scope.launch {
+                                    isWorking = true
+                                    try {
+                                        val count = verificationService.pushBehindTrackersForManga(item.mangaId)
+                                        if (count > 0) {
+                                            Toast.makeText(
+                                                context,
+                                                context.getString(ForkR.string.sync_verify_push_toast, count),
+                                                Toast.LENGTH_SHORT,
+                                            ).show()
+                                        }
+                                        refreshTrigger++
+                                    } finally {
+                                        isWorking = false
+                                    }
+                                }
+                            },
+                            onPullTracker = { targetChapter ->
+                                scope.launch {
+                                    isWorking = true
+                                    try {
+                                        val marked = verificationService.pullFromTrackerToLocal(
+                                            mangaId = item.mangaId,
+                                            targetChapter = targetChapter,
+                                        )
+                                        Toast.makeText(
+                                            context,
+                                            context.getString(ForkR.string.sync_verify_pull_toast, marked),
+                                            Toast.LENGTH_SHORT,
+                                        ).show()
+                                        refreshTrigger++
+                                    } finally {
+                                        isWorking = false
+                                    }
+                                }
+                            },
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun MangaSyncAuditCard(
+    item: MangaSyncAuditItem,
+    enabled: Boolean,
+    onOpenManga: () -> Unit,
+    onSyncCloud: () -> Unit,
+    onPushTrackers: () -> Unit,
+    onPullTracker: (Double) -> Unit,
+) {
+    Surface(
+        shape = RoundedCornerShape(16.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(16.dp))
+            .clickable(onClick = onOpenManga),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = item.title,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
+                Spacer(modifier = Modifier.width(8.dp))
+                Text(
+                    text = if (item.localMaxReadChapter > 0.0) {
+                        stringResource(
+                            ForkR.string.sync_verify_local_chapter,
+                            formatChapterNumber(item.localMaxReadChapter),
+                        )
+                    } else {
+                        stringResource(ForkR.string.sync_verify_local_unread)
+                    },
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                CloudStateBadge(item = item)
+                if (item.trackerItems.isEmpty()) {
+                    VerificationPill(
+                        text = stringResource(ForkR.string.sync_verify_no_trackers),
+                        containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                        contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                } else {
+                    item.trackerItems.forEach { tr ->
+                        TrackerStateBadge(tr = tr)
+                    }
+                }
+            }
+
+            if (item.hasCloudIssue || item.hasTrackerBehind || item.hasTrackerAhead) {
+                val maxAheadChapter = item.trackerItems
+                    .filter { it.state == TrackerMatchState.TRACKER_AHEAD }
+                    .maxOfOrNull { it.remoteChapter }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+                ) {
+                    if (item.hasCloudIssue) {
+                        FilledTonalButton(
+                            enabled = enabled,
+                            onClick = onSyncCloud,
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                        ) {
+                            Text(
+                                text = stringResource(ForkR.string.sync_verify_action_sync_cloud),
+                                style = MaterialTheme.typography.labelMedium,
+                            )
+                        }
+                    }
+                    if (item.hasTrackerBehind) {
+                        FilledTonalButton(
+                            enabled = enabled,
+                            onClick = onPushTrackers,
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                        ) {
+                            Text(
+                                text = stringResource(ForkR.string.sync_verify_action_push_tracker),
+                                style = MaterialTheme.typography.labelMedium,
+                            )
+                        }
+                    }
+                    if (maxAheadChapter != null) {
+                        OutlinedButton(
+                            enabled = enabled,
+                            onClick = { onPullTracker(maxAheadChapter) },
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                        ) {
+                            Text(
+                                text = stringResource(
+                                    ForkR.string.sync_verify_action_pull_tracker,
+                                    formatChapterNumber(maxAheadChapter),
+                                ),
+                                style = MaterialTheme.typography.labelMedium,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Compact per-manga Cloud + External Tracker verification strip rendered on Manga Detail.
+ * Only shown when Cloud Sync is connected or the manga has at least one linked external tracker.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun MangaSyncStatusStrip(
+    mangaId: Long,
+    chapterRevisionKey: Any?,
+    trackingCount: Int,
+) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val verificationService = remember { context.appGraph.mangaSyncVerificationService }
+    val syncStatus by context.appGraph.syncCoordinator.status.collectAsState()
+
+    var auditItem by remember(mangaId) { mutableStateOf<MangaSyncAuditItem?>(null) }
+    var showDialog by remember { mutableStateOf(false) }
+    var refreshTick by remember { mutableIntStateOf(0) }
+
+    LaunchedEffect(
+        mangaId,
+        chapterRevisionKey,
+        trackingCount,
+        syncStatus.backend,
+        syncStatus.lastSyncAtMs,
+        syncStatus.pendingOutboxCount,
+        refreshTick,
+    ) {
+        if (syncStatus.isConnected || trackingCount > 0) {
+            auditItem = verificationService.auditManga(mangaId)
+        } else {
+            auditItem = null
+        }
+    }
+
+    val item = auditItem ?: return
+    if (item.cloudState == CloudMangaSyncState.OFFLINE && item.trackerItems.isEmpty()) return
+
+    Surface(
+        shape = RoundedCornerShape(12.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 4.dp)
+            .clip(RoundedCornerShape(12.dp))
+            .clickable { showDialog = true },
+    ) {
+        FlowRow(
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            if (item.cloudState != CloudMangaSyncState.OFFLINE) {
+                CloudStateBadge(item = item)
+            }
+            item.trackerItems.forEach { tr ->
+                TrackerStateBadge(tr = tr)
+            }
+        }
+    }
+
+    if (showDialog) {
+        MangaSyncVerificationDialog(
+            item = item,
+            onDismiss = { showDialog = false },
+            onSyncCloud = {
+                scope.launch {
+                    verificationService.syncMangaToCloud(mangaId)
+                    refreshTick++
+                }
+            },
+            onPushTrackers = {
+                scope.launch {
+                    val count = verificationService.pushBehindTrackersForManga(mangaId)
+                    if (count > 0) {
+                        Toast.makeText(
+                            context,
+                            context.getString(ForkR.string.sync_verify_push_toast, count),
+                            Toast.LENGTH_SHORT,
+                        ).show()
+                    }
+                    refreshTick++
+                }
+            },
+            onPullTracker = { targetChapter ->
+                scope.launch {
+                    val marked = verificationService.pullFromTrackerToLocal(mangaId, targetChapter)
+                    Toast.makeText(
+                        context,
+                        context.getString(ForkR.string.sync_verify_pull_toast, marked),
+                        Toast.LENGTH_SHORT,
+                    ).show()
+                    refreshTick++
+                }
+            },
+            onVerifyLive = {
+                scope.launch {
+                    val res = verificationService.verifyRemoteTrackersThrottled(listOf(item))
+                    Toast.makeText(
+                        context,
+                        context.getString(
+                            ForkR.string.sync_verify_remote_done_toast,
+                            res.checkedCount,
+                            res.failedCount,
+                        ),
+                        Toast.LENGTH_SHORT,
+                    ).show()
+                    refreshTick++
+                }
+            },
+        )
+    }
+}
+
+@Composable
+private fun MangaSyncVerificationDialog(
+    item: MangaSyncAuditItem,
+    onDismiss: () -> Unit,
+    onSyncCloud: () -> Unit,
+    onPushTrackers: () -> Unit,
+    onPullTracker: (Double) -> Unit,
+    onVerifyLive: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(ForkR.string.sync_verify_dialog_title)) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(
+                    text = if (item.localMaxReadChapter > 0.0) {
+                        stringResource(
+                            ForkR.string.sync_verify_local_chapter,
+                            formatChapterNumber(item.localMaxReadChapter),
+                        )
+                    } else {
+                        stringResource(ForkR.string.sync_verify_local_unread)
+                    },
+                    style = MaterialTheme.typography.titleSmall,
+                )
+                if (item.cloudState != CloudMangaSyncState.OFFLINE) {
+                    CloudStateBadge(item = item)
+                    item.cloudLastSyncedAtMs?.let { ts ->
+                        val formatted = DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT)
+                            .format(Date(ts))
+                        Text(
+                            text = stringResource(ForkR.string.sync_verify_last_cloud, formatted),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+                if (item.trackerItems.isNotEmpty()) {
+                    HorizontalDivider()
+                    item.trackerItems.forEach { tr ->
+                        TrackerStateBadge(tr = tr)
+                    }
+                }
+                val maxAhead = item.trackerItems
+                    .filter { it.state == TrackerMatchState.TRACKER_AHEAD }
+                    .maxOfOrNull { it.remoteChapter }
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    if (item.cloudState != CloudMangaSyncState.OFFLINE) {
+                        FilledTonalButton(
+                            onClick = onSyncCloud,
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Text(stringResource(ForkR.string.sync_verify_action_sync_cloud))
+                        }
+                    }
+                    if (item.hasTrackerBehind) {
+                        Button(
+                            onClick = onPushTrackers,
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Text(stringResource(ForkR.string.sync_verify_action_push_tracker))
+                        }
+                    }
+                    if (maxAhead != null) {
+                        OutlinedButton(
+                            onClick = { onPullTracker(maxAhead) },
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Text(
+                                stringResource(
+                                    ForkR.string.sync_verify_action_pull_tracker,
+                                    formatChapterNumber(maxAhead),
+                                ),
+                            )
+                        }
+                    }
+                    if (item.trackerItems.any { it.state != TrackerMatchState.NOT_LOGGED_IN }) {
+                        OutlinedButton(
+                            onClick = onVerifyLive,
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Text(stringResource(ForkR.string.sync_verify_action_check_live))
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) {
+                Text(stringResource(ForkR.string.sync_cancel))
+            }
+        },
+    )
+}
+
+@Composable
+private fun CloudStateBadge(item: MangaSyncAuditItem) {
+    when (item.cloudState) {
+        CloudMangaSyncState.SYNCED -> VerificationPill(
+            text = stringResource(ForkR.string.sync_verify_cloud_ok),
+            containerColor = MaterialTheme.colorScheme.secondaryContainer,
+            contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+        )
+        CloudMangaSyncState.PENDING_UPLOAD -> VerificationPill(
+            text = stringResource(ForkR.string.sync_verify_cloud_pending, item.pendingCloudOps),
+            containerColor = MaterialTheme.colorScheme.tertiaryContainer,
+            contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
+        )
+        CloudMangaSyncState.NOT_SYNCED -> VerificationPill(
+            text = stringResource(ForkR.string.sync_verify_cloud_not_synced),
+            containerColor = MaterialTheme.colorScheme.errorContainer,
+            contentColor = MaterialTheme.colorScheme.onErrorContainer,
+        )
+        CloudMangaSyncState.OFFLINE -> VerificationPill(
+            text = stringResource(ForkR.string.sync_verify_cloud_offline),
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+            contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
+@Composable
+private fun TrackerStateBadge(tr: TrackerVerificationItem) {
+    val chText = formatChapterNumber(tr.remoteChapter)
+    when (tr.state) {
+        TrackerMatchState.MATCHED -> VerificationPill(
+            text = stringResource(ForkR.string.sync_verify_tracker_matched, tr.trackerName, chText),
+            containerColor = MaterialTheme.colorScheme.primaryContainer,
+            contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+        )
+        TrackerMatchState.TRACKER_BEHIND -> VerificationPill(
+            text = stringResource(ForkR.string.sync_verify_tracker_behind, tr.trackerName, chText),
+            containerColor = MaterialTheme.colorScheme.errorContainer,
+            contentColor = MaterialTheme.colorScheme.onErrorContainer,
+        )
+        TrackerMatchState.TRACKER_AHEAD -> VerificationPill(
+            text = stringResource(ForkR.string.sync_verify_tracker_ahead, tr.trackerName, chText),
+            containerColor = MaterialTheme.colorScheme.tertiaryContainer,
+            contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
+        )
+        TrackerMatchState.PENDING_RETRY -> VerificationPill(
+            text = stringResource(ForkR.string.sync_verify_tracker_pending, tr.trackerName, chText),
+            containerColor = MaterialTheme.colorScheme.tertiaryContainer,
+            contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
+        )
+        TrackerMatchState.NOT_LOGGED_IN -> VerificationPill(
+            text = stringResource(ForkR.string.sync_verify_tracker_logged_out, tr.trackerName),
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+            contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
+@Composable
+private fun VerificationPill(
+    text: String,
+    containerColor: Color,
+    contentColor: Color,
+) {
+    Surface(
+        shape = RoundedCornerShape(6.dp),
+        color = containerColor,
+    ) {
+        Text(
+            text = text,
+            style = MaterialTheme.typography.labelSmall,
+            color = contentColor,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp),
+        )
+    }
+}
+
+private fun formatChapterNumber(value: Double): String {
+    return if (floor(value) == value) {
+        value.toLong().toString()
+    } else {
+        value.toString()
+    }
+}

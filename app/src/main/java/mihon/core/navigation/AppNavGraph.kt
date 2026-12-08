@@ -198,6 +198,9 @@ fun EntryProviderScope<NavKey>.appEntries() {
     entry<mihon.feature.sync.SettingsSyncScreen> {
         mihon.feature.sync.SettingsSyncScreen.Content()
     }
+    entry<mihon.feature.sync.SyncVerificationScreen> {
+        mihon.feature.sync.SyncVerificationScreen.Content()
+    }
     entry<mihon.feature.profile.ProfilesScreen> {
         mihon.feature.profile.ProfilesScreen.Content()
     }
