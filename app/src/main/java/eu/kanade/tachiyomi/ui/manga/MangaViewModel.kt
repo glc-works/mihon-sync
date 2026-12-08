@@ -144,6 +144,8 @@ class MangaViewModel(
     private val sourceManager: SourceManager,
     private val refreshTracks: RefreshTracks,
     private val coverCache: CoverCache,
+    val profileManager: mihon.feature.profile.ProfileManager,
+    private val profileTransferManager: mihon.feature.profile.ProfileTransferManager,
 ) : ViewModel() {
 
     private val subscriberGate = SubscriberGate()
@@ -1066,10 +1068,21 @@ class MangaViewModel(
         data object RemoveFromLibrary : Dialog
         data object SettingsSheet : Dialog
         data object FullCover : Dialog
+        data object MoveToProfile : Dialog
     }
 
     fun dismissDialog() {
         dialog.value = null
+    }
+
+    fun showMoveToProfileDialog() {
+        dialog.value = Dialog.MoveToProfile
+    }
+
+    suspend fun moveMangaToProfile(targetProfileId: String): Result<mihon.feature.profile.ProfileTransferSummary> {
+        return profileTransferManager.moveMangaToProfile(listOf(mangaId), targetProfileId).onSuccess {
+            dismissDialog()
+        }
     }
 
     fun showDeleteChapterDialog(chapters: List<Chapter>) {

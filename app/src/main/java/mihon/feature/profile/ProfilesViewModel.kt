@@ -24,6 +24,7 @@ import tachiyomi.domain.category.model.Category
 @ContributesIntoMap(AppScope::class, binding = binding<ViewModel>())
 class ProfilesViewModel(
     val profileManager: ProfileManager,
+    val profileTransferManager: ProfileTransferManager,
     private val credentialStore: SyncCredentialStore,
     private val syncProfileScopeHolder: SyncProfileScopeHolder,
     private val getCategories: GetCategories,

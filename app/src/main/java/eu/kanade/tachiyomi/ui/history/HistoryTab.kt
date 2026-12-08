@@ -5,7 +5,10 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation3.runtime.result.ResultEffect
@@ -19,6 +22,7 @@ import eu.kanade.tachiyomi.ui.home.TopLevelRoute
 import eu.kanade.tachiyomi.ui.main.MainActivity
 import eu.kanade.tachiyomi.ui.reader.ReaderActivity
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.launch
 import mihon.core.navigation.CategoryRoute
 import mihon.core.navigation.LocalNavigator
 import mihon.core.navigation.MangaRoute
@@ -35,6 +39,9 @@ fun HistoryTab() {
 
     val viewModel = metroViewModel<HistoryViewModel>()
     val state by viewModel.state.collectAsStateWithLifecycle()
+    val profileState by viewModel.profileManager.state.collectAsStateWithLifecycle()
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    var isMovingToProfile by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
 
     HistoryScreen(
         state = state,
@@ -44,6 +51,8 @@ fun HistoryTab() {
         onClickResume = viewModel::getNextChapterForManga,
         onDialogChange = viewModel::setDialog,
         onClickFavorite = viewModel::addFavorite,
+        onClickMoveToProfile = viewModel::openMoveToProfileDialog,
+        onClickMoveAllToProfile = viewModel::openMoveAllHistoryToProfileDialog,
     )
 
     val onDismissRequest = { viewModel.setDialog(null) }
@@ -92,6 +101,35 @@ fun HistoryTab() {
                 // Initiated from the context of [dialog.target] so we show [dialog.current].
                 onClickTitle = { navigator.push(MangaRoute(dialog.current.id)) },
                 onDismissRequest = onDismissRequest,
+            )
+        }
+        is HistoryViewModel.Dialog.MoveToProfile -> {
+            mihon.feature.profile.MoveToProfileDialog(
+                profileState = profileState,
+                itemCount = dialog.mangaIds.size,
+                isMoving = isMovingToProfile,
+                onVerifyPin = { pin -> viewModel.profileManager.verifyProfileByPin(pin) },
+                onDismiss = { if (!isMovingToProfile) onDismissRequest() },
+                onConfirm = { targetProfileId, _, _ ->
+                    isMovingToProfile = true
+                    scope.launch {
+                        val result = viewModel.moveHistoryToProfile(dialog.mangaIds, targetProfileId)
+                        isMovingToProfile = false
+                        result
+                            .onSuccess { summary ->
+                                snackbarHostState.showSnackbar(
+                                    context.getString(
+                                        mihon.i18n.fork.R.string.profile_move_success_toast,
+                                        summary.movedCount,
+                                        summary.targetProfileName,
+                                    ),
+                                )
+                            }
+                            .onFailure { err ->
+                                snackbarHostState.showSnackbar(err.message ?: "Move failed")
+                            }
+                    }
+                },
             )
         }
         null -> {}

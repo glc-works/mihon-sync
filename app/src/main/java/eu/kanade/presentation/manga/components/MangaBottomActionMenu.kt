@@ -237,6 +237,7 @@ fun LibraryBottomActionMenu(
     onDownloadClicked: ((DownloadAction) -> Unit)?,
     onDeleteClicked: () -> Unit,
     onMigrateClicked: () -> Unit,
+    onMoveToProfileClicked: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     AnimatedVisibility(
@@ -262,7 +263,7 @@ fun LibraryBottomActionMenu(
                     if (isActive) confirm[toConfirmIndex] = false
                 }
             }
-            val itemOverflow = onDownloadClicked != null
+            val itemOverflow = onDownloadClicked != null || onMoveToProfileClicked != null
             Row(
                 modifier = Modifier
                     .windowInsetsPadding(
@@ -338,13 +339,34 @@ fun LibraryBottomActionMenu(
                             onDismissRequest = { overflowMenuOpen = false },
                             offset = BottomBarMenuDpOffset,
                         ) {
+                            if (onMoveToProfileClicked != null) {
+                                DropdownMenuItem(
+                                    text = {
+                                        Text(
+                                            androidx.compose.ui.res.stringResource(
+                                                mihon.i18n.fork.R.string.profile_move_action,
+                                            ),
+                                        )
+                                    },
+                                    onClick = {
+                                        overflowMenuOpen = false
+                                        onMoveToProfileClicked()
+                                    },
+                                )
+                            }
                             DropdownMenuItem(
                                 text = { Text(stringResource(MR.strings.migrate)) },
-                                onClick = onMigrateClicked,
+                                onClick = {
+                                    overflowMenuOpen = false
+                                    onMigrateClicked()
+                                },
                             )
                             DropdownMenuItem(
                                 text = { Text(stringResource(MR.strings.action_delete)) },
-                                onClick = onDeleteClicked,
+                                onClick = {
+                                    overflowMenuOpen = false
+                                    onDeleteClicked()
+                                },
                             )
                         }
                     }

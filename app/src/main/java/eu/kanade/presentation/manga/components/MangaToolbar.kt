@@ -34,6 +34,7 @@ fun MangaToolbar(
     onClickShare: (() -> Unit)?,
     onClickDownload: ((DownloadAction) -> Unit)?,
     onClickEditCategory: (() -> Unit)?,
+    onClickMoveToProfile: (() -> Unit)? = null,
     onClickRefresh: () -> Unit,
     onClickMigrate: (() -> Unit)?,
     onClickEditNotes: () -> Unit,
@@ -121,6 +122,16 @@ fun MangaToolbar(
                             AppBar.OverflowAction(
                                 title = stringResource(MR.strings.action_edit_categories),
                                 onClick = onClickEditCategory,
+                            ),
+                        )
+                    }
+                    if (onClickMoveToProfile != null) {
+                        add(
+                            AppBar.OverflowAction(
+                                title = androidx.compose.ui.res.stringResource(
+                                    mihon.i18n.fork.R.string.profile_move_action,
+                                ),
+                                onClick = onClickMoveToProfile,
                             ),
                         )
                     }

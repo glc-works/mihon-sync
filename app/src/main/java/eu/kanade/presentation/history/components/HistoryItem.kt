@@ -27,6 +27,7 @@ import eu.kanade.tachiyomi.util.lang.toTimestampString
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.rounded.Delete
 import mihon.icons.materialsymbols.rounded.Favorite
+import mihon.icons.materialsymbols.rounded.Person
 import tachiyomi.domain.history.model.HistoryWithRelations
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.components.material.padding
@@ -44,6 +45,7 @@ fun HistoryItem(
     onClickResume: () -> Unit,
     onClickDelete: () -> Unit,
     onClickFavorite: () -> Unit,
+    onClickMoveToProfile: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     Row(
@@ -94,6 +96,18 @@ fun HistoryItem(
                 Icon(
                     imageVector = MaterialSymbols.Rounded.Favorite,
                     contentDescription = stringResource(MR.strings.add_to_library),
+                    tint = MaterialTheme.colorScheme.onSurface,
+                )
+            }
+        }
+
+        if (onClickMoveToProfile != null) {
+            IconButton(onClick = onClickMoveToProfile) {
+                Icon(
+                    imageVector = MaterialSymbols.Rounded.Person,
+                    contentDescription = androidx.compose.ui.res.stringResource(
+                        mihon.i18n.fork.R.string.profile_move_action,
+                    ),
                     tint = MaterialTheme.colorScheme.onSurface,
                 )
             }

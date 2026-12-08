@@ -89,6 +89,8 @@ data object ProfilesScreen : NavKey {
         var editingProfile by remember { mutableStateOf<ProfileConfig?>(null) }
         var deletingProfile by remember { mutableStateOf<ProfileConfig?>(null) }
         var isSaving by remember { mutableStateOf(false) }
+        var transferCounts by remember { mutableStateOf<TransferableCounts?>(null) }
+        var isTransferring by remember { mutableStateOf(false) }
 
         LaunchedEffect(activeProfile.profileId) {
             if (editingProfile?.requiresAuth == true && editingProfile?.profileId != activeProfile.profileId) {
@@ -97,6 +99,7 @@ data object ProfilesScreen : NavKey {
             if (deletingProfile?.requiresAuth == true && deletingProfile?.profileId != activeProfile.profileId) {
                 deletingProfile = null
             }
+            transferCounts = null
         }
 
         fun activateProfile(target: ProfileConfig) {
@@ -165,23 +168,38 @@ data object ProfilesScreen : NavKey {
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
             ) {
                 item {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        Button(
-                            onClick = { showCreateDialog = true },
-                            modifier = Modifier.weight(1f),
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
-                            Icon(MaterialSymbols.Rounded.Add, contentDescription = null)
-                            Spacer(modifier = Modifier.padding(horizontal = 3.dp))
-                            Text(stringResource(ForkR.string.profile_create_action))
+                            Button(
+                                onClick = { showCreateDialog = true },
+                                modifier = Modifier.weight(1f),
+                            ) {
+                                Icon(MaterialSymbols.Rounded.Add, contentDescription = null)
+                                Spacer(modifier = Modifier.padding(horizontal = 3.dp))
+                                Text(stringResource(ForkR.string.profile_create_action))
+                            }
+                            OutlinedButton(
+                                onClick = { showPinDialog = true },
+                                modifier = Modifier.weight(1f),
+                            ) {
+                                Text(stringResource(ForkR.string.profile_pin_unlock_action))
+                            }
                         }
-                        OutlinedButton(
-                            onClick = { showPinDialog = true },
-                            modifier = Modifier.weight(1f),
-                        ) {
-                            Text(stringResource(ForkR.string.profile_pin_unlock_action))
+                        if (profileState.hasMultipleProfiles) {
+                            OutlinedButton(
+                                onClick = {
+                                    scope.launch {
+                                        transferCounts = viewModel.profileTransferManager
+                                            .countTransferableInActiveProfile()
+                                    }
+                                },
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                Text(stringResource(ForkR.string.profile_transfer_action))
+                            }
                         }
                     }
                 }
@@ -288,6 +306,47 @@ data object ProfilesScreen : NavKey {
                         context.getString(ForkR.string.profile_switched_toast, unlocked.displayName),
                         Toast.LENGTH_SHORT,
                     ).show()
+                },
+            )
+        }
+
+        transferCounts?.let { counts ->
+            MoveToProfileDialog(
+                profileState = profileState,
+                bulkCounts = counts,
+                isMoving = isTransferring,
+                onVerifyPin = { pin -> viewModel.profileManager.verifyProfileByPin(pin) },
+                onDismiss = { if (!isTransferring) transferCounts = null },
+                onConfirm = { targetProfileId, includeLibrary, includeNonLibraryHistory ->
+                    isTransferring = true
+                    scope.launch {
+                        val result = viewModel.profileTransferManager.moveAllFromActiveProfile(
+                            targetProfileId = targetProfileId,
+                            includeLibrary = includeLibrary,
+                            includeNonLibraryHistory = includeNonLibraryHistory,
+                        )
+                        isTransferring = false
+                        result
+                            .onSuccess { summary ->
+                                transferCounts = null
+                                Toast.makeText(
+                                    context,
+                                    context.getString(
+                                        ForkR.string.profile_move_success_toast,
+                                        summary.movedCount,
+                                        summary.targetProfileName,
+                                    ),
+                                    Toast.LENGTH_SHORT,
+                                ).show()
+                            }
+                            .onFailure { err ->
+                                Toast.makeText(
+                                    context,
+                                    err.message ?: "Transfer failed",
+                                    Toast.LENGTH_LONG,
+                                ).show()
+                            }
+                    }
                 },
             )
         }

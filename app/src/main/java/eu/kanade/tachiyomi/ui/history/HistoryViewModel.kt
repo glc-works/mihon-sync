@@ -74,7 +74,8 @@ class HistoryViewModel(
     private val updateManga: UpdateManga,
     private val sourceManager: SourceManager,
     private val getLibraryManga: GetLibraryManga,
-    private val profileManager: ProfileManager,
+    val profileManager: ProfileManager,
+    private val profileTransferManager: mihon.feature.profile.ProfileTransferManager,
 ) : ViewModel() {
 
     private val subscriberGate = SubscriberGate()
@@ -134,8 +135,14 @@ class HistoryViewModel(
         searchQuery,
         history,
         dialog,
-    ) { searchQuery, history, dialog ->
-        State(searchQuery = searchQuery, list = history, dialog = dialog)
+        profileManager.state,
+    ) { searchQuery, history, dialog, profileState ->
+        State(
+            searchQuery = searchQuery,
+            list = history,
+            dialog = dialog,
+            hasMultipleProfiles = profileState.hasMultipleProfiles,
+        )
     }
         .stateIn(viewModelScope + subscriberGate, subscriberGate.whileSubscribed(5.seconds), State())
 
@@ -291,11 +298,34 @@ class HistoryViewModel(
         }
     }
 
+    fun openMoveToProfileDialog(mangaId: Long) {
+        dialog.update { Dialog.MoveToProfile(listOf(mangaId)) }
+    }
+
+    fun openMoveAllHistoryToProfileDialog() {
+        val visibleIds = history.value
+            .filterIsInstance<HistoryUiModel.Item>()
+            .map { it.item.mangaId }
+            .distinct()
+        if (visibleIds.isEmpty()) return
+        dialog.update { Dialog.MoveToProfile(visibleIds) }
+    }
+
+    suspend fun moveHistoryToProfile(
+        mangaIds: List<Long>,
+        targetProfileId: String,
+    ): Result<mihon.feature.profile.ProfileTransferSummary> {
+        return profileTransferManager.moveMangaToProfile(mangaIds, targetProfileId).onSuccess {
+            setDialog(null)
+        }
+    }
+
     @Immutable
     data class State(
         val searchQuery: String? = null,
         val list: List<HistoryUiModel>? = null,
         val dialog: Dialog? = null,
+        val hasMultipleProfiles: Boolean = false,
     )
 
     sealed interface Dialog {
@@ -307,6 +337,7 @@ class HistoryViewModel(
             val initialSelection: List<CheckboxState<Category>>,
         ) : Dialog
         data class Migrate(val target: Manga, val current: Manga) : Dialog
+        data class MoveToProfile(val mangaIds: List<Long>) : Dialog
     }
 
     sealed interface Event {

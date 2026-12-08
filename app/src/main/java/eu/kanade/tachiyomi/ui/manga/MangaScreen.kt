@@ -81,6 +81,9 @@ fun MangaScreen(
         }
 
     val state by viewModel.state.collectAsStateWithLifecycle()
+    val profileState by viewModel.profileManager.state.collectAsStateWithLifecycle()
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    var isMovingToProfile by remember { mutableStateOf(false) }
 
     if (state is MangaViewModel.State.Loading) {
         LoadingScreen()
@@ -164,6 +167,7 @@ fun MangaScreen(
             navigator.push(MigrationConfigRoute(successState.manga.id))
         }.takeIf { successState.manga.favorite },
         onEditNotesClicked = { navigator.push(MangaNotesRoute(mangaId = successState.manga.id)) },
+        onMoveToProfileClicked = viewModel::showMoveToProfileDialog.takeIf { profileState.hasMultipleProfiles },
         onMultiBookmarkClicked = viewModel::bookmarkChapters,
         onMultiMarkAsReadClicked = viewModel::markChaptersRead,
         onMarkPreviousAsReadClicked = viewModel::markPreviousChapterRead,
@@ -179,6 +183,35 @@ fun MangaScreen(
     val onDismissRequest = { viewModel.dismissDialog() }
     when (val dialog = successState.dialog) {
         null -> {}
+        MangaViewModel.Dialog.MoveToProfile -> {
+            mihon.feature.profile.MoveToProfileDialog(
+                profileState = profileState,
+                itemCount = 1,
+                isMoving = isMovingToProfile,
+                onVerifyPin = { pin -> viewModel.profileManager.verifyProfileByPin(pin) },
+                onDismiss = { if (!isMovingToProfile) onDismissRequest() },
+                onConfirm = { targetProfileId, _, _ ->
+                    isMovingToProfile = true
+                    scope.launch {
+                        val result = viewModel.moveMangaToProfile(targetProfileId)
+                        isMovingToProfile = false
+                        result
+                            .onSuccess { summary ->
+                                viewModel.snackbarHostState.showSnackbar(
+                                    context.getString(
+                                        mihon.i18n.fork.R.string.profile_move_success_toast,
+                                        summary.movedCount,
+                                        summary.targetProfileName,
+                                    ),
+                                )
+                            }
+                            .onFailure { err ->
+                                viewModel.snackbarHostState.showSnackbar(err.message ?: "Move failed")
+                            }
+                    }
+                },
+            )
+        }
         MangaViewModel.Dialog.RemoveFromLibrary -> {
             RemoveMangaDialog(
                 onDismissRequest = onDismissRequest,
