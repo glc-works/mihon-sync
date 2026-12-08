@@ -656,6 +656,37 @@ internal open class UniffiForeignFutureStructVoid(
 internal interface UniffiForeignFutureCompleteVoid : com.sun.jna.Callback {
     fun callback(`callbackData`: Long,`result`: UniffiForeignFutureStructVoid.UniffiByValue,)
 }
+internal interface UniffiCallbackInterfaceAidokuHttpBridgeMethod0 : com.sun.jna.Callback {
+    fun callback(`uniffiHandle`: Long,`requestJson`: RustBuffer.ByValue,`uniffiOutReturn`: RustBuffer,uniffiCallStatus: UniffiRustCallStatus,)
+}
+@Structure.FieldOrder("execute", "uniffiFree")
+internal open class UniffiVTableCallbackInterfaceAidokuHttpBridge(
+    @JvmField internal var `execute`: UniffiCallbackInterfaceAidokuHttpBridgeMethod0? = null,
+    @JvmField internal var `uniffiFree`: UniffiCallbackInterfaceFree? = null,
+) : Structure() {
+    class UniffiByValue(
+        `execute`: UniffiCallbackInterfaceAidokuHttpBridgeMethod0? = null,
+        `uniffiFree`: UniffiCallbackInterfaceFree? = null,
+    ): UniffiVTableCallbackInterfaceAidokuHttpBridge(`execute`,`uniffiFree`,), Structure.ByValue
+
+   internal fun uniffiSetValue(other: UniffiVTableCallbackInterfaceAidokuHttpBridge) {
+        `execute` = other.`execute`
+        `uniffiFree` = other.`uniffiFree`
+    }
+
+}
+
+
+
+
+
+
+
+
+
+
+
+
 
 
 
@@ -776,12 +807,21 @@ internal interface UniffiLib : Library {
             .also { lib: UniffiLib ->
                 uniffiCheckContractApiVersion(lib)
                 uniffiCheckApiChecksums(lib)
+                uniffiCallbackInterfaceAidokuHttpBridge.register(lib)
                 }
         }
 
     }
 
+    fun uniffi_msync_uniffi_fn_init_callback_vtable_aidokuhttpbridge(`vtable`: UniffiVTableCallbackInterfaceAidokuHttpBridge,
+    ): Unit
     fun uniffi_msync_uniffi_fn_func_add_profile(`requestJson`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus,
+    ): RustBuffer.ByValue
+    fun uniffi_msync_uniffi_fn_func_aidoku_manga_update(`aixBase64`: RustBuffer.ByValue,`requestJson`: RustBuffer.ByValue,`http`: Long,uniffi_out_err: UniffiRustCallStatus,
+    ): RustBuffer.ByValue
+    fun uniffi_msync_uniffi_fn_func_aidoku_page_list(`aixBase64`: RustBuffer.ByValue,`requestJson`: RustBuffer.ByValue,`http`: Long,uniffi_out_err: UniffiRustCallStatus,
+    ): RustBuffer.ByValue
+    fun uniffi_msync_uniffi_fn_func_aidoku_search(`aixBase64`: RustBuffer.ByValue,`requestJson`: RustBuffer.ByValue,`http`: Long,uniffi_out_err: UniffiRustCallStatus,
     ): RustBuffer.ByValue
     fun uniffi_msync_uniffi_fn_func_apply_sync_batch(`requestJson`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus,
     ): RustBuffer.ByValue
@@ -807,11 +847,15 @@ internal interface UniffiLib : Library {
     ): RustBuffer.ByValue
     fun uniffi_msync_uniffi_fn_func_import_tachibk_base64(`tachibkBase64`: RustBuffer.ByValue,`deviceId`: RustBuffer.ByValue,`nowMs`: Long,uniffi_out_err: UniffiRustCallStatus,
     ): RustBuffer.ByValue
+    fun uniffi_msync_uniffi_fn_func_inspect_aidoku_aix_base64(`aixBase64`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus,
+    ): RustBuffer.ByValue
     fun uniffi_msync_uniffi_fn_func_inspect_cbz_base64(`cbzBase64`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus,
     ): RustBuffer.ByValue
     fun uniffi_msync_uniffi_fn_func_match_canonical_work(`requestJson`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus,
     ): RustBuffer.ByValue
     fun uniffi_msync_uniffi_fn_func_pair_downloads(`requestJson`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus,
+    ): RustBuffer.ByValue
+    fun uniffi_msync_uniffi_fn_func_parse_aidoku_repo_index(`indexJson`: RustBuffer.ByValue,`indexUrl`: RustBuffer.ByValue,`allowNsfw`: Byte,uniffi_out_err: UniffiRustCallStatus,
     ): RustBuffer.ByValue
     fun uniffi_msync_uniffi_fn_func_parse_chapter_number(`name`: RustBuffer.ByValue,`explicitNumber`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus,
     ): RustBuffer.ByValue
@@ -947,6 +991,12 @@ internal interface UniffiLib : Library {
     ): Unit
     fun uniffi_msync_uniffi_checksum_func_add_profile(
     ): Short
+    fun uniffi_msync_uniffi_checksum_func_aidoku_manga_update(
+    ): Short
+    fun uniffi_msync_uniffi_checksum_func_aidoku_page_list(
+    ): Short
+    fun uniffi_msync_uniffi_checksum_func_aidoku_search(
+    ): Short
     fun uniffi_msync_uniffi_checksum_func_apply_sync_batch(
     ): Short
     fun uniffi_msync_uniffi_checksum_func_build_source_plugin_request(
@@ -971,11 +1021,15 @@ internal interface UniffiLib : Library {
     ): Short
     fun uniffi_msync_uniffi_checksum_func_import_tachibk_base64(
     ): Short
+    fun uniffi_msync_uniffi_checksum_func_inspect_aidoku_aix_base64(
+    ): Short
     fun uniffi_msync_uniffi_checksum_func_inspect_cbz_base64(
     ): Short
     fun uniffi_msync_uniffi_checksum_func_match_canonical_work(
     ): Short
     fun uniffi_msync_uniffi_checksum_func_pair_downloads(
+    ): Short
+    fun uniffi_msync_uniffi_checksum_func_parse_aidoku_repo_index(
     ): Short
     fun uniffi_msync_uniffi_checksum_func_parse_chapter_number(
     ): Short
@@ -997,6 +1051,8 @@ internal interface UniffiLib : Library {
     ): Short
     fun uniffi_msync_uniffi_checksum_func_verify_source_repo_index(
     ): Short
+    fun uniffi_msync_uniffi_checksum_method_aidokuhttpbridge_execute(
+    ): Short
     fun ffi_msync_uniffi_uniffi_contract_version(
     ): Int
 
@@ -1015,6 +1071,15 @@ private fun uniffiCheckContractApiVersion(lib: UniffiLib) {
 @Suppress("UNUSED_PARAMETER")
 private fun uniffiCheckApiChecksums(lib: UniffiLib) {
     if (lib.uniffi_msync_uniffi_checksum_func_add_profile() != 9488.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_msync_uniffi_checksum_func_aidoku_manga_update() != 31428.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_msync_uniffi_checksum_func_aidoku_page_list() != 48267.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_msync_uniffi_checksum_func_aidoku_search() != 49430.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_msync_uniffi_checksum_func_apply_sync_batch() != 36112.toShort()) {
@@ -1053,6 +1118,9 @@ private fun uniffiCheckApiChecksums(lib: UniffiLib) {
     if (lib.uniffi_msync_uniffi_checksum_func_import_tachibk_base64() != 49265.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if (lib.uniffi_msync_uniffi_checksum_func_inspect_aidoku_aix_base64() != 6081.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if (lib.uniffi_msync_uniffi_checksum_func_inspect_cbz_base64() != 40162.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
@@ -1060,6 +1128,9 @@ private fun uniffiCheckApiChecksums(lib: UniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_msync_uniffi_checksum_func_pair_downloads() != 24499.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_msync_uniffi_checksum_func_parse_aidoku_repo_index() != 54086.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_msync_uniffi_checksum_func_parse_chapter_number() != 49717.toShort()) {
@@ -1090,6 +1161,9 @@ private fun uniffiCheckApiChecksums(lib: UniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_msync_uniffi_checksum_func_verify_source_repo_index() != 34351.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_msync_uniffi_checksum_method_aidokuhttpbridge_execute() != 2861.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
 }
@@ -1188,6 +1262,29 @@ public object FfiConverterDouble: FfiConverter<Double, Double> {
 /**
  * @suppress
  */
+public object FfiConverterBoolean: FfiConverter<Boolean, Byte> {
+    override fun lift(value: Byte): Boolean {
+        return value.toInt() != 0
+    }
+
+    override fun read(buf: ByteBuffer): Boolean {
+        return lift(buf.get())
+    }
+
+    override fun lower(value: Boolean): Byte {
+        return if (value) 1.toByte() else 0.toByte()
+    }
+
+    override fun allocationSize(value: Boolean) = 1UL
+
+    override fun write(value: Boolean, buf: ByteBuffer) {
+        buf.put(lower(value))
+    }
+}
+
+/**
+ * @suppress
+ */
 public object FfiConverterString: FfiConverter<String, RustBuffer.ByValue> {
     // Note: we don't inherit from FfiConverterRustBuffer, because we use a
     // special encoding when lowering/lifting.  We can use `RustBuffer.len` to
@@ -1245,6 +1342,94 @@ public object FfiConverterString: FfiConverter<String, RustBuffer.ByValue> {
 
 
 
+
+public interface AidokuHttpBridge {
+
+    /**
+     * Executes an outbound HTTPS request serialized as JSON `AidokuHttpRequest` and returns
+     * JSON `{"ok":true,"data":{status,finalUrl,headers,bodyBase64}}` or `{"ok":false,"error":"..."}`.
+     */
+    fun `execute`(`requestJson`: kotlin.String): kotlin.String
+
+    companion object
+}
+
+// Magic number for the Rust proxy to call using the same mechanism as every other method,
+// to free the callback once it's dropped by Rust.
+internal const val IDX_CALLBACK_FREE = 0
+// Callback return codes
+internal const val UNIFFI_CALLBACK_SUCCESS = 0
+internal const val UNIFFI_CALLBACK_ERROR = 1
+internal const val UNIFFI_CALLBACK_UNEXPECTED_ERROR = 2
+
+/**
+ * @suppress
+ */
+public abstract class FfiConverterCallbackInterface<CallbackInterface: Any>: FfiConverter<CallbackInterface, Long> {
+    internal val handleMap = UniffiHandleMap<CallbackInterface>()
+
+    internal fun drop(handle: Long) {
+        handleMap.remove(handle)
+    }
+
+    override fun lift(value: Long): CallbackInterface {
+        return handleMap.get(value)
+    }
+
+    override fun read(buf: ByteBuffer) = lift(buf.getLong())
+
+    override fun lower(value: CallbackInterface) = handleMap.insert(value)
+
+    override fun allocationSize(value: CallbackInterface) = 8UL
+
+    override fun write(value: CallbackInterface, buf: ByteBuffer) {
+        buf.putLong(lower(value))
+    }
+}
+
+// Put the implementation in an object so we don't pollute the top-level namespace
+internal object uniffiCallbackInterfaceAidokuHttpBridge {
+    internal object `execute`: UniffiCallbackInterfaceAidokuHttpBridgeMethod0 {
+        override fun callback(`uniffiHandle`: Long,`requestJson`: RustBuffer.ByValue,`uniffiOutReturn`: RustBuffer,uniffiCallStatus: UniffiRustCallStatus,) {
+            val uniffiObj = FfiConverterTypeAidokuHttpBridge.handleMap.get(uniffiHandle)
+            val makeCall = { ->
+                uniffiObj.`execute`(
+                    FfiConverterString.lift(`requestJson`),
+                )
+            }
+            val writeReturn = { value: kotlin.String -> uniffiOutReturn.setValue(FfiConverterString.lower(value)) }
+            uniffiTraitInterfaceCall(uniffiCallStatus, makeCall, writeReturn)
+        }
+    }
+
+    internal object uniffiFree: UniffiCallbackInterfaceFree {
+        override fun callback(handle: Long) {
+            FfiConverterTypeAidokuHttpBridge.handleMap.remove(handle)
+        }
+    }
+
+    internal var vtable = UniffiVTableCallbackInterfaceAidokuHttpBridge.UniffiByValue(
+        `execute`,
+        uniffiFree,
+    )
+
+    // Registers the foreign callback with the Rust side.
+    // This method is generated for each callback interface.
+    internal fun register(lib: UniffiLib) {
+        lib.uniffi_msync_uniffi_fn_init_callback_vtable_aidokuhttpbridge(vtable)
+    }
+}
+
+/**
+ * The ffiConverter which transforms the Callbacks in to handles to pass to Rust.
+ *
+ * @suppress
+ */
+public object FfiConverterTypeAidokuHttpBridge: FfiConverterCallbackInterface<AidokuHttpBridge>()
+
+
+
+
 /**
  * @suppress
  */
@@ -1277,6 +1462,33 @@ public object FfiConverterOptionalDouble: FfiConverterRustBuffer<kotlin.Double?>
     uniffiRustCall() { _status ->
     UniffiLib.INSTANCE.uniffi_msync_uniffi_fn_func_add_profile(
         FfiConverterString.lower(`requestJson`),_status)
+}
+    )
+    }
+
+ fun `aidokuMangaUpdate`(`aixBase64`: kotlin.String, `requestJson`: kotlin.String, `http`: AidokuHttpBridge): kotlin.String {
+            return FfiConverterString.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.INSTANCE.uniffi_msync_uniffi_fn_func_aidoku_manga_update(
+        FfiConverterString.lower(`aixBase64`),FfiConverterString.lower(`requestJson`),FfiConverterTypeAidokuHttpBridge.lower(`http`),_status)
+}
+    )
+    }
+
+ fun `aidokuPageList`(`aixBase64`: kotlin.String, `requestJson`: kotlin.String, `http`: AidokuHttpBridge): kotlin.String {
+            return FfiConverterString.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.INSTANCE.uniffi_msync_uniffi_fn_func_aidoku_page_list(
+        FfiConverterString.lower(`aixBase64`),FfiConverterString.lower(`requestJson`),FfiConverterTypeAidokuHttpBridge.lower(`http`),_status)
+}
+    )
+    }
+
+ fun `aidokuSearch`(`aixBase64`: kotlin.String, `requestJson`: kotlin.String, `http`: AidokuHttpBridge): kotlin.String {
+            return FfiConverterString.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.INSTANCE.uniffi_msync_uniffi_fn_func_aidoku_search(
+        FfiConverterString.lower(`aixBase64`),FfiConverterString.lower(`requestJson`),FfiConverterTypeAidokuHttpBridge.lower(`http`),_status)
 }
     )
     }
@@ -1389,6 +1601,15 @@ public object FfiConverterOptionalDouble: FfiConverterRustBuffer<kotlin.Double?>
     )
     }
 
+ fun `inspectAidokuAixBase64`(`aixBase64`: kotlin.String): kotlin.String {
+            return FfiConverterString.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.INSTANCE.uniffi_msync_uniffi_fn_func_inspect_aidoku_aix_base64(
+        FfiConverterString.lower(`aixBase64`),_status)
+}
+    )
+    }
+
  fun `inspectCbzBase64`(`cbzBase64`: kotlin.String): kotlin.String {
             return FfiConverterString.lift(
     uniffiRustCall() { _status ->
@@ -1412,6 +1633,15 @@ public object FfiConverterOptionalDouble: FfiConverterRustBuffer<kotlin.Double?>
     uniffiRustCall() { _status ->
     UniffiLib.INSTANCE.uniffi_msync_uniffi_fn_func_pair_downloads(
         FfiConverterString.lower(`requestJson`),_status)
+}
+    )
+    }
+
+ fun `parseAidokuRepoIndex`(`indexJson`: kotlin.String, `indexUrl`: kotlin.String, `allowNsfw`: kotlin.Boolean): kotlin.String {
+            return FfiConverterString.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.INSTANCE.uniffi_msync_uniffi_fn_func_parse_aidoku_repo_index(
+        FfiConverterString.lower(`indexJson`),FfiConverterString.lower(`indexUrl`),FfiConverterBoolean.lower(`allowNsfw`),_status)
 }
     )
     }

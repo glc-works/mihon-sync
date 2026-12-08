@@ -91,13 +91,25 @@ fun ExtensionIcon(
         }
         is Extension.Loaded -> {
             val defaultIcon = painterResource(R.mipmap.ic_default_source)
-            AsyncImage(
-                model = InstalledExtensionIcon(extension.pkgName, extension.versionCode, density),
-                contentDescription = null,
-                placeholder = defaultIcon,
-                error = defaultIcon,
-                modifier = modifier,
-            )
+            val aidokuIconUrl = (extension.sources.firstOrNull() as? mihon.feature.portable.AidokuHttpSource)
+                ?.bundle?.iconUrl?.takeIf { it.isNotBlank() }
+            if (aidokuIconUrl != null) {
+                AsyncImage(
+                    model = aidokuIconUrl,
+                    contentDescription = null,
+                    placeholder = defaultIcon,
+                    error = defaultIcon,
+                    modifier = modifier.clip(MaterialTheme.shapes.extraSmall),
+                )
+            } else {
+                AsyncImage(
+                    model = InstalledExtensionIcon(extension.pkgName, extension.versionCode, density),
+                    contentDescription = null,
+                    placeholder = defaultIcon,
+                    error = defaultIcon,
+                    modifier = modifier,
+                )
+            }
         }
         is Extension.NotLoaded -> Image(
             imageVector = MaterialSymbols.RoundedFilled.Dangerous,

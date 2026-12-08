@@ -13,14 +13,14 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 
 /**
- * Bridge into the embedded Rust `msync-core` v0.3.0 native engine (`libmsync_uniffi.so`) via UniFFI.
+ * Bridge into the embedded Rust `msync-core` v0.4.0 native engine (`libmsync_uniffi.so`) via UniFFI.
  *
- * Executes Tier-3 `wasmi` sandboxed WASM plugins (zero JIT, zero host imports, fuel & memory capped)
+ * Executes Tier-3 `wasmi` sandboxed WASM plugins and community Aidoku `.aix` WebAssembly sources
  * directly inside Mihon Sync without APK extension installation.
  */
 object RustCoreBridge {
 
-    const val CORE_VERSION = "0.3.0"
+    const val CORE_VERSION = "0.4.0"
 
     val isAvailable: Boolean by lazy {
         runCatching {
@@ -28,6 +28,90 @@ object RustCoreBridge {
             res.contains("\"ok\":true")
         }.getOrDefault(false)
     }
+
+    @Serializable
+    data class AidokuRepoEntryDto(
+        val id: String,
+        val name: String,
+        val version: Int,
+        val iconUrl: String = "",
+        val downloadUrl: String,
+        val languages: List<String> = listOf("multi"),
+        val contentRating: Int = 0,
+        val isNsfw: Boolean = false,
+        val baseUrl: String? = null,
+    )
+
+    @Serializable
+    data class AidokuRepoSummaryDto(
+        val name: String,
+        val indexUrl: String,
+        val sources: List<AidokuRepoEntryDto> = emptyList(),
+    )
+
+    @Serializable
+    data class AidokuAixInfoDto(
+        val id: String,
+        val name: String,
+        val version: Int,
+        val languages: List<String> = listOf("multi"),
+        val baseUrl: String? = null,
+        val contentRating: Int = 0,
+        val isNsfw: Boolean = false,
+        val wasmBytesLen: Int = 0,
+        val hasListingProvider: Boolean = false,
+        val hasImageRequestProvider: Boolean = false,
+        val hasHome: Boolean = false,
+        val iconPngBase64: String? = null,
+    )
+
+    @Serializable
+    data class AidokuMangaDetailsDto(
+        val key: String,
+        val title: String,
+        val cover: String? = null,
+        val author: String? = null,
+        val artist: String? = null,
+        val description: String? = null,
+        val url: String? = null,
+        val status: Int = 0,
+        val canonicalTags: List<String> = emptyList(),
+    )
+
+    @Serializable
+    data class AidokuMangaUpdateDto(
+        val manga: AidokuMangaDetailsDto,
+        val chapters: List<PortableChapterItem> = emptyList(),
+    )
+
+    @Serializable
+    data class AidokuPageResultDto(
+        val pages: PortablePageList,
+        val pageHeaders: Map<String, Map<String, String>> = emptyMap(),
+    )
+
+    @Serializable
+    private data class AidokuSearchInput(
+        val query: String? = null,
+        val page: Int = 1,
+        val listingId: String? = null,
+        val allowNsfw: Boolean = false,
+    )
+
+    @Serializable
+    private data class AidokuMangaUpdateInput(
+        val mangaKey: String,
+        val needsDetails: Boolean = true,
+        val needsChapters: Boolean = true,
+        val allowNsfw: Boolean = false,
+    )
+
+    @Serializable
+    private data class AidokuPageListInput(
+        val mangaKey: String,
+        val chapterKey: String,
+        val allowNsfw: Boolean = false,
+    )
 
     @Serializable
     private data class RustVerifyBundleRequest(
@@ -62,7 +146,7 @@ object RustCoreBridge {
     private fun requireNative() {
         if (!isAvailable) {
             throw PortablePluginException.InvalidManifest(
-                "Tier-3 WASM sandbox plugin requires embedded Rust msync-core native library (libmsync_uniffi.so)",
+                "WASM plugin requires embedded Rust msync-core native library (libmsync_uniffi.so)",
             )
         }
     }
@@ -153,6 +237,84 @@ object RustCoreBridge {
         val data = invokeParse(bundle, action, requestUrl, status, body).jsonObject
         val pagesElem = data["pages"] ?: error("Rust core missing 'pages' field")
         return PortablePluginSecurity.json.decodeFromString(PortablePageList.serializer(), pagesElem.toString())
+    }
+
+    fun parseAidokuRepoIndex(
+        indexJson: String,
+        indexUrl: String,
+        allowNsfw: Boolean,
+    ): AidokuRepoSummaryDto {
+        requireNative()
+        val data = unwrapEnvelope(
+            uniffi.msync_uniffi.parseAidokuRepoIndex(indexJson, indexUrl, allowNsfw),
+        )
+        return PortablePluginSecurity.json.decodeFromString(AidokuRepoSummaryDto.serializer(), data.toString())
+    }
+
+    fun inspectAidokuAix(aixBase64: String): AidokuAixInfoDto {
+        requireNative()
+        val data = unwrapEnvelope(uniffi.msync_uniffi.inspectAidokuAixBase64(aixBase64))
+        return PortablePluginSecurity.json.decodeFromString(AidokuAixInfoDto.serializer(), data.toString())
+    }
+
+    fun aidokuSearch(
+        aixBase64: String,
+        query: String?,
+        page: Int,
+        listingId: String? = null,
+        allowNsfw: Boolean = false,
+        http: uniffi.msync_uniffi.AidokuHttpBridge,
+    ): PortableSearchPage {
+        requireNative()
+        val reqJson = PortablePluginSecurity.json.encodeToString(
+            AidokuSearchInput.serializer(),
+            AidokuSearchInput(
+                query = query,
+                page = page.coerceAtLeast(1),
+                listingId = listingId,
+                allowNsfw = allowNsfw,
+            ),
+        )
+        val data = unwrapEnvelope(uniffi.msync_uniffi.aidokuSearch(aixBase64, reqJson, http))
+        return PortablePluginSecurity.json.decodeFromString(PortableSearchPage.serializer(), data.toString())
+    }
+
+    fun aidokuMangaUpdate(
+        aixBase64: String,
+        mangaKey: String,
+        needsDetails: Boolean,
+        needsChapters: Boolean,
+        allowNsfw: Boolean,
+        http: uniffi.msync_uniffi.AidokuHttpBridge,
+    ): AidokuMangaUpdateDto {
+        requireNative()
+        val reqJson = PortablePluginSecurity.json.encodeToString(
+            AidokuMangaUpdateInput.serializer(),
+            AidokuMangaUpdateInput(
+                mangaKey = mangaKey,
+                needsDetails = needsDetails,
+                needsChapters = needsChapters,
+                allowNsfw = allowNsfw,
+            ),
+        )
+        val data = unwrapEnvelope(uniffi.msync_uniffi.aidokuMangaUpdate(aixBase64, reqJson, http))
+        return PortablePluginSecurity.json.decodeFromString(AidokuMangaUpdateDto.serializer(), data.toString())
+    }
+
+    fun aidokuPageList(
+        aixBase64: String,
+        mangaKey: String,
+        chapterKey: String,
+        allowNsfw: Boolean,
+        http: uniffi.msync_uniffi.AidokuHttpBridge,
+    ): AidokuPageResultDto {
+        requireNative()
+        val reqJson = PortablePluginSecurity.json.encodeToString(
+            AidokuPageListInput.serializer(),
+            AidokuPageListInput(mangaKey = mangaKey, chapterKey = chapterKey, allowNsfw = allowNsfw),
+        )
+        val data = unwrapEnvelope(uniffi.msync_uniffi.aidokuPageList(aixBase64, reqJson, http))
+        return PortablePluginSecurity.json.decodeFromString(AidokuPageResultDto.serializer(), data.toString())
     }
 
     private fun invokeParse(

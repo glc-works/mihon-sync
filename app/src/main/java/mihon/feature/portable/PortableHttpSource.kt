@@ -43,6 +43,9 @@ class PortableHttpSource(
             "${uri.scheme}://${uri.authority}"
         }
         is PluginBundle.WasmSandbox -> "https://${bundle.manifest.allowedHosts.first().trim()}"
+        is PluginBundle.AidokuAix -> bundle.baseUrl.trimEnd('/').ifBlank {
+            "https://${bundle.manifest.allowedHosts.first().trim()}"
+        }
     }
 
     override val id: Long = generatePortableId(bundle.manifest.pluginId, bundle.manifest.lang)
@@ -225,6 +228,14 @@ class PortableHttpSource(
     }
 
     companion object {
+        fun generateSourceId(pluginId: String, lang: String, kind: SourcePluginKind): Long {
+            return if (kind == SourcePluginKind.AIDOKU_AIX) {
+                generatePortableId("aidoku:$pluginId", lang)
+            } else {
+                generatePortableId(pluginId, lang)
+            }
+        }
+
         fun generatePortableId(pluginId: String, lang: String): Long {
             val key = "portable:${pluginId.lowercase()}/${lang.lowercase()}/$PORTABLE_PLUGIN_ABI_VERSION"
             val bytes = MessageDigest.getInstance("SHA-256").digest(key.toByteArray(Charsets.UTF_8))

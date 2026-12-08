@@ -241,6 +241,7 @@ object PortablePluginSecurity {
             is PluginBundle.DeclarativeJson -> SourcePluginKind.DECLARATIVE_JSON
             is PluginBundle.DeclarativeHtml -> SourcePluginKind.DECLARATIVE_HTML
             is PluginBundle.WasmSandbox -> SourcePluginKind.WASM_SANDBOX
+            is PluginBundle.AidokuAix -> SourcePluginKind.AIDOKU_AIX
         }
         return VerifiedPluginBundle(
             manifest = bundle.manifest,
@@ -267,6 +268,14 @@ object PortablePluginSecurity {
             is PluginBundle.WasmSandbox -> {
                 val encoded = json.encodeToString(PluginBundle.serializer(), bundle)
                 RustCoreBridge.validateWasmBundle(encoded, null)
+            }
+            is PluginBundle.AidokuAix -> {
+                if (bundle.aixFilePath.isBlank()) {
+                    throw PortablePluginException.InvalidManifest("Aidoku .aix file path must be non-empty")
+                }
+                if (bundle.baseUrl.isNotBlank()) {
+                    extractHttpsHost(bundle.baseUrl)
+                }
             }
             is PluginBundle.DeclarativeHtml -> {
                 validateSandboxedUrl(bundle.baseUrl, m.allowedHosts)
