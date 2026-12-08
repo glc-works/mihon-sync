@@ -34,6 +34,7 @@
           <a class="nav-link hide-mobile" href="#features" data-i18n="nav_features">Fitur</a>
           <a class="nav-link hide-mobile" href="#guide" data-i18n="nav_guide">Cara Pasang</a>
           <a class="nav-link hide-mobile" href="#releases" data-i18n="nav_releases">Rilis</a>
+          <a class="nav-link hide-mobile" href="https://glc-works.github.io/msync/" target="_blank" rel="noopener">Web PWA (iOS)</a>
           <button id="lang-toggle" class="ghost-btn" type="button" aria-label="Ganti bahasa">EN</button>
           <button id="theme-toggle" class="ghost-btn" type="button" aria-label="Ganti tema">Dark</button>
         </nav>
@@ -68,19 +69,19 @@
               Android menolak pembaruan langsung. Data yang sudah tersinkron kembali setelah login lagi.
             </p>
             <div class="release-top">
-              <span id="release-version" class="release-version">v0.21.3-sync.16 · Rilis stabil</span>
+              <span id="release-version" class="release-version">v0.21.3-sync.17 · Rilis stabil</span>
               <span id="release-date" class="release-date" data-i18n="loading_date">Memuat rilis terbaru…</span>
             </div>
 
             <a
               id="btn-download-primary"
               class="btn-primary"
-              href="https://github.com/glc-works/mihon-sync/releases/download/v0.21.3-sync.16/mihon-sync-v0.21.3-sync.16-arm64-v8a.apk"
+              href="https://github.com/glc-works/mihon-sync/releases/download/v0.21.3-sync.17/mihon-sync-v0.21.3-sync.17-arm64-v8a.apk"
             >
               <span class="btn-primary-meta">
                 <span data-i18n="dl_primary_title">Unduh APK (ARM64)</span>
                 <span id="btn-download-primary-sub" class="btn-primary-sub">
-                  Direkomendasikan untuk mayoritas HP &amp; tablet Android · ~35 MB
+                  Direkomendasikan untuk mayoritas HP &amp; tablet Android · ~44 MB
                 </span>
               </span>
               <svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true">
@@ -98,7 +99,7 @@
               <a
                 id="btn-download-nogms"
                 class="btn-secondary"
-                href="https://github.com/glc-works/mihon-sync/releases/download/v0.21.3-sync.16/mihon-sync-v0.21.3-sync.16-nogms_arm64-v8a.apk"
+                href="https://github.com/glc-works/mihon-sync/releases/download/v0.21.3-sync.17/mihon-sync-v0.21.3-sync.17-nogms_arm64-v8a.apk"
               >
                 <strong data-i18n="dl_nogms_title">No-GMS / HarmonyOS 2–4</strong>
                 <span id="btn-download-nogms-sub" data-i18n="dl_nogms_sub">Bebas GMS &amp; Firebase (Huawei)</span>
@@ -106,7 +107,7 @@
               <a
                 id="btn-download-universal"
                 class="btn-secondary"
-                href="https://github.com/glc-works/mihon-sync/releases/download/v0.21.3-sync.16/mihon-sync-v0.21.3-sync.16-universal.apk"
+                href="https://github.com/glc-works/mihon-sync/releases/download/v0.21.3-sync.17/mihon-sync-v0.21.3-sync.17-universal.apk"
               >
                 <strong data-i18n="dl_universal_title">Universal APK</strong>
                 <span id="btn-download-universal-sub" data-i18n="dl_universal_sub">Semua arsitektur CPU</span>
@@ -242,6 +243,11 @@
 
           <div class="release-notes-box">
             <ul class="release-notes-list">
+              <li>
+                <strong>Mesin Rust <code>msync-core v0.3.0</code> (Tier-3 <code>wasmi</code> WASM)</strong>: Menjalankan
+                plugin sumber non-APK portabel (Tier-1 JSON, Tier-2 HTML, &amp; Tier-3 WASM sandbox tanpa JIT / tanpa
+                izin instalasi APK) berdampingan dengan ekstensi APK Mihon yang sudah ada.
+              </li>
               <li>
                 <strong>Multi-Device Delta Sync</strong>: Riwayat baca + anti-zombie tombstone, progres chapter
                 (termasuk posisi halaman tengah chapter dengan debounce), pustaka &amp; kategori, serta extension repos.
