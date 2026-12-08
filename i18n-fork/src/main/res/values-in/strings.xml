@@ -204,4 +204,17 @@
     <string name="profile_move_moving">Memindahkan…</string>
     <string name="profile_move_success_toast">%1$d item &amp; riwayat dipindahkan ke %2$s</string>
     <string name="profile_move_same_profile_error">Pilih profil tujuan yang berbeda dari profil aktif</string>
+    <string name="sync_badge_connected">Terhubung</string>
+    <string name="sync_badge_syncing">Menyinkronkan</string>
+    <string name="sync_badge_offline">Belum terhubung</string>
+    <string name="sync_badge_reauth">Perlu masuk ulang</string>
+    <string name="sync_section_settings">Pengaturan sinkronisasi</string>
+    <string name="sync_section_backup">Cadangan &amp; migrasi</string>
+    <string name="sync_section_advanced">Lanjutan &amp; diagnostik</string>
+    <string name="sync_section_advanced_summary">Ganti penyedia, server OAuth, reseed, diagnostik</string>
+    <string name="sync_change_provider">Ganti penyedia cloud</string>
+    <string name="profile_manage_action">Kelola</string>
+    <string name="profile_quick_pin_action">PIN</string>
+    <string name="profile_default_workspace">Ruang baca utama</string>
+    <string name="profile_tap_to_switch">Ketuk profil untuk beralih</string>
 </resources>

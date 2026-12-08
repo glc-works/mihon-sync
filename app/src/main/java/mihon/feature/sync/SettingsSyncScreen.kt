@@ -11,26 +11,36 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.browser.customtabs.CustomTabsClient
 import androidx.browser.customtabs.CustomTabsIntent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.ListItem
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -45,9 +55,14 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.navigation3.runtime.NavKey
 import eu.kanade.presentation.components.AppBar
@@ -57,6 +72,22 @@ import kotlinx.serialization.Serializable
 import mihon.app.di.appGraph
 import mihon.core.navigation.LocalNavigator
 import mihon.core.navigation.RestoreBackupRoute
+import mihon.icons.materialsymbols.MaterialSymbols
+import mihon.icons.materialsymbols.automirroredrounded.ArrowRight
+import mihon.icons.materialsymbols.rounded.CloudOff
+import mihon.icons.materialsymbols.rounded.ContentCopy
+import mihon.icons.materialsymbols.rounded.Download
+import mihon.icons.materialsymbols.rounded.Edit
+import mihon.icons.materialsymbols.rounded.KeyboardArrowDown
+import mihon.icons.materialsymbols.rounded.KeyboardArrowUp
+import mihon.icons.materialsymbols.rounded.Person
+import mihon.icons.materialsymbols.rounded.Refresh
+import mihon.icons.materialsymbols.rounded.Security
+import mihon.icons.materialsymbols.rounded.Settings
+import mihon.icons.materialsymbols.rounded.Storage
+import mihon.icons.materialsymbols.rounded.Sync
+import mihon.icons.materialsymbols.roundedfilled.CheckCircle
+import mihon.icons.materialsymbols.roundedfilled.Warning
 import mihon.sync.auth.GlcPairingResult
 import mihon.sync.config.SyncPreferences
 import mihon.sync.model.SyncBackendType
@@ -69,6 +100,7 @@ import mihon.i18n.fork.R as ForkR
 @Serializable
 data object SettingsSyncScreen : NavKey {
 
+    @OptIn(ExperimentalLayoutApi::class)
     @Composable
     fun Content() {
         val context = LocalContext.current
@@ -88,6 +120,7 @@ data object SettingsSyncScreen : NavKey {
         var showS3Dialog by remember { mutableStateOf(false) }
         var showDeviceNameDialog by remember { mutableStateOf(false) }
         var showReseedDialog by remember { mutableStateOf(false) }
+        var advancedExpanded by remember { mutableStateOf(false) }
 
         val chooseMihonBackup = rememberLauncherForActivityResult(
             ActivityResultContracts.OpenDocument(),
@@ -100,6 +133,19 @@ data object SettingsSyncScreen : NavKey {
                 )
             }
             navigator.push(RestoreBackupRoute(uri.toString()))
+        }
+
+        fun startGlcSignIn() {
+            coordinator.beginGlcOidcSignIn()
+                .onSuccess { authUrl -> openAuthUrl(context, authUrl) }
+                .onFailure {
+                    Toast.makeText(
+                        context,
+                        ForkR.string.sync_error_client_id_missing,
+                        Toast.LENGTH_LONG,
+                    ).show()
+                    showGlcConfigDialog = true
+                }
         }
 
         val topBarState = rememberTopAppBarState()
@@ -115,32 +161,124 @@ data object SettingsSyncScreen : NavKey {
             },
         ) { contentPadding ->
             LazyColumn(
-                contentPadding = contentPadding,
-                modifier = Modifier.padding(horizontal = 16.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
+                contentPadding = PaddingValues(
+                    start = 16.dp,
+                    end = 16.dp,
+                    top = contentPadding.calculateTopPadding() + 8.dp,
+                    bottom = contentPadding.calculateBottomPadding() + 24.dp,
+                ),
+                verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {
-                item {
-                    Spacer(modifier = Modifier.height(4.dp))
-                    Card(modifier = Modifier.fillMaxWidth()) {
+                item(key = "hero_status") {
+                    val hasError = status.requiresReauth || status.lastError != null
+                    val iconContainerColor = when {
+                        hasError -> MaterialTheme.colorScheme.errorContainer
+                        status.isConnected -> MaterialTheme.colorScheme.primaryContainer
+                        else -> MaterialTheme.colorScheme.surfaceContainerHighest
+                    }
+                    val iconTint = when {
+                        hasError -> MaterialTheme.colorScheme.onErrorContainer
+                        status.isConnected -> MaterialTheme.colorScheme.onPrimaryContainer
+                        else -> MaterialTheme.colorScheme.onSurfaceVariant
+                    }
+                    val badgeLabel = when {
+                        status.isSyncing -> stringResource(ForkR.string.sync_badge_syncing)
+                        status.requiresReauth && status.isConnected -> stringResource(ForkR.string.sync_badge_reauth)
+                        status.isConnected -> stringResource(ForkR.string.sync_badge_connected)
+                        else -> stringResource(ForkR.string.sync_badge_offline)
+                    }
+                    val badgeBg = when {
+                        hasError -> MaterialTheme.colorScheme.errorContainer
+                        status.isConnected -> MaterialTheme.colorScheme.secondaryContainer
+                        else -> MaterialTheme.colorScheme.surfaceContainerHighest
+                    }
+                    val badgeFg = when {
+                        hasError -> MaterialTheme.colorScheme.onErrorContainer
+                        status.isConnected -> MaterialTheme.colorScheme.onSecondaryContainer
+                        else -> MaterialTheme.colorScheme.onSurfaceVariant
+                    }
+
+                    Surface(
+                        shape = RoundedCornerShape(20.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainerLow,
+                        tonalElevation = 1.dp,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
                         Column(
                             modifier = Modifier.padding(16.dp),
-                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalArrangement = Arrangement.spacedBy(12.dp),
                         ) {
-                            Text(
-                                text = stringResource(ForkR.string.sync_status_title),
-                                style = MaterialTheme.typography.titleMedium,
-                            )
-                            val connectionText = when {
-                                status.isSyncing -> stringResource(ForkR.string.sync_status_syncing)
-                                status.backend == SyncBackendType.GLC_DRIVE ->
-                                    stringResource(ForkR.string.sync_status_connected_glc, status.accountLabel)
-                                status.backend == SyncBackendType.CUSTOM_WEBDAV ->
-                                    stringResource(ForkR.string.sync_status_connected_webdav, status.accountLabel)
-                                status.backend == SyncBackendType.CUSTOM_S3 ->
-                                    stringResource(ForkR.string.sync_status_connected_s3, status.accountLabel)
-                                else -> stringResource(ForkR.string.sync_status_not_configured)
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(44.dp)
+                                        .clip(CircleShape)
+                                        .background(iconContainerColor),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    if (status.isSyncing) {
+                                        CircularProgressIndicator(
+                                            modifier = Modifier.size(22.dp),
+                                            strokeWidth = 2.5.dp,
+                                            color = iconTint,
+                                        )
+                                    } else {
+                                        Icon(
+                                            imageVector = when {
+                                                hasError -> MaterialSymbols.RoundedFilled.Warning
+                                                status.isConnected -> MaterialSymbols.Rounded.Sync
+                                                else -> MaterialSymbols.Rounded.CloudOff
+                                            },
+                                            contentDescription = null,
+                                            tint = iconTint,
+                                            modifier = Modifier.size(22.dp),
+                                        )
+                                    }
+                                }
+                                Column(
+                                    modifier = Modifier.weight(1f),
+                                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                                ) {
+                                    val connectionTitle = when {
+                                        status.isSyncing -> stringResource(ForkR.string.sync_status_syncing)
+                                        status.backend == SyncBackendType.GLC_DRIVE ->
+                                            stringResource(ForkR.string.sync_status_connected_glc, status.accountLabel)
+                                        status.backend == SyncBackendType.CUSTOM_WEBDAV ->
+                                            stringResource(
+                                                ForkR.string.sync_status_connected_webdav,
+                                                status.accountLabel,
+                                            )
+                                        status.backend == SyncBackendType.CUSTOM_S3 ->
+                                            stringResource(ForkR.string.sync_status_connected_s3, status.accountLabel)
+                                        else -> stringResource(ForkR.string.sync_status_not_configured)
+                                    }
+                                    Text(
+                                        text = connectionTitle,
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = FontWeight.SemiBold,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                    val lastSyncText = if (status.lastSyncAtMs > 0L) {
+                                        val formatted = DateFormat
+                                            .getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT)
+                                            .format(Date(status.lastSyncAtMs))
+                                        stringResource(ForkR.string.sync_last_synced, formatted)
+                                    } else {
+                                        stringResource(ForkR.string.sync_never_synced)
+                                    }
+                                    Text(
+                                        text = lastSyncText,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                                SyncStatusPill(text = badgeLabel, containerColor = badgeBg, contentColor = badgeFg)
                             }
-                            Text(text = connectionText, style = MaterialTheme.typography.bodyMedium)
 
                             if (status.isSyncing && !status.progressMessage.isNullOrBlank()) {
                                 Text(
@@ -149,19 +287,6 @@ data object SettingsSyncScreen : NavKey {
                                     color = MaterialTheme.colorScheme.primary,
                                 )
                             }
-
-                            val lastSyncText = if (status.lastSyncAtMs > 0L) {
-                                val formatted = DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT)
-                                    .format(Date(status.lastSyncAtMs))
-                                stringResource(ForkR.string.sync_last_synced, formatted)
-                            } else {
-                                stringResource(ForkR.string.sync_never_synced)
-                            }
-                            Text(
-                                text = lastSyncText,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
 
                             if (status.isConnected) {
                                 val profileState by context.appGraph.profileManager.state.collectAsState()
@@ -174,32 +299,33 @@ data object SettingsSyncScreen : NavKey {
                                 ) {
                                     context.appGraph.syncProfileScopeHolder.currentScope()
                                 }
-                                Text(
-                                    text = if (activeScope.isE2eEnabled) {
-                                        stringResource(
-                                            ForkR.string.sync_active_profile_e2e,
-                                            activeScope.displayName,
-                                            activeScope.devicesPrefix,
+                                FlowRow(
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                                ) {
+                                    SyncStatusPill(
+                                        text = "${activeScope.displayName} · ${activeScope.devicesPrefix}/",
+                                        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                        contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                    if (activeScope.isE2eEnabled) {
+                                        SyncStatusPill(
+                                            text = stringResource(ForkR.string.profile_e2e_badge),
+                                            containerColor = MaterialTheme.colorScheme.primaryContainer,
+                                            contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
                                         )
-                                    } else {
-                                        stringResource(
-                                            ForkR.string.sync_active_profile_namespace,
-                                            activeScope.displayName,
-                                            activeScope.devicesPrefix,
+                                    }
+                                    if (status.pendingOutboxCount > 0) {
+                                        SyncStatusPill(
+                                            text = stringResource(
+                                                ForkR.string.sync_pending_ops,
+                                                status.pendingOutboxCount,
+                                            ),
+                                            containerColor = MaterialTheme.colorScheme.tertiaryContainer,
+                                            contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
                                         )
-                                    },
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = if (activeScope.isE2eEnabled) {
-                                        MaterialTheme.colorScheme.primary
-                                    } else {
-                                        MaterialTheme.colorScheme.onSurfaceVariant
-                                    },
-                                )
-                                Text(
-                                    text = stringResource(ForkR.string.sync_pending_ops, status.pendingOutboxCount),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
+                                    }
+                                }
                             }
 
                             if (!status.isSyncing && status.lastError == null &&
@@ -213,57 +339,67 @@ data object SettingsSyncScreen : NavKey {
                             }
 
                             if (status.requiresReauth && status.isConnected) {
-                                Text(
-                                    text = stringResource(ForkR.string.sync_reauth_banner),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.error,
-                                )
-                                Button(
-                                    enabled = !status.isSyncing,
-                                    onClick = {
-                                        when (status.backend) {
-                                            SyncBackendType.GLC_DRIVE -> {
-                                                coordinator.beginGlcOidcSignIn()
-                                                    .onSuccess { authUrl -> openAuthUrl(context, authUrl) }
-                                                    .onFailure {
-                                                        Toast.makeText(
-                                                            context,
-                                                            ForkR.string.sync_error_client_id_missing,
-                                                            Toast.LENGTH_LONG,
-                                                        ).show()
-                                                        showGlcConfigDialog = true
-                                                    }
-                                            }
-                                            SyncBackendType.CUSTOM_WEBDAV -> showWebDavDialog = true
-                                            SyncBackendType.CUSTOM_S3 -> showS3Dialog = true
-                                            SyncBackendType.NONE -> Unit
-                                        }
-                                    },
+                                Surface(
+                                    shape = RoundedCornerShape(12.dp),
+                                    color = MaterialTheme.colorScheme.errorContainer,
+                                    modifier = Modifier.fillMaxWidth(),
                                 ) {
-                                    Text(
-                                        stringResource(
-                                            if (status.backend == SyncBackendType.GLC_DRIVE) {
-                                                ForkR.string.sync_action_sign_in_again
-                                            } else {
-                                                ForkR.string.sync_action_update_credentials
+                                    Column(
+                                        modifier = Modifier.padding(12.dp),
+                                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                                    ) {
+                                        Text(
+                                            text = stringResource(ForkR.string.sync_reauth_banner),
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onErrorContainer,
+                                        )
+                                        Button(
+                                            enabled = !status.isSyncing,
+                                            onClick = {
+                                                when (status.backend) {
+                                                    SyncBackendType.GLC_DRIVE -> startGlcSignIn()
+                                                    SyncBackendType.CUSTOM_WEBDAV -> showWebDavDialog = true
+                                                    SyncBackendType.CUSTOM_S3 -> showS3Dialog = true
+                                                    SyncBackendType.NONE -> Unit
+                                                }
                                             },
-                                        ),
-                                    )
+                                        ) {
+                                            Text(
+                                                stringResource(
+                                                    if (status.backend == SyncBackendType.GLC_DRIVE) {
+                                                        ForkR.string.sync_action_sign_in_again
+                                                    } else {
+                                                        ForkR.string.sync_action_update_credentials
+                                                    },
+                                                ),
+                                            )
+                                        }
+                                    }
                                 }
                             } else {
                                 status.lastError?.let { err ->
-                                    Text(
-                                        text = stringResource(ForkR.string.sync_error_prefix, err),
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.error,
-                                    )
+                                    Surface(
+                                        shape = RoundedCornerShape(12.dp),
+                                        color = MaterialTheme.colorScheme.errorContainer,
+                                        modifier = Modifier.fillMaxWidth(),
+                                    ) {
+                                        Text(
+                                            text = stringResource(ForkR.string.sync_error_prefix, err),
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onErrorContainer,
+                                            modifier = Modifier.padding(12.dp),
+                                        )
+                                    }
                                 }
                             }
 
                             if (status.isConnected) {
-                                Spacer(modifier = Modifier.height(6.dp))
-                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
                                     Button(
+                                        modifier = Modifier.weight(1f),
                                         enabled = !status.isSyncing,
                                         onClick = {
                                             scope.launch {
@@ -288,14 +424,13 @@ data object SettingsSyncScreen : NavKey {
                                             }
                                         },
                                     ) {
-                                        if (status.isSyncing) {
-                                            CircularProgressIndicator(
-                                                modifier = Modifier.size(16.dp),
-                                                strokeWidth = 2.dp,
-                                            )
-                                        } else {
-                                            Text(stringResource(ForkR.string.sync_action_now))
-                                        }
+                                        Icon(
+                                            imageVector = MaterialSymbols.Rounded.Sync,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(18.dp),
+                                        )
+                                        Spacer(modifier = Modifier.width(6.dp))
+                                        Text(stringResource(ForkR.string.sync_action_now))
                                     }
                                     OutlinedButton(
                                         enabled = !status.isSyncing,
@@ -318,11 +453,85 @@ data object SettingsSyncScreen : NavKey {
                     }
                 }
 
-                item {
-                    ListItem(
-                        headlineContent = { Text(stringResource(ForkR.string.sync_auto_enabled)) },
-                        supportingContent = { Text(stringResource(ForkR.string.sync_auto_enabled_summary)) },
-                        trailingContent = {
+                if (!status.isConnected) {
+                    item(key = "providers_card") {
+                        SyncSectionCard(title = stringResource(ForkR.string.sync_provider_section)) {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                Button(
+                                    onClick = ::startGlcSignIn,
+                                    modifier = Modifier.fillMaxWidth(),
+                                ) {
+                                    Icon(
+                                        imageVector = MaterialSymbols.Rounded.Person,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(18.dp),
+                                    )
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Text(stringResource(ForkR.string.sync_glc_login))
+                                }
+                                Text(
+                                    text = stringResource(ForkR.string.sync_glc_login_summary),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                            HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
+                            SyncActionRow(
+                                icon = MaterialSymbols.Rounded.Storage,
+                                title = stringResource(ForkR.string.sync_custom_webdav),
+                                subtitle = stringResource(ForkR.string.sync_custom_webdav_summary),
+                                onClick = { showWebDavDialog = true },
+                            )
+                            HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
+                            SyncActionRow(
+                                icon = MaterialSymbols.Rounded.Storage,
+                                title = stringResource(ForkR.string.sync_custom_s3),
+                                subtitle = stringResource(ForkR.string.sync_custom_s3_summary),
+                                onClick = { showS3Dialog = true },
+                            )
+                        }
+                    }
+                }
+
+                item(key = "sync_settings_card") {
+                    SyncSectionCard(title = stringResource(ForkR.string.sync_section_settings)) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable {
+                                    val next = !autoSync
+                                    preferences.autoSyncEnabled.set(next)
+                                    coordinator.updatePeriodicSchedule()
+                                }
+                                .padding(horizontal = 16.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(14.dp),
+                        ) {
+                            Icon(
+                                imageVector = MaterialSymbols.Rounded.Sync,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(22.dp),
+                            )
+                            Column(
+                                modifier = Modifier.weight(1f),
+                                verticalArrangement = Arrangement.spacedBy(2.dp),
+                            ) {
+                                Text(
+                                    text = stringResource(ForkR.string.sync_auto_enabled),
+                                    style = MaterialTheme.typography.bodyLarge,
+                                )
+                                Text(
+                                    text = stringResource(ForkR.string.sync_auto_enabled_summary),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
                             Switch(
                                 checked = autoSync,
                                 onCheckedChange = { enabled ->
@@ -330,173 +539,142 @@ data object SettingsSyncScreen : NavKey {
                                     coordinator.updatePeriodicSchedule()
                                 },
                             )
-                        },
-                    )
-                    HorizontalDivider()
-                }
-
-                item {
-                    Text(
-                        text = stringResource(ForkR.string.sync_provider_section),
-                        style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.primary,
-                    )
-                }
-
-                item {
-                    ListItem(
-                        headlineContent = { Text(stringResource(ForkR.string.sync_glc_login)) },
-                        supportingContent = { Text(stringResource(ForkR.string.sync_glc_login_summary)) },
-                        modifier = Modifier.clickable {
-                            val result = coordinator.beginGlcOidcSignIn()
-                            result.onSuccess { authUrl ->
-                                openAuthUrl(context, authUrl)
-                            }.onFailure {
-                                Toast.makeText(
-                                    context,
-                                    ForkR.string.sync_error_client_id_missing,
-                                    Toast.LENGTH_LONG,
-                                ).show()
-                                showGlcConfigDialog = true
-                            }
-                        },
-                    )
-                }
-
-                item {
-                    ListItem(
-                        headlineContent = { Text(stringResource(ForkR.string.sync_glc_config)) },
-                        supportingContent = { Text(stringResource(ForkR.string.sync_glc_config_summary)) },
-                        modifier = Modifier.clickable { showGlcConfigDialog = true },
-                    )
-                }
-
-                item {
-                    ListItem(
-                        headlineContent = { Text(stringResource(ForkR.string.sync_custom_webdav)) },
-                        supportingContent = { Text(stringResource(ForkR.string.sync_custom_webdav_summary)) },
-                        modifier = Modifier.clickable { showWebDavDialog = true },
-                    )
-                }
-
-                item {
-                    ListItem(
-                        headlineContent = { Text(stringResource(ForkR.string.sync_custom_s3)) },
-                        supportingContent = { Text(stringResource(ForkR.string.sync_custom_s3_summary)) },
-                        modifier = Modifier.clickable { showS3Dialog = true },
-                    )
-                    HorizontalDivider()
-                }
-
-                item {
-                    ListItem(
-                        headlineContent = { Text(stringResource(ForkR.string.sync_migrate_mihon_title)) },
-                        supportingContent = { Text(stringResource(ForkR.string.sync_migrate_mihon_summary)) },
-                        modifier = Modifier.clickable {
-                            chooseMihonBackup.launch(arrayOf("*/*"))
-                        },
-                    )
-                    HorizontalDivider()
-                }
-
-                item {
-                    ListItem(
-                        headlineContent = { Text(stringResource(ForkR.string.sync_device_name)) },
-                        supportingContent = { Text("$deviceName · /$remotePrefix") },
-                        modifier = Modifier.clickable { showDeviceNameDialog = true },
-                    )
+                        }
+                        HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
+                        SyncActionRow(
+                            icon = MaterialSymbols.Rounded.Edit,
+                            title = stringResource(ForkR.string.sync_device_name),
+                            subtitle = "$deviceName · /$remotePrefix",
+                            onClick = { showDeviceNameDialog = true },
+                        )
+                    }
                 }
 
                 if (status.isConnected) {
-                    item {
-                        HorizontalDivider()
-                        Spacer(modifier = Modifier.height(8.dp))
-                        Text(
-                            text = stringResource(ForkR.string.sync_devices_section),
-                            style = MaterialTheme.typography.labelLarge,
-                            color = MaterialTheme.colorScheme.primary,
-                        )
-                    }
-
-                    item {
-                        ListItem(
-                            headlineContent = { Text(deviceName.ifBlank { "Android Device" }) },
-                            supportingContent = { Text(stringResource(ForkR.string.sync_device_this)) },
-                        )
-                    }
-
-                    if (status.peers.isEmpty()) {
-                        item {
-                            Text(
-                                text = stringResource(ForkR.string.sync_devices_no_peers),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
-                            )
-                        }
-                    } else {
-                        status.peers.forEach { peer ->
-                            item(key = "peer_${peer.deviceId}") {
-                                val seenText = if (peer.lastSeenAtMs > 0L) {
-                                    DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT)
-                                        .format(Date(peer.lastSeenAtMs))
-                                } else {
-                                    stringResource(ForkR.string.sync_never_synced)
-                                }
-                                ListItem(
-                                    headlineContent = { Text(peer.deviceName) },
-                                    supportingContent = {
-                                        Text(
-                                            stringResource(
-                                                ForkR.string.sync_device_peer_meta,
-                                                peer.lastSeq,
-                                                seenText,
-                                            ),
-                                        )
-                                    },
+                    item(key = "devices_card") {
+                        SyncSectionCard(title = stringResource(ForkR.string.sync_devices_section)) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            ) {
+                                Icon(
+                                    imageVector = MaterialSymbols.RoundedFilled.CheckCircle,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(20.dp),
                                 )
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = deviceName.ifBlank { "Android Device" },
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        fontWeight = FontWeight.Medium,
+                                    )
+                                    Text(
+                                        text = stringResource(ForkR.string.sync_device_this),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                            }
+                            if (status.peers.isEmpty()) {
+                                HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
+                                Text(
+                                    text = stringResource(ForkR.string.sync_devices_no_peers),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+                                )
+                            } else {
+                                status.peers.forEach { peer ->
+                                    HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
+                                    val seenText = if (peer.lastSeenAtMs > 0L) {
+                                        DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT)
+                                            .format(Date(peer.lastSeenAtMs))
+                                    } else {
+                                        stringResource(ForkR.string.sync_never_synced)
+                                    }
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(horizontal = 16.dp, vertical = 12.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                    ) {
+                                        Icon(
+                                            imageVector = MaterialSymbols.Rounded.Sync,
+                                            contentDescription = null,
+                                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            modifier = Modifier.size(20.dp),
+                                        )
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(
+                                                text = peer.deviceName,
+                                                style = MaterialTheme.typography.bodyMedium,
+                                            )
+                                            Text(
+                                                text = stringResource(
+                                                    ForkR.string.sync_device_peer_meta,
+                                                    peer.lastSeq,
+                                                    seenText,
+                                                ),
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            )
+                                        }
+                                    }
+                                }
                             }
                         }
                     }
+                }
 
-                    item {
-                        HorizontalDivider()
-                        Spacer(modifier = Modifier.height(8.dp))
-                        Text(
-                            text = stringResource(ForkR.string.sync_diagnostics_section),
-                            style = MaterialTheme.typography.labelLarge,
-                            color = MaterialTheme.colorScheme.primary,
-                        )
-                    }
-
-                    item {
-                        ListItem(
-                            headlineContent = { Text(stringResource(ForkR.string.sync_reseed_title)) },
-                            supportingContent = { Text(stringResource(ForkR.string.sync_reseed_summary)) },
-                            modifier = Modifier.clickable(enabled = !status.isSyncing) {
-                                showReseedDialog = true
-                            },
+                item(key = "backup_card") {
+                    SyncSectionCard(title = stringResource(ForkR.string.sync_section_backup)) {
+                        SyncActionRow(
+                            icon = MaterialSymbols.Rounded.Download,
+                            title = stringResource(ForkR.string.sync_migrate_mihon_title),
+                            subtitle = stringResource(ForkR.string.sync_migrate_mihon_summary),
+                            onClick = { chooseMihonBackup.launch(arrayOf("*/*")) },
                         )
                     }
                 }
 
                 if (DeviceVendorUtil.isHuaweiOrHonor()) {
-                    item {
-                        Card(modifier = Modifier.fillMaxWidth()) {
+                    item(key = "huawei_bg_tip") {
+                        Surface(
+                            shape = RoundedCornerShape(16.dp),
+                            color = MaterialTheme.colorScheme.secondaryContainer,
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
                             Column(
                                 modifier = Modifier.padding(16.dp),
                                 verticalArrangement = Arrangement.spacedBy(8.dp),
                             ) {
-                                Text(
-                                    text = stringResource(ForkR.string.sync_huawei_bg_title),
-                                    style = MaterialTheme.typography.titleSmall,
-                                )
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    Icon(
+                                        imageVector = MaterialSymbols.Rounded.Security,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                                        modifier = Modifier.size(20.dp),
+                                    )
+                                    Text(
+                                        text = stringResource(ForkR.string.sync_huawei_bg_title),
+                                        style = MaterialTheme.typography.titleSmall,
+                                        color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                    )
+                                }
                                 Text(
                                     text = stringResource(ForkR.string.sync_huawei_bg_summary),
                                     style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    color = MaterialTheme.colorScheme.onSecondaryContainer,
                                 )
-                                OutlinedButton(
+                                FilledTonalButton(
                                     onClick = {
                                         runCatching {
                                             val intent = Intent(
@@ -516,24 +694,129 @@ data object SettingsSyncScreen : NavKey {
                     }
                 }
 
-                item {
-                    ListItem(
-                        headlineContent = { Text(stringResource(ForkR.string.sync_copy_diagnostics_title)) },
-                        supportingContent = { Text(stringResource(ForkR.string.sync_copy_diagnostics_summary)) },
-                        modifier = Modifier.clickable {
-                            scope.launch {
-                                val report = coordinator.buildDiagnosticsReport(BuildConfig.VERSION_NAME)
-                                val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-                                clipboard?.setPrimaryClip(ClipData.newPlainText("Mihon Sync Diagnostics", report))
-                                Toast.makeText(
-                                    context,
-                                    ForkR.string.sync_diagnostics_copied_toast,
-                                    Toast.LENGTH_SHORT,
-                                ).show()
+                item(key = "advanced_card") {
+                    Surface(
+                        shape = RoundedCornerShape(16.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainerLow,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Column(modifier = Modifier.fillMaxWidth()) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable { advancedExpanded = !advancedExpanded }
+                                    .padding(horizontal = 16.dp, vertical = 14.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            ) {
+                                Icon(
+                                    imageVector = MaterialSymbols.Rounded.Settings,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(22.dp),
+                                )
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = stringResource(ForkR.string.sync_section_advanced),
+                                        style = MaterialTheme.typography.titleSmall,
+                                    )
+                                    Text(
+                                        text = stringResource(ForkR.string.sync_section_advanced_summary),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                                Icon(
+                                    imageVector = if (advancedExpanded) {
+                                        MaterialSymbols.Rounded.KeyboardArrowUp
+                                    } else {
+                                        MaterialSymbols.Rounded.KeyboardArrowDown
+                                    },
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
                             }
-                        },
-                    )
-                    Spacer(modifier = Modifier.height(16.dp))
+                            AnimatedVisibility(visible = advancedExpanded) {
+                                Column(modifier = Modifier.fillMaxWidth()) {
+                                    if (status.isConnected) {
+                                        HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
+                                        Text(
+                                            text = stringResource(ForkR.string.sync_change_provider),
+                                            style = MaterialTheme.typography.labelMedium,
+                                            color = MaterialTheme.colorScheme.primary,
+                                            modifier = Modifier.padding(
+                                                start = 16.dp,
+                                                end = 16.dp,
+                                                top = 12.dp,
+                                                bottom = 4.dp,
+                                            ),
+                                        )
+                                        SyncActionRow(
+                                            icon = MaterialSymbols.Rounded.Person,
+                                            title = stringResource(ForkR.string.sync_glc_login),
+                                            subtitle = stringResource(ForkR.string.sync_glc_login_summary),
+                                            onClick = ::startGlcSignIn,
+                                        )
+                                        HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
+                                        SyncActionRow(
+                                            icon = MaterialSymbols.Rounded.Storage,
+                                            title = stringResource(ForkR.string.sync_custom_webdav),
+                                            subtitle = stringResource(ForkR.string.sync_custom_webdav_summary),
+                                            onClick = { showWebDavDialog = true },
+                                        )
+                                        HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
+                                        SyncActionRow(
+                                            icon = MaterialSymbols.Rounded.Storage,
+                                            title = stringResource(ForkR.string.sync_custom_s3),
+                                            subtitle = stringResource(ForkR.string.sync_custom_s3_summary),
+                                            onClick = { showS3Dialog = true },
+                                        )
+                                    }
+                                    HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
+                                    SyncActionRow(
+                                        icon = MaterialSymbols.Rounded.Settings,
+                                        title = stringResource(ForkR.string.sync_glc_config),
+                                        subtitle = stringResource(ForkR.string.sync_glc_config_summary),
+                                        onClick = { showGlcConfigDialog = true },
+                                    )
+                                    if (status.isConnected) {
+                                        HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
+                                        SyncActionRow(
+                                            icon = MaterialSymbols.Rounded.Refresh,
+                                            title = stringResource(ForkR.string.sync_reseed_title),
+                                            subtitle = stringResource(ForkR.string.sync_reseed_summary),
+                                            enabled = !status.isSyncing,
+                                            onClick = { showReseedDialog = true },
+                                        )
+                                    }
+                                    HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
+                                    SyncActionRow(
+                                        icon = MaterialSymbols.Rounded.ContentCopy,
+                                        title = stringResource(ForkR.string.sync_copy_diagnostics_title),
+                                        subtitle = stringResource(ForkR.string.sync_copy_diagnostics_summary),
+                                        onClick = {
+                                            scope.launch {
+                                                val report = coordinator.buildDiagnosticsReport(
+                                                    BuildConfig.VERSION_NAME,
+                                                )
+                                                val clipboard = context.getSystemService(
+                                                    Context.CLIPBOARD_SERVICE,
+                                                ) as? ClipboardManager
+                                                clipboard?.setPrimaryClip(
+                                                    ClipData.newPlainText("Mihon Sync Diagnostics", report),
+                                                )
+                                                Toast.makeText(
+                                                    context,
+                                                    ForkR.string.sync_diagnostics_copied_toast,
+                                                    Toast.LENGTH_SHORT,
+                                                ).show()
+                                            }
+                                        },
+                                    )
+                                }
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -971,4 +1254,106 @@ private fun DeviceMetaDialog(
             TextButton(onClick = onDismiss) { Text(stringResource(ForkR.string.sync_cancel)) }
         },
     )
+}
+
+@Composable
+private fun SyncSectionCard(
+    title: String,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Text(
+            text = title,
+            style = MaterialTheme.typography.labelLarge,
+            color = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.padding(horizontal = 4.dp),
+        )
+        Surface(
+            shape = RoundedCornerShape(16.dp),
+            color = MaterialTheme.colorScheme.surfaceContainerLow,
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                content = content,
+            )
+        }
+    }
+}
+
+@Composable
+private fun SyncActionRow(
+    icon: ImageVector,
+    title: String,
+    subtitle: String?,
+    enabled: Boolean = true,
+    onClick: () -> Unit,
+) {
+    val contentAlpha = if (enabled) 1f else 0.38f
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(enabled = enabled, onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 13.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = contentAlpha),
+            modifier = Modifier.size(22.dp),
+        )
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.bodyLarge,
+                color = MaterialTheme.colorScheme.onSurface.copy(alpha = contentAlpha),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (!subtitle.isNullOrBlank()) {
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = contentAlpha),
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+        Icon(
+            imageVector = MaterialSymbols.AutoMirroredRounded.ArrowRight,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = contentAlpha),
+            modifier = Modifier.size(20.dp),
+        )
+    }
+}
+
+@Composable
+private fun SyncStatusPill(
+    text: String,
+    containerColor: Color,
+    contentColor: Color,
+) {
+    Surface(
+        shape = RoundedCornerShape(999.dp),
+        color = containerColor,
+    ) {
+        Text(
+            text = text,
+            style = MaterialTheme.typography.labelSmall,
+            color = contentColor,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+        )
+    }
 }

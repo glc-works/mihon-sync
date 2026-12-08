@@ -5,34 +5,41 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.content.ContextWrapper
 import android.widget.Toast
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExtendedFloatingActionButton
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -46,24 +53,35 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.fragment.app.FragmentActivity
 import androidx.navigation3.runtime.NavKey
 import dev.zacsweers.metrox.viewmodel.metroViewModel
 import eu.kanade.presentation.components.AppBar
+import eu.kanade.presentation.components.AppBarActions
 import eu.kanade.tachiyomi.util.system.AuthenticatorUtil.authenticate
 import eu.kanade.tachiyomi.util.system.AuthenticatorUtil.isAuthenticationSupported
 import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
 import mihon.core.navigation.LocalNavigator
 import mihon.icons.materialsymbols.MaterialSymbols
+import mihon.icons.materialsymbols.automirroredrounded.ArrowRight
 import mihon.icons.materialsymbols.rounded.Add
+import mihon.icons.materialsymbols.rounded.ContentCopy
 import mihon.icons.materialsymbols.rounded.Delete
 import mihon.icons.materialsymbols.rounded.Edit
+import mihon.icons.materialsymbols.rounded.MoreVert
+import mihon.icons.materialsymbols.rounded.Security
+import mihon.icons.materialsymbols.rounded.SwapCalls
+import mihon.icons.materialsymbols.roundedfilled.CheckCircle
 import tachiyomi.domain.category.model.Category
 import tachiyomi.presentation.core.components.material.Scaffold
 import mihon.i18n.fork.R as ForkR
@@ -100,6 +118,25 @@ data object ProfilesScreen : NavKey {
                 deletingProfile = null
             }
             transferCounts = null
+        }
+
+        fun copySyncId(profileId: String) {
+            val clipboard = context.getSystemService(ClipboardManager::class.java)
+            clipboard?.setPrimaryClip(ClipData.newPlainText("MSync Profile ID", profileId))
+            Toast.makeText(
+                context,
+                context.getString(ForkR.string.profile_sync_id_copied, profileId),
+                Toast.LENGTH_SHORT,
+            ).show()
+        }
+
+        fun lockToDefault() {
+            viewModel.profileManager.lockToDefault()
+            Toast.makeText(
+                context,
+                context.getString(ForkR.string.profile_locked_toast),
+                Toast.LENGTH_SHORT,
+            ).show()
         }
 
         fun activateProfile(target: ProfileConfig) {
@@ -153,69 +190,73 @@ data object ProfilesScreen : NavKey {
             }
         }
 
+        val pinUnlockTitle = stringResource(ForkR.string.profile_pin_unlock_action)
+        val transferTitle = stringResource(ForkR.string.profile_transfer_action)
+
         Scaffold(
             topBar = { scrollBehavior ->
                 AppBar(
                     title = stringResource(ForkR.string.profile_section_title),
                     navigateUp = { navigator.pop() },
+                    actions = {
+                        val barActions = buildList<AppBar.AppBarAction> {
+                            if (profileState.hasMultipleProfiles) {
+                                add(
+                                    AppBar.Action(
+                                        title = transferTitle,
+                                        icon = MaterialSymbols.Rounded.SwapCalls,
+                                        onClick = {
+                                            scope.launch {
+                                                transferCounts = viewModel.profileTransferManager
+                                                    .countTransferableInActiveProfile()
+                                            }
+                                        },
+                                    ),
+                                )
+                            }
+                            add(
+                                AppBar.Action(
+                                    title = pinUnlockTitle,
+                                    icon = MaterialSymbols.Rounded.Security,
+                                    onClick = { showPinDialog = true },
+                                ),
+                            )
+                        }
+                        AppBarActions(barActions)
+                    },
                     scrollBehavior = scrollBehavior,
+                )
+            },
+            floatingActionButton = {
+                ExtendedFloatingActionButton(
+                    onClick = { showCreateDialog = true },
+                    icon = { Icon(MaterialSymbols.Rounded.Add, contentDescription = null) },
+                    text = { Text(stringResource(ForkR.string.profile_create_action)) },
                 )
             },
         ) { contentPadding ->
             LazyColumn(
-                contentPadding = contentPadding,
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+                contentPadding = PaddingValues(
+                    start = 16.dp,
+                    end = 16.dp,
+                    top = contentPadding.calculateTopPadding() + 8.dp,
+                    bottom = contentPadding.calculateBottomPadding() + 88.dp,
+                ),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                item {
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            Button(
-                                onClick = { showCreateDialog = true },
-                                modifier = Modifier.weight(1f),
-                            ) {
-                                Icon(MaterialSymbols.Rounded.Add, contentDescription = null)
-                                Spacer(modifier = Modifier.padding(horizontal = 3.dp))
-                                Text(stringResource(ForkR.string.profile_create_action))
-                            }
-                            OutlinedButton(
-                                onClick = { showPinDialog = true },
-                                modifier = Modifier.weight(1f),
-                            ) {
-                                Text(stringResource(ForkR.string.profile_pin_unlock_action))
-                            }
-                        }
-                        if (profileState.hasMultipleProfiles) {
-                            OutlinedButton(
-                                onClick = {
-                                    scope.launch {
-                                        transferCounts = viewModel.profileTransferManager
-                                            .countTransferableInActiveProfile()
-                                    }
-                                },
-                                modifier = Modifier.fillMaxWidth(),
-                            ) {
-                                Text(stringResource(ForkR.string.profile_transfer_action))
-                            }
-                        }
+                if (profileState.visibleProfiles.size > 1) {
+                    item(key = "switch_hint") {
+                        Text(
+                            text = stringResource(ForkR.string.profile_tap_to_switch),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(horizontal = 4.dp),
+                        )
                     }
                 }
 
                 if (activeProfile.isHidden) {
                     item(key = "stealth_active_${activeProfile.profileId}") {
-                        fun copySyncId(profileId: String) {
-                            val clipboard = context.getSystemService(ClipboardManager::class.java)
-                            clipboard?.setPrimaryClip(ClipData.newPlainText("MSync Profile ID", profileId))
-                            Toast.makeText(
-                                context,
-                                context.getString(ForkR.string.profile_sync_id_copied, profileId),
-                                Toast.LENGTH_SHORT,
-                            ).show()
-                        }
-
                         ProfileCard(
                             profile = activeProfile,
                             isActive = true,
@@ -227,14 +268,7 @@ data object ProfilesScreen : NavKey {
                             onEdit = { editingProfile = activeProfile },
                             onDelete = { deletingProfile = activeProfile },
                             onCopySyncId = { copySyncId(activeProfile.profileId) },
-                            onLockNow = {
-                                viewModel.profileManager.lockToDefault()
-                                Toast.makeText(
-                                    context,
-                                    context.getString(ForkR.string.profile_locked_toast),
-                                    Toast.LENGTH_SHORT,
-                                ).show()
-                            },
+                            onLockNow = ::lockToDefault,
                         )
                     }
                 }
@@ -257,39 +291,20 @@ data object ProfilesScreen : NavKey {
                         onEdit = if (canManage) ({ editingProfile = profile }) else null,
                         onDelete = if (!profile.isDefault && canManage) ({ deletingProfile = profile }) else null,
                         onCopySyncId = if (!profile.isDefault && canManage) {
-                            {
-                                val clipboard = context.getSystemService(ClipboardManager::class.java)
-                                clipboard?.setPrimaryClip(ClipData.newPlainText("MSync Profile ID", profile.profileId))
-                                Toast.makeText(
-                                    context,
-                                    context.getString(ForkR.string.profile_sync_id_copied, profile.profileId),
-                                    Toast.LENGTH_SHORT,
-                                ).show()
-                            }
+                            { copySyncId(profile.profileId) }
                         } else {
                             null
                         },
-                        onLockNow = if (canLock) {
-                            {
-                                viewModel.profileManager.lockToDefault()
-                                Toast.makeText(
-                                    context,
-                                    context.getString(ForkR.string.profile_locked_toast),
-                                    Toast.LENGTH_SHORT,
-                                ).show()
-                            }
-                        } else {
-                            null
-                        },
+                        onLockNow = if (canLock) ::lockToDefault else null,
                     )
                 }
 
-                item {
+                item(key = "isolation_info") {
                     Text(
                         text = stringResource(ForkR.string.profile_isolation_info),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(top = 4.dp, bottom = 16.dp),
+                        modifier = Modifier.padding(horizontal = 4.dp, vertical = 6.dp),
                     )
                 }
             }
@@ -471,66 +486,208 @@ private fun ProfileCard(
     onCopySyncId: (() -> Unit)?,
     onLockNow: (() -> Unit)?,
 ) {
+    var menuExpanded by remember { mutableStateOf(false) }
+    val hasOverflowActions = onEdit != null || onCopySyncId != null || onDelete != null
     val containerColor = if (isActive) {
         MaterialTheme.colorScheme.secondaryContainer
     } else {
         MaterialTheme.colorScheme.surfaceContainerLow
     }
-    Card(
-        colors = CardDefaults.cardColors(containerColor = containerColor),
-        modifier = Modifier.fillMaxWidth(),
+    val avatarBg = when {
+        isStealthSession -> MaterialTheme.colorScheme.tertiaryContainer
+        isActive -> MaterialTheme.colorScheme.primary
+        else -> MaterialTheme.colorScheme.surfaceContainerHighest
+    }
+    val avatarFg = when {
+        isStealthSession -> MaterialTheme.colorScheme.onTertiaryContainer
+        isActive -> MaterialTheme.colorScheme.onPrimary
+        else -> MaterialTheme.colorScheme.onSurfaceVariant
+    }
+
+    Surface(
+        shape = RoundedCornerShape(16.dp),
+        color = containerColor,
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(16.dp))
+            .clickable(enabled = !isActive, onClick = onActivate),
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+                .padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                Column(modifier = Modifier.weight(1f)) {
+                Box(
+                    modifier = Modifier
+                        .size(42.dp)
+                        .clip(CircleShape)
+                        .background(avatarBg),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    if (isStealthSession || profile.isHidden) {
+                        Icon(
+                            imageVector = MaterialSymbols.Rounded.Security,
+                            contentDescription = null,
+                            tint = avatarFg,
+                            modifier = Modifier.size(20.dp),
+                        )
+                    } else {
+                        val initial = profile.displayName.trim().firstOrNull()?.uppercaseChar()?.toString() ?: "P"
+                        Text(
+                            text = initial,
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = avatarFg,
+                        )
+                    }
+                }
+
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
                     Text(
                         text = profile.displayName,
                         style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
-                    if (!profile.isDefault) {
-                        val catSummary = if (profile.categoryIds.isEmpty()) {
-                            stringResource(ForkR.string.profile_categories_none)
-                        } else {
-                            stringResource(ForkR.string.profile_categories_count, profile.categoryIds.size)
-                        }
-                        Text(
-                            text = catSummary,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                        if (onCopySyncId != null) {
-                            Text(
-                                text = stringResource(ForkR.string.profile_sync_id_label, profile.profileId),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
+                    val subtitle = if (profile.isDefault) {
+                        stringResource(ForkR.string.profile_default_workspace)
+                    } else if (profile.categoryIds.isEmpty()) {
+                        stringResource(ForkR.string.profile_categories_none)
+                    } else {
+                        stringResource(ForkR.string.profile_categories_count, profile.categoryIds.size)
                     }
+                    Text(
+                        text = subtitle,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
                 }
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    if (onEdit != null) {
-                        IconButton(onClick = onEdit) {
-                            Icon(
-                                imageVector = MaterialSymbols.Rounded.Edit,
-                                contentDescription = stringResource(ForkR.string.profile_edit_title),
+
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    if (onLockNow != null) {
+                        FilledTonalButton(
+                            onClick = onLockNow,
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                        ) {
+                            Text(
+                                text = stringResource(ForkR.string.profile_lock_now),
+                                style = MaterialTheme.typography.labelMedium,
                             )
                         }
+                    } else if (isActive) {
+                        Icon(
+                            imageVector = MaterialSymbols.RoundedFilled.CheckCircle,
+                            contentDescription = stringResource(ForkR.string.profile_active_badge),
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(22.dp),
+                        )
+                    } else {
+                        Icon(
+                            imageVector = if (profile.requiresAuth) {
+                                MaterialSymbols.Rounded.Security
+                            } else {
+                                MaterialSymbols.AutoMirroredRounded.ArrowRight
+                            },
+                            contentDescription = stringResource(
+                                if (profile.requiresAuth) {
+                                    ForkR.string.profile_unlock_action
+                                } else {
+                                    ForkR.string.profile_switch_action
+                                },
+                            ),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(20.dp),
+                        )
                     }
-                    if (onDelete != null) {
-                        IconButton(onClick = onDelete) {
-                            Icon(
-                                imageVector = MaterialSymbols.Rounded.Delete,
-                                contentDescription = stringResource(ForkR.string.profile_delete_action),
-                            )
+
+                    if (hasOverflowActions) {
+                        Box {
+                            IconButton(onClick = { menuExpanded = true }) {
+                                Icon(
+                                    imageVector = MaterialSymbols.Rounded.MoreVert,
+                                    contentDescription = stringResource(ForkR.string.profile_edit_title),
+                                )
+                            }
+                            DropdownMenu(
+                                expanded = menuExpanded,
+                                onDismissRequest = { menuExpanded = false },
+                            ) {
+                                if (onEdit != null) {
+                                    DropdownMenuItem(
+                                        text = { Text(stringResource(ForkR.string.profile_edit_title)) },
+                                        leadingIcon = {
+                                            Icon(
+                                                imageVector = MaterialSymbols.Rounded.Edit,
+                                                contentDescription = null,
+                                            )
+                                        },
+                                        onClick = {
+                                            menuExpanded = false
+                                            onEdit()
+                                        },
+                                    )
+                                }
+                                if (onCopySyncId != null) {
+                                    DropdownMenuItem(
+                                        text = {
+                                            Column {
+                                                Text(stringResource(ForkR.string.profile_copy_sync_id))
+                                                Text(
+                                                    text = profile.profileId,
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                )
+                                            }
+                                        },
+                                        leadingIcon = {
+                                            Icon(
+                                                imageVector = MaterialSymbols.Rounded.ContentCopy,
+                                                contentDescription = null,
+                                            )
+                                        },
+                                        onClick = {
+                                            menuExpanded = false
+                                            onCopySyncId()
+                                        },
+                                    )
+                                }
+                                if (onDelete != null) {
+                                    DropdownMenuItem(
+                                        text = {
+                                            Text(
+                                                text = stringResource(ForkR.string.profile_delete_action),
+                                                color = MaterialTheme.colorScheme.error,
+                                            )
+                                        },
+                                        leadingIcon = {
+                                            Icon(
+                                                imageVector = MaterialSymbols.Rounded.Delete,
+                                                contentDescription = null,
+                                                tint = MaterialTheme.colorScheme.error,
+                                            )
+                                        },
+                                        onClick = {
+                                            menuExpanded = false
+                                            onDelete()
+                                        },
+                                    )
+                                }
+                            }
                         }
                     }
                 }
@@ -538,55 +695,71 @@ private fun ProfileCard(
 
             FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 if (isActive) {
-                    AssistChip(onClick = {}, label = { Text(stringResource(ForkR.string.profile_active_badge)) })
+                    ProfileBadgePill(
+                        text = stringResource(ForkR.string.profile_active_badge),
+                        containerColor = MaterialTheme.colorScheme.primary,
+                        contentColor = MaterialTheme.colorScheme.onPrimary,
+                    )
                 }
                 if (isStealthSession) {
-                    AssistChip(onClick = {}, label = { Text(stringResource(ForkR.string.profile_stealth_badge)) })
-                }
-                if (profile.isNsfwVault) {
-                    AssistChip(onClick = {}, label = { Text(stringResource(ForkR.string.profile_nsfw_badge)) })
-                }
-                if (profile.forceSecureScreen) {
-                    AssistChip(onClick = {}, label = { Text(stringResource(ForkR.string.profile_secure_badge)) })
+                    ProfileBadgePill(
+                        text = stringResource(ForkR.string.profile_stealth_badge),
+                        containerColor = MaterialTheme.colorScheme.tertiaryContainer,
+                        contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
+                    )
                 }
                 if (hasE2e) {
-                    AssistChip(onClick = {}, label = { Text(stringResource(ForkR.string.profile_e2e_badge)) })
+                    ProfileBadgePill(
+                        text = stringResource(ForkR.string.profile_e2e_badge),
+                        containerColor = MaterialTheme.colorScheme.primaryContainer,
+                        contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                    )
                 }
-                AssistChip(
-                    onClick = {},
-                    label = { Text(authPolicyLabel(profile.authPolicy)) },
+                if (profile.isNsfwVault) {
+                    ProfileBadgePill(
+                        text = stringResource(ForkR.string.profile_nsfw_badge),
+                        containerColor = MaterialTheme.colorScheme.errorContainer,
+                        contentColor = MaterialTheme.colorScheme.onErrorContainer,
+                    )
+                }
+                if (profile.forceSecureScreen) {
+                    ProfileBadgePill(
+                        text = stringResource(ForkR.string.profile_secure_badge),
+                        containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                        contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                ProfileBadgePill(
+                    text = authPolicyLabel(profile.authPolicy),
+                    containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                    contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                if (onCopySyncId != null) {
-                    TextButton(onClick = onCopySyncId) {
-                        Text(stringResource(ForkR.string.profile_copy_sync_id))
-                    }
-                }
-                if (onLockNow != null) {
-                    OutlinedButton(onClick = onLockNow) {
-                        Text(stringResource(ForkR.string.profile_lock_now))
-                    }
-                } else if (!isActive) {
-                    val actionRes = if (profile.requiresAuth) {
-                        ForkR.string.profile_unlock_action
-                    } else {
-                        ForkR.string.profile_switch_action
-                    }
-                    Button(onClick = onActivate) {
-                        Text(stringResource(actionRes))
-                    }
-                }
-            }
         }
+    }
+}
+
+@Composable
+private fun ProfileBadgePill(
+    text: String,
+    containerColor: Color,
+    contentColor: Color,
+) {
+    Surface(
+        shape = RoundedCornerShape(6.dp),
+        color = containerColor,
+    ) {
+        Text(
+            text = text,
+            style = MaterialTheme.typography.labelSmall,
+            color = contentColor,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp),
+        )
     }
 }
 
