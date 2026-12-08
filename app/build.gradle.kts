@@ -154,6 +154,7 @@ android {
                 "libarchive-jni",
                 "libconscrypt_jni",
                 "libimagedecoder",
+                "libmsync_uniffi",
                 "libquickjs",
                 "libsqlite3x",
             )
@@ -190,6 +191,17 @@ android {
         abortOnError = false
         checkReleaseBuilds = false
     }
+
+    // FORK -->
+    testOptions {
+        unitTests.all { test ->
+            val rustLibDir = System.getenv("MSYNC_RUST_LIB_DIR")
+            if (!rustLibDir.isNullOrBlank()) {
+                test.systemProperty("jna.library.path", rustLibDir)
+            }
+        }
+    }
+    // <-- FORK
 }
 
 kotlin {
@@ -238,6 +250,8 @@ dependencies {
     // FORK -->
     implementation(projects.i18nFork)
     implementation(projects.sync)
+    implementation("net.java.dev.jna:jna:5.17.0@aar")
+    testImplementation("net.java.dev.jna:jna:5.17.0")
     // <-- FORK
 
     // Compose

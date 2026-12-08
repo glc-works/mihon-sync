@@ -59,6 +59,9 @@ jobs:
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
 
+      - name: Fetch Rust msync-core native libraries
+        run: bash scripts/fetch-rust-core.sh
+
       - name: Decode signing keystore (if configured)
         shell: bash
         env:
@@ -130,5 +133,5 @@ jobs:
               "${FLAGS[@]}" \
               --target "${{ github.sha }}" \
               --title "Mihon Sync ${TAG}" \
-              --notes "Mihon Sync (${TAG}) — package \`id.glcode.mihonsync\` (side-by-side with Mihon). Includes No-GMS APKs for Huawei / HarmonyOS 2–4 devices. Download via https://glc-works.github.io/mihon-sync/"
+              --notes "Mihon Sync (${TAG}) — package \`id.glcode.mihonsync\` (side-by-side with Mihon). Embeds Rust \`msync-core v0.3.0\` (\`wasmi\` Tier-3 sandboxed WASM portable plugins + Tier-1 JSON & Tier-2 HTML BYOR repos) alongside legacy APK extensions, Multi-Profile Vault, and Sync v1/GLC/WebDAV/S3. Includes No-GMS APKs for Huawei / HarmonyOS 2–4 devices. Download via https://glc-works.github.io/mihon-sync/"
           fi

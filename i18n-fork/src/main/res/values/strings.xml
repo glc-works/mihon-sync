@@ -184,4 +184,6 @@
     <string name="portable_plugins_repo_added_toast">Verified %1$s (%2$d plugins)</string>
     <string name="portable_plugin_installed_toast">Installed %1$s (SHA-256 verified)</string>
     <string name="portable_plugin_read_failed">Could not read selected plugin file</string>
+    <string name="portable_plugins_rust_engine_active">Rust engine: msync-core v%1$s active (Tier 1 JSON · Tier 2 HTML · Tier 3 wasmi WASM)</string>
+    <string name="portable_plugins_rust_engine_unavailable">Rust engine unavailable on this ABI (Tier 1 JSON &amp; Tier 2 HTML active)</string>
 </resources>

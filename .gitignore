@@ -15,3 +15,6 @@ local.properties
 
 # macOS specific files
 .DS_Store
+
+# Downloaded Rust msync-core UniFFI native libraries (fetched via scripts/fetch-rust-core.sh)
+app/src/main/jniLibs/

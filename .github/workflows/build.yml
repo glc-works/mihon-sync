@@ -44,6 +44,9 @@ jobs:
         with:
           cache-encryption-key: ${{ secrets.GRADLE_ENCRYPTION_KEY }}
 
+      - name: Fetch Rust msync-core native libraries
+        run: bash scripts/fetch-rust-core.sh
+
       - name: Check code format
         run: ./gradlew spotlessCheck
 
