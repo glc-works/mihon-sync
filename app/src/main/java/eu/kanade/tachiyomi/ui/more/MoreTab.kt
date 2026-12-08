@@ -1,9 +1,17 @@
 package eu.kanade.tachiyomi.ui.more
 
+import android.content.Context
+import android.content.ContextWrapper
+import android.widget.Toast
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalContext
+import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.navigation3.runtime.result.ResultEffect
@@ -19,6 +27,8 @@ import eu.kanade.presentation.more.settings.screen.SettingsDataScreen
 import eu.kanade.presentation.more.settings.screen.openSettings
 import eu.kanade.tachiyomi.data.download.DownloadManager
 import eu.kanade.tachiyomi.ui.home.TopLevelRoute
+import eu.kanade.tachiyomi.util.system.AuthenticatorUtil.authenticate
+import eu.kanade.tachiyomi.util.system.AuthenticatorUtil.isAuthenticationSupported
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -31,18 +41,77 @@ import mihon.core.navigation.DownloadQueueRoute
 import mihon.core.navigation.LocalNavigator
 import mihon.core.navigation.StatsRoute
 import mihon.core.navigation.SupportUsRoute
+import mihon.feature.profile.ProfileAuthPolicy
+import mihon.feature.profile.ProfileConfig
 import mihon.feature.profile.ProfileManager
+import mihon.feature.profile.ProfilePinDialog
 import mihon.feature.profile.ProfilesScreen
 import mihon.presentation.core.util.isTabletUi
+import mihon.i18n.fork.R as ForkR
 
 @Composable
 fun MoreTab() {
+    val context = LocalContext.current
     val navigator = LocalNavigator.current
+    val scope = rememberCoroutineScope()
     val isTabletUi = isTabletUi()
     val viewModel = metroViewModel<MoreViewModel>()
     val downloadQueueState by viewModel.downloadQueueState.collectAsState()
     val profileState by viewModel.profileState.collectAsState()
     val activeProfile = profileState.activeProfile
+    var showPinDialog by remember { mutableStateOf(false) }
+
+    fun activateProfile(target: ProfileConfig) {
+        if (target.profileId == activeProfile.profileId) return
+        when (target.authPolicy) {
+            ProfileAuthPolicy.NONE -> {
+                viewModel.profileManager.switchToOpenProfile(target.profileId)
+                Toast.makeText(
+                    context,
+                    context.getString(ForkR.string.profile_switched_toast, target.displayName),
+                    Toast.LENGTH_SHORT,
+                ).show()
+            }
+            ProfileAuthPolicy.APP_PIN -> {
+                showPinDialog = true
+            }
+            ProfileAuthPolicy.BIOMETRIC_OR_DEVICE,
+            ProfileAuthPolicy.BIOMETRIC_OR_PIN,
+            -> {
+                val activity = context.findFragmentActivity()
+                if (activity != null && activity.isAuthenticationSupported()) {
+                    scope.launch {
+                        val ok = activity.authenticate(
+                            title = context.getString(
+                                ForkR.string.profile_biometric_prompt_title,
+                                target.displayName,
+                            ),
+                            subtitle = null,
+                        )
+                        if (ok) {
+                            viewModel.profileManager.activateAfterBiometric(target.profileId)
+                            Toast.makeText(
+                                context,
+                                context.getString(ForkR.string.profile_switched_toast, target.displayName),
+                                Toast.LENGTH_SHORT,
+                            ).show()
+                        } else if (target.supportsPin) {
+                            showPinDialog = true
+                        }
+                    }
+                } else if (target.supportsPin) {
+                    showPinDialog = true
+                } else {
+                    Toast.makeText(
+                        context,
+                        context.getString(ForkR.string.profile_biometric_unavailable),
+                        Toast.LENGTH_LONG,
+                    ).show()
+                }
+            }
+        }
+    }
+
     MoreScreen(
         downloadQueueStateProvider = { downloadQueueState },
         downloadedOnly = viewModel.downloadedOnly,
@@ -58,16 +127,44 @@ fun MoreTab() {
         onClickSettings = { navigator.openSettings(twoPane = isTabletUi) },
         onClickSupport = { navigator.push(SupportUsRoute) },
         onClickAbout = { navigator.openSettings(AboutRoute, isTabletUi) },
+        activeProfileId = activeProfile.profileId,
         activeProfileName = activeProfile.displayName,
         isStealthProfileActive = activeProfile.isHidden,
         showQuickLockVault = !activeProfile.isDefault && activeProfile.requiresAuth,
+        visibleProfiles = profileState.visibleProfiles,
+        onSelectProfile = ::activateProfile,
+        onClickPinUnlock = { showPinDialog = true },
         onClickProfiles = { navigator.push(ProfilesScreen) },
-        onClickLockVault = { viewModel.lockVault() },
+        onClickLockVault = {
+            viewModel.lockVault()
+            Toast.makeText(context, context.getString(ForkR.string.profile_locked_toast), Toast.LENGTH_SHORT).show()
+        },
     )
+
+    if (showPinDialog) {
+        ProfilePinDialog(
+            onDismiss = { showPinDialog = false },
+            onVerifyPin = { pin -> viewModel.profileManager.unlockByPin(pin) },
+            onUnlocked = { unlocked ->
+                showPinDialog = false
+                Toast.makeText(
+                    context,
+                    context.getString(ForkR.string.profile_switched_toast, unlocked.displayName),
+                    Toast.LENGTH_SHORT,
+                ).show()
+            },
+        )
+    }
 
     ResultEffect<Unit>(resultKey = TopLevelRoute.More.reselectEventKey) {
         navigator.openSettings(twoPane = isTabletUi)
     }
+}
+
+private tailrec fun Context.findFragmentActivity(): FragmentActivity? = when (this) {
+    is FragmentActivity -> this
+    is ContextWrapper -> baseContext.findFragmentActivity()
+    else -> null
 }
 
 @Inject
@@ -75,7 +172,7 @@ fun MoreTab() {
 @ContributesIntoMap(AppScope::class)
 class MoreViewModel(
     private val downloadManager: DownloadManager,
-    private val profileManager: ProfileManager,
+    val profileManager: ProfileManager,
     preferences: BasePreferences,
 ) : ViewModel() {
 

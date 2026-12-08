@@ -1,16 +1,44 @@
 package eu.kanade.presentation.more
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import eu.kanade.presentation.more.settings.widget.SwitchPreferenceWidget
 import eu.kanade.presentation.more.settings.widget.TextPreferenceWidget
 import eu.kanade.tachiyomi.ui.more.DownloadQueueState
+import mihon.feature.profile.ProfileConfig
 import mihon.icons.materialsymbols.MaterialSymbols
+import mihon.icons.materialsymbols.automirroredrounded.ArrowRight
 import mihon.icons.materialsymbols.automirroredrounded.Help
 import mihon.icons.materialsymbols.automirroredrounded.Label
+import mihon.icons.materialsymbols.rounded.Check
 import mihon.icons.materialsymbols.rounded.CloudOff
 import mihon.icons.materialsymbols.rounded.Download
 import mihon.icons.materialsymbols.rounded.Eyeglasses2
@@ -44,9 +72,13 @@ fun MoreScreen(
     onClickSettings: () -> Unit,
     onClickSupport: () -> Unit,
     onClickAbout: () -> Unit,
+    activeProfileId: String = "default",
     activeProfileName: String = "Main",
     isStealthProfileActive: Boolean = false,
     showQuickLockVault: Boolean = false,
+    visibleProfiles: List<ProfileConfig> = emptyList(),
+    onSelectProfile: (ProfileConfig) -> Unit = {},
+    onClickPinUnlock: () -> Unit = {},
     onClickProfiles: () -> Unit = {},
     onClickLockVault: () -> Unit = {},
 ) {
@@ -56,34 +88,170 @@ fun MoreScreen(
         ScrollbarLazyColumn(contentPadding = contentPadding) {
             item {
                 LogoHeader(
-                    iconPadding = PaddingValues(vertical = 32.dp),
+                    iconPadding = PaddingValues(vertical = 28.dp),
                 )
             }
             item {
-                TextPreferenceWidget(
-                    title = androidStringResource(ForkR.string.profile_section_title),
-                    subtitle = if (isStealthProfileActive) {
-                        androidStringResource(ForkR.string.profile_stealth_active_summary)
-                    } else {
-                        androidStringResource(
-                            ForkR.string.profile_active_summary,
-                            activeProfileName,
-                        )
-                    },
-                    icon = MaterialSymbols.Rounded.Person,
-                    onPreferenceClick = onClickProfiles,
-                )
-            }
-            if (showQuickLockVault) {
-                item {
-                    TextPreferenceWidget(
-                        title = androidStringResource(ForkR.string.profile_lock_now),
-                        icon = MaterialSymbols.Rounded.Security,
-                        onPreferenceClick = onClickLockVault,
-                    )
+                Surface(
+                    shape = RoundedCornerShape(18.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                    tonalElevation = 1.dp,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 6.dp),
+                ) {
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalArrangement = Arrangement.spacedBy(2.dp),
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable(onClick = onClickProfiles)
+                                .padding(start = 14.dp, end = 6.dp, top = 12.dp, bottom = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(40.dp)
+                                    .clip(CircleShape)
+                                    .background(MaterialTheme.colorScheme.primaryContainer),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                if (isStealthProfileActive) {
+                                    Icon(
+                                        imageVector = MaterialSymbols.Rounded.Security,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                                        modifier = Modifier.size(20.dp),
+                                    )
+                                } else {
+                                    val initial = activeProfileName.trim().firstOrNull()?.uppercaseChar()
+                                    if (initial != null) {
+                                        Text(
+                                            text = initial.toString(),
+                                            style = MaterialTheme.typography.titleMedium,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                        )
+                                    } else {
+                                        Icon(
+                                            imageVector = MaterialSymbols.Rounded.Person,
+                                            contentDescription = null,
+                                            tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                                            modifier = Modifier.size(20.dp),
+                                        )
+                                    }
+                                }
+                            }
+                            Column(
+                                modifier = Modifier.weight(1f),
+                                verticalArrangement = Arrangement.spacedBy(2.dp),
+                            ) {
+                                Text(
+                                    text = if (isStealthProfileActive) {
+                                        androidStringResource(ForkR.string.profile_stealth_badge)
+                                    } else {
+                                        activeProfileName
+                                    },
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.SemiBold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                Text(
+                                    text = if (isStealthProfileActive) {
+                                        androidStringResource(ForkR.string.profile_stealth_active_summary)
+                                    } else {
+                                        androidStringResource(ForkR.string.profile_section_title)
+                                    },
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                            if (showQuickLockVault) {
+                                FilledTonalButton(
+                                    onClick = onClickLockVault,
+                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                                ) {
+                                    Text(
+                                        text = androidStringResource(ForkR.string.profile_lock_now),
+                                        style = MaterialTheme.typography.labelMedium,
+                                    )
+                                }
+                            } else {
+                                IconButton(onClick = onClickPinUnlock) {
+                                    Icon(
+                                        imageVector = MaterialSymbols.Rounded.Security,
+                                        contentDescription = androidStringResource(
+                                            ForkR.string.profile_pin_unlock_action,
+                                        ),
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                            }
+                            IconButton(onClick = onClickProfiles) {
+                                Icon(
+                                    imageVector = MaterialSymbols.AutoMirroredRounded.ArrowRight,
+                                    contentDescription = androidStringResource(ForkR.string.profile_manage_action),
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        }
+
+                        if (visibleProfiles.size > 1) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .horizontalScroll(rememberScrollState())
+                                    .padding(start = 14.dp, end = 14.dp, bottom = 10.dp),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                visibleProfiles.forEach { profile ->
+                                    val selected = profile.profileId == activeProfileId
+                                    FilterChip(
+                                        selected = selected,
+                                        onClick = { if (!selected) onSelectProfile(profile) },
+                                        label = {
+                                            Text(
+                                                text = profile.displayName,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                            )
+                                        },
+                                        leadingIcon = when {
+                                            selected -> {
+                                                {
+                                                    Icon(
+                                                        imageVector = MaterialSymbols.Rounded.Check,
+                                                        contentDescription = null,
+                                                        modifier = Modifier.size(16.dp),
+                                                    )
+                                                }
+                                            }
+                                            profile.requiresAuth -> {
+                                                {
+                                                    Icon(
+                                                        imageVector = MaterialSymbols.Rounded.Security,
+                                                        contentDescription = null,
+                                                        modifier = Modifier.size(16.dp),
+                                                    )
+                                                }
+                                            }
+                                            else -> null
+                                        },
+                                    )
+                                }
+                            }
+                        }
+                    }
                 }
             }
-            item { HorizontalDivider() }
+            item { HorizontalDivider(modifier = Modifier.padding(top = 6.dp)) }
             item {
                 SwitchPreferenceWidget(
                     title = stringResource(MR.strings.label_downloaded_only),

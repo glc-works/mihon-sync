@@ -205,4 +205,17 @@
     <string name="profile_move_moving">Moving…</string>
     <string name="profile_move_success_toast">Moved %1$d item(s) &amp; history to %2$s</string>
     <string name="profile_move_same_profile_error">Select a different profile than the active one</string>
+    <string name="sync_badge_connected">Connected</string>
+    <string name="sync_badge_syncing">Syncing</string>
+    <string name="sync_badge_offline">Not connected</string>
+    <string name="sync_badge_reauth">Sign-in needed</string>
+    <string name="sync_section_settings">Sync settings</string>
+    <string name="sync_section_backup">Backup &amp; migration</string>
+    <string name="sync_section_advanced">Advanced &amp; diagnostics</string>
+    <string name="sync_section_advanced_summary">Change provider, OAuth server, reseed, diagnostics</string>
+    <string name="sync_change_provider">Change cloud provider</string>
+    <string name="profile_manage_action">Manage</string>
+    <string name="profile_quick_pin_action">PIN</string>
+    <string name="profile_default_workspace">Default workspace</string>
+    <string name="profile_tap_to_switch">Tap a profile to switch</string>
 </resources>
