@@ -18,6 +18,7 @@ import mihon.sync.crypto.SyncE2eCipher
 import mihon.sync.db.SyncStateDatabase
 import mihon.sync.engine.SyncEventRecorder.Companion.toMeta
 import mihon.sync.engine.SyncEventRecorder.Companion.toRef
+import mihon.sync.engine.SyncEventRecorder.Companion.toSyncData
 import mihon.sync.model.DeviceHead
 import mihon.sync.model.OpFileEntry
 import mihon.sync.model.SyncOpType
@@ -37,6 +38,7 @@ data class SyncCycleResult(
     val pushedOps: Int,
     val pulledOps: Int,
     val compacted: Boolean,
+    val progressedMangaIds: Set<Long> = emptySet(),
 )
 
 /**
@@ -73,6 +75,7 @@ class SyncEngine(
     private data class PullResult(
         val appliedOps: Int,
         val cryptoErrors: List<String>,
+        val progressedMangaIds: Set<Long> = emptySet(),
     )
 
     suspend fun syncNow(
@@ -99,6 +102,7 @@ class SyncEngine(
                         pushedOps = pushed,
                         pulledOps = pullResult.appliedOps,
                         compacted = pushed > 0,
+                        progressedMangaIds = pullResult.progressedMangaIds,
                     )
                 }
 
@@ -134,6 +138,7 @@ class SyncEngine(
                     pushedOps = pushedOps,
                     pulledOps = pullFirst.appliedOps + pullAfter.appliedOps,
                     compacted = compacted,
+                    progressedMangaIds = pullFirst.progressedMangaIds + pullAfter.progressedMangaIds,
                 )
             }
         }
@@ -247,6 +252,9 @@ class SyncEngine(
                 SyncOpType.MANGA_MIGRATED -> {
                     op.manga?.key() in trackedMangaKeys || op.targetManga?.key() in trackedMangaKeys
                 }
+                SyncOpType.TRACK_DELETE -> {
+                    op.manga?.key() in trackedMangaKeys
+                }
                 else -> false
             }
         }
@@ -284,6 +292,10 @@ class SyncEngine(
         saveMetaStringSet(knownMangaKeyMeta, trackedMangaKeys)
         saveMetaStringSet(knownCatMeta, trackedCategoryNames)
         recordPrivateMangaKeys(trackedMangaKeys)
+        if (currentMangaKeys.isNotEmpty()) {
+            val pushedAt = System.currentTimeMillis()
+            syncDb.recordEntityClocksBatch(currentMangaKeys.map { key -> "manga_synced:$key" to pushedAt })
+        }
 
         if (oldSnapshot != null && oldSnapshot != snapshotName) {
             runCatching { storage.delete("$deviceDir/$oldSnapshot") }
@@ -551,6 +563,7 @@ class SyncEngine(
         val peerDirs = storage.listDirectories(devicesRoot).filter { it != ownDeviceId }
         var totalApplied = 0
         val cryptoErrors = mutableListOf<String>()
+        val progressedMangaIds = linkedSetOf<Long>()
 
         for (peerId in peerDirs) {
             val headBytes = storage.getBytes("$devicesRoot/$peerId/head.json") ?: continue
@@ -629,12 +642,14 @@ class SyncEngine(
             }
 
             if (toApply.isNotEmpty()) {
-                totalApplied += applier.applyOperations(
+                val applyResult = applier.applyOperationsWithResult(
                     operations = toApply,
                     protectedCategoryIds = scope.protectedOtherProfileCategoryIds,
                 ) { done, total ->
                     onProgress("Applying $done / $total changes…")
                 }
+                totalApplied += applyResult.appliedOps
+                progressedMangaIds += applyResult.progressedMangaIds
                 if (!scope.isDefault) {
                     val pulledCategoryNames = buildSet {
                         for (op in toApply) {
@@ -678,7 +693,11 @@ class SyncEngine(
                 )
             }
         }
-        return PullResult(appliedOps = totalApplied, cryptoErrors = cryptoErrors)
+        return PullResult(
+            appliedOps = totalApplied,
+            cryptoErrors = cryptoErrors,
+            progressedMangaIds = progressedMangaIds,
+        )
     }
 
     private suspend fun collectScopedSnapshotOps(scope: SyncProfileScope): List<Pair<String, SyncOperation>> {
@@ -798,9 +817,23 @@ class SyncEngine(
             for (mangaId in chunk) {
                 val manga = trackedMangas[mangaId] ?: continue
                 val ref = manga.toRef()
-                val meta = manga.toMeta(tracksByManga[mangaId] ?: chunkTracks[mangaId].orEmpty())
+                val mangaTracks = tracksByManga[mangaId] ?: chunkTracks[mangaId].orEmpty()
+                val meta = manga.toMeta(mangaTracks)
                 val chapters = chaptersByManga[mangaId].orEmpty()
                 val chaptersById = chapters.associateBy { it.id }
+
+                for (track in mangaTracks) {
+                    out += "track:${ref.key()}|${track.trackerId}" to SyncOperation(
+                        opId = UUID.randomUUID().toString(),
+                        deviceId = deviceId,
+                        timestamp = now,
+                        type = SyncOpType.TRACK_UPSERT,
+                        manga = ref,
+                        mangaMeta = meta,
+                        track = track.toSyncData(),
+                        trackerId = track.trackerId,
+                    )
+                }
 
                 for (ch in chapters) {
                     if (!ch.read && !ch.bookmark && ch.lastPageRead <= 0) continue

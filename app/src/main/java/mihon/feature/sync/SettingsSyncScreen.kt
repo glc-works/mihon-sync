@@ -112,6 +112,7 @@ data object SettingsSyncScreen : NavKey {
         val status by coordinator.status.collectAsState()
         val pendingMailboxes by coordinator.pendingMailboxSelection.collectAsState()
         val autoSync by preferences.autoSyncEnabled.collectAsState()
+        val autoSyncTrackers by preferences.autoSyncTrackersAfterCloudSync.collectAsState()
         val deviceName by preferences.deviceName.collectAsState()
         val remotePrefix by preferences.remotePrefix.collectAsState()
 
@@ -540,6 +541,51 @@ data object SettingsSyncScreen : NavKey {
                                 },
                             )
                         }
+                        HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable {
+                                    preferences.autoSyncTrackersAfterCloudSync.set(!autoSyncTrackers)
+                                }
+                                .padding(horizontal = 16.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(14.dp),
+                        ) {
+                            Icon(
+                                imageVector = MaterialSymbols.RoundedFilled.CheckCircle,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(22.dp),
+                            )
+                            Column(
+                                modifier = Modifier.weight(1f),
+                                verticalArrangement = Arrangement.spacedBy(2.dp),
+                            ) {
+                                Text(
+                                    text = stringResource(ForkR.string.sync_auto_trackers_title),
+                                    style = MaterialTheme.typography.bodyLarge,
+                                )
+                                Text(
+                                    text = stringResource(ForkR.string.sync_auto_trackers_summary),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                            Switch(
+                                checked = autoSyncTrackers,
+                                onCheckedChange = { enabled ->
+                                    preferences.autoSyncTrackersAfterCloudSync.set(enabled)
+                                },
+                            )
+                        }
+                        HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
+                        SyncActionRow(
+                            icon = MaterialSymbols.RoundedFilled.CheckCircle,
+                            title = stringResource(ForkR.string.sync_verification_title),
+                            subtitle = stringResource(ForkR.string.sync_verification_summary),
+                            onClick = { navigator.push(SyncVerificationScreen) },
+                        )
                         HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
                         SyncActionRow(
                             icon = MaterialSymbols.Rounded.Edit,

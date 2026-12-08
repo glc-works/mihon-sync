@@ -47,7 +47,8 @@ class SyncApplierAntiZombieTest {
         val categoryRepo = mockk<CategoryRepositoryImpl>(relaxed = true)
         val extRepo = mockk<ExtensionStoreRepositoryImpl>(relaxed = true)
 
-        val applier = SyncApplier(syncDb, mangaRepo, chapterRepo, historyRepo, categoryRepo, extRepo)
+        val applier =
+            SyncApplier(syncDb, mangaRepo, chapterRepo, historyRepo, categoryRepo, extRepo, mockk(relaxed = true))
         val mangaRef = SyncMangaRef(10L, "/manga/frieren")
         val chMeta = SyncChapterMetadata(url = "/ch/1", name = "Chapter 1", chapterNumber = 1.0)
 
@@ -112,7 +113,8 @@ class SyncApplierAntiZombieTest {
         coEvery { mangaRepo.getMangaByUrlAndSourceId("/new/solo", 2L) } returns newManga
         coEvery { chapterRepo.getChapterByUrlAndMangaId("/new/ch-5", 200L) } returns targetChapter
 
-        val applier = SyncApplier(syncDb, mangaRepo, chapterRepo, historyRepo, categoryRepo, extRepo)
+        val applier =
+            SyncApplier(syncDb, mangaRepo, chapterRepo, historyRepo, categoryRepo, extRepo, mockk(relaxed = true))
 
         val migrateOp = SyncOperation(
             opId = "mig-1",
@@ -197,7 +199,8 @@ class SyncApplierAntiZombieTest {
         coEvery { mangaRepo.getMangaByUrlAndSourceId("/manga/dandadan", 5L) } returns manga
         coEvery { chapterRepo.getChapterByUrlAndMangaId("/ch/12", 50L) } returns chapter
 
-        val applier = SyncApplier(syncDb, mangaRepo, chapterRepo, historyRepo, categoryRepo, extRepo)
+        val applier =
+            SyncApplier(syncDb, mangaRepo, chapterRepo, historyRepo, categoryRepo, extRepo, mockk(relaxed = true))
 
         val newerOp = SyncOperation(
             opId = "ch-new",

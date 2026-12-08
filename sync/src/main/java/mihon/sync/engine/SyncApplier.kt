@@ -17,13 +17,20 @@ import tachiyomi.data.category.CategoryRepositoryImpl
 import tachiyomi.data.chapter.ChapterRepositoryImpl
 import tachiyomi.data.history.HistoryRepositoryImpl
 import tachiyomi.data.manga.MangaRepositoryImpl
+import tachiyomi.data.track.TrackRepositoryImpl
 import tachiyomi.domain.category.model.NewCategory
 import tachiyomi.domain.chapter.model.Chapter
 import tachiyomi.domain.chapter.model.ChapterUpdate
 import tachiyomi.domain.history.model.HistoryUpdate
 import tachiyomi.domain.manga.model.Manga
 import tachiyomi.domain.manga.model.MangaUpdate
+import tachiyomi.domain.track.model.Track
 import kotlin.time.Instant
+
+data class SyncApplyResult(
+    val appliedOps: Int,
+    val progressedMangaIds: Set<Long>,
+)
 
 /**
  * Deterministic CRDT/LWW applier that merges incoming remote [SyncOperation]s into Mihon's local
@@ -40,26 +47,40 @@ class SyncApplier(
     private val historyRepository: HistoryRepositoryImpl,
     private val categoryRepository: CategoryRepositoryImpl,
     private val extensionStoreRepository: ExtensionStoreRepositoryImpl,
+    private val trackRepository: TrackRepositoryImpl,
 ) {
     private class ApplyCache {
         val mangaByKey = hashMapOf<String, Manga>()
         val chapterByMangaAndUrl = hashMapOf<Pair<Long, String>, Chapter>()
         val historyByMangaId = hashMapOf<Long, MutableMap<Long, tachiyomi.domain.history.model.History>>()
+        val progressedMangaIds = linkedSetOf<Long>()
+        val syncedMangaKeys = hashMapOf<String, Long>()
     }
 
     suspend fun applyOperations(
         operations: List<SyncOperation>,
         protectedCategoryIds: Set<Long> = emptySet(),
         onProgress: (done: Int, total: Int) -> Unit = { _, _ -> },
-    ): Int {
-        if (operations.isEmpty()) return 0
+    ): Int = applyOperationsWithResult(
+        operations = operations,
+        protectedCategoryIds = protectedCategoryIds,
+        onProgress = onProgress,
+    ).appliedOps
+
+    suspend fun applyOperationsWithResult(
+        operations: List<SyncOperation>,
+        protectedCategoryIds: Set<Long> = emptySet(),
+        onProgress: (done: Int, total: Int) -> Unit = { _, _ -> },
+    ): SyncApplyResult {
+        if (operations.isEmpty()) return SyncApplyResult(0, emptySet())
         val alreadyApplied = syncDb.getAppliedOpIds(operations.map { it.opId }).toMutableSet()
         val pendingOps = operations.filter { it.opId !in alreadyApplied }
-        if (pendingOps.isEmpty()) return 0
+        if (pendingOps.isEmpty()) return SyncApplyResult(0, emptySet())
 
         var applied = 0
         val newlyAppliedIds = mutableListOf<String>()
         val cache = ApplyCache()
+        val applyNow = System.currentTimeMillis()
 
         SyncApplyContext.suppress {
             val total = pendingOps.size
@@ -67,6 +88,12 @@ class SyncApplier(
                 if (!alreadyApplied.add(op.opId)) return@forEachIndexed
                 try {
                     applySingle(op, cache, protectedCategoryIds)
+                    op.manga?.key()?.let { key ->
+                        cache.syncedMangaKeys[key] = maxOf(cache.syncedMangaKeys[key] ?: 0L, applyNow)
+                    }
+                    op.targetManga?.key()?.let { key ->
+                        cache.syncedMangaKeys[key] = maxOf(cache.syncedMangaKeys[key] ?: 0L, applyNow)
+                    }
                     newlyAppliedIds += op.opId
                     applied++
                     if (newlyAppliedIds.size >= APPLIED_FLUSH_BATCH_SIZE) {
@@ -85,8 +112,16 @@ class SyncApplier(
                 syncDb.markOpsApplied(newlyAppliedIds, System.currentTimeMillis())
                 newlyAppliedIds.clear()
             }
+            if (cache.syncedMangaKeys.isNotEmpty()) {
+                syncDb.recordEntityClocksBatch(
+                    cache.syncedMangaKeys.map { (key, ts) -> "manga_synced:$key" to ts },
+                )
+            }
         }
-        return applied
+        return SyncApplyResult(
+            appliedOps = applied,
+            progressedMangaIds = cache.progressedMangaIds.toSet(),
+        )
     }
 
     private suspend fun applySingle(
@@ -109,6 +144,8 @@ class SyncApplier(
             SyncOpType.MANGA_MIGRATED -> applyMangaMigrated(op, cache)
             SyncOpType.WORK_MERGE -> applyWorkMergeOrSplit(op, "work_merge")
             SyncOpType.WORK_SPLIT -> applyWorkMergeOrSplit(op, "work_split")
+            SyncOpType.TRACK_UPSERT -> applyTrackUpsert(op, cache)
+            SyncOpType.TRACK_DELETE -> applyTrackDelete(op, cache)
         }
     }
 
@@ -226,6 +263,10 @@ class SyncApplier(
             op.lastPageRead?.let { lastPageRead = it }
         }
         chapterRepository.update(update)
+        if (op.read == true && !chapter.read) {
+            cache.progressedMangaIds += manga.id
+            cache.chapterByMangaAndUrl[manga.id to chapterMeta.url] = chapter.copy(read = true)
+        }
         syncDb.recordEntityClock(clockKey, op.timestamp)
     }
 
@@ -389,6 +430,9 @@ class SyncApplier(
                 },
             )
             syncDb.recordEntityClock("chapter:${targetRef.key()}|${state.chapter.url}", op.timestamp)
+            if (state.read) {
+                cache.progressedMangaIds += targetManga.id
+            }
             state.readAtMs?.let { readAtMs ->
                 historyRepository.upsertHistory(
                     HistoryUpdate(
@@ -415,6 +459,60 @@ class SyncApplier(
                 cache.historyByMangaId.remove(oldManga.id)
             }
         }
+    }
+
+    private suspend fun applyTrackUpsert(op: SyncOperation, cache: ApplyCache) {
+        val mangaRef = op.manga ?: return
+        val trackData = op.track ?: return
+        val tombstoneKey = "${mangaRef.key()}|${trackData.trackerId}"
+        val deletedAt = syncDb.getTombstone(tombstoneKey, TombstoneKind.TRACK_DELETED)
+        if (deletedAt != null && op.timestamp <= deletedAt) return
+
+        val clockKey = "track:$tombstoneKey"
+        val lastTs = syncDb.getEntityClock(clockKey)
+        if (lastTs != null && op.timestamp < lastTs) return
+
+        val manga = ensureManga(mangaRef, op.mangaMeta, cache)
+        val existing = runCatching {
+            trackRepository.getTracksByMangaId(manga.id)
+        }.getOrDefault(emptyList()).firstOrNull { it.trackerId == trackData.trackerId }
+
+        val mergedChapter = if (existing != null && existing.remoteId == trackData.remoteId) {
+            maxOf(existing.lastChapterRead, trackData.lastChapterRead)
+        } else {
+            trackData.lastChapterRead
+        }
+        val merged = Track(
+            id = existing?.id ?: -1L,
+            mangaId = manga.id,
+            trackerId = trackData.trackerId,
+            remoteId = trackData.remoteId,
+            libraryId = trackData.libraryId ?: existing?.libraryId,
+            title = trackData.title.ifBlank { existing?.title ?: manga.title },
+            lastChapterRead = mergedChapter,
+            totalChapters = maxOf(existing?.totalChapters ?: 0L, trackData.totalChapters),
+            status = trackData.status,
+            score = trackData.score,
+            remoteUrl = trackData.remoteUrl.ifBlank { existing?.remoteUrl.orEmpty() },
+            startDate = trackData.startDateMs?.let { Instant.fromEpochMilliseconds(it) } ?: existing?.startDate,
+            finishDate = trackData.finishDateMs?.let { Instant.fromEpochMilliseconds(it) } ?: existing?.finishDate,
+            private = trackData.private,
+        )
+        trackRepository.upsert(merged)
+        syncDb.recordEntityClock(clockKey, op.timestamp)
+    }
+
+    private suspend fun applyTrackDelete(op: SyncOperation, cache: ApplyCache) {
+        val mangaRef = op.manga ?: return
+        val trackerId = op.trackerId ?: op.track?.trackerId ?: return
+        val tombstoneKey = "${mangaRef.key()}|$trackerId"
+        syncDb.recordTombstone(tombstoneKey, TombstoneKind.TRACK_DELETED, op.timestamp)
+        val manga = cache.mangaByKey[mangaRef.key()]
+            ?: mangaRepository.getMangaByUrlAndSourceId(mangaRef.url, mangaRef.source)?.also {
+                cache.mangaByKey[mangaRef.key()] = it
+            }
+            ?: return
+        trackRepository.delete(manga.id, trackerId)
     }
 
     private suspend fun ensureManga(ref: SyncMangaRef, meta: SyncMangaMetadata?, cache: ApplyCache): Manga {

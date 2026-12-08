@@ -13,8 +13,11 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -26,6 +29,7 @@ import mihon.sync.auth.GlcOidcAuthClient
 import mihon.sync.auth.GlcPairingResult
 import mihon.sync.config.SyncCredentialStore
 import mihon.sync.config.SyncPreferences
+import mihon.sync.db.MangaCloudSyncSnapshot
 import mihon.sync.db.SyncStateDatabase
 import mihon.sync.model.SyncBackendType
 import mihon.sync.model.SyncPeerDevice
@@ -33,6 +37,9 @@ import mihon.sync.model.SyncStatus
 import mihon.sync.remote.SyncRemoteException
 import mihon.sync.remote.SyncStorageFactory
 import tachiyomi.core.common.util.system.logcat
+import tachiyomi.domain.chapter.model.Chapter
+import tachiyomi.domain.manga.model.Manga
+import tachiyomi.domain.track.model.Track
 import java.util.concurrent.TimeUnit
 
 data class PendingMailboxSelection(
@@ -63,6 +70,9 @@ class SyncCoordinator(
 
     private val _pendingMailboxSelection = MutableStateFlow<PendingMailboxSelection?>(null)
     val pendingMailboxSelection: StateFlow<PendingMailboxSelection?> = _pendingMailboxSelection.asStateFlow()
+
+    private val _pulledProgressedMangaIds = MutableSharedFlow<Set<Long>>(extraBufferCapacity = 16)
+    val pulledProgressedMangaIds: SharedFlow<Set<Long>> = _pulledProgressedMangaIds.asSharedFlow()
 
     private var started = false
     private var scheduledPushJob: Job? = null
@@ -124,6 +134,25 @@ class SyncCoordinator(
         }
     }
 
+    suspend fun getMangaCloudSyncStates(
+        mangaKeys: Collection<String>,
+    ): Map<String, MangaCloudSyncSnapshot> = syncDb.getMangaCloudSyncStates(mangaKeys)
+
+    suspend fun syncSingleMangaNow(
+        manga: Manga,
+        categoryNames: List<String>,
+        chapters: List<Chapter>,
+        tracks: List<Track>,
+    ): Result<SyncCycleResult> {
+        eventRecorder.recordMangaResync(
+            manga = manga,
+            categoryNames = categoryNames,
+            chapters = chapters,
+            tracks = tracks,
+        )
+        return syncNow()
+    }
+
     suspend fun syncNow(): Result<SyncCycleResult> = runSyncCycle(reseedFirst = false)
 
     suspend fun forceReseedAndSync(): Result<SyncCycleResult> = runSyncCycle(reseedFirst = true)
@@ -156,6 +185,9 @@ class SyncCoordinator(
             }
             result.onFailure { e ->
                 logcat(LogPriority.WARN, e) { "Sync cycle failed" }
+            }
+            result.getOrNull()?.progressedMangaIds?.takeIf { it.isNotEmpty() }?.let { progressed ->
+                _pulledProgressedMangaIds.tryEmit(progressed)
             }
             val pendingCount = runCatching { syncDb.getPendingOutboxCount() }.getOrDefault(0)
             val peers = loadPeers()

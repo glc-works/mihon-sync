@@ -108,7 +108,7 @@ class SyncEngineEndToEndTest {
         val scopeHolder = SyncProfileScopeHolder()
 
         val recorder = SyncEventRecorder(syncDb, prefs, backgroundScope, trackRepo)
-        val applier = SyncApplier(syncDb, mangaRepo, chapterRepo, historyRepo, categoryRepo, extRepo)
+        val applier = SyncApplier(syncDb, mangaRepo, chapterRepo, historyRepo, categoryRepo, extRepo, trackRepo)
         val engine = SyncEngine(
             syncDb = syncDb,
             preferences = prefs,
