@@ -59,11 +59,13 @@ class TrackChapter(
                             val updatedTrack = service.refresh(track.toDbTrack())
                                 .toDomainTrack(idRequired = true)!!
                                 .copy(lastChapterRead = chapterNumber)
+                                .toDbTrack()
                             if (profileManager.activeProfile.profileId != targetProfileId) {
                                 return@runCatching
                             }
-                            service.update(updatedTrack.toDbTrack(), true)
-                            upsertTrack.await(updatedTrack)
+                            // Trackers apply changes such as the status to this track; some return a search result
+                            service.update(updatedTrack, true)
+                            upsertTrack.await(updatedTrack.toDomainTrack(idRequired = true)!!)
                             delayedTrackingStore.remove(track.id)
                             trackerSyncOutbox.removeIfCovered(
                                 profileId = targetProfileId,

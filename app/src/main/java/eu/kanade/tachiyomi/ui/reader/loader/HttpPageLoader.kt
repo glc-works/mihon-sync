@@ -28,12 +28,17 @@ internal class HttpPageLoader(
     private val chapterCache: ChapterCache,
     private val appScope: CoroutineScope,
     private val canLoadAhead: () -> Boolean,
+    private val isBeingRead: () -> Boolean,
 ) : PageLoader() {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val chunkProcessLock = Any()
     private var chunkProcessJob: Job? = null
     private val downloadJobs = ConcurrentHashMap<Int, Job>()
+
+    /** The page being read, which downloads are planned around. */
+    @Volatile
+    private var selectedIndex = -1
 
     override var isLocal: Boolean = false
 
@@ -46,20 +51,52 @@ internal class HttpPageLoader(
             ?: source.getPageList(chapter.chapter.toSChapter())
         return pages.mapIndexed { index, page ->
             // Don't trust sources and use our own indexing
-            ReaderPage(index, page.url, page.imageUrl).also {
-                // Loading starts below, before ChapterLoader gets to set this, and chapter is a lateinit
-                it.chapter = chapter
-            }
+            ReaderPage(index, page.url, page.imageUrl)
         }
             .also {
-                it.loadByRollingChunked(0, 1, 1)
+                // Nothing loads ahead until the chapter is read, so a preloaded one only loads what the viewer asks
+                // for, near where it's being read
+                selectedIndex = minOf(chapter.requestedPage, it.lastIndex)
             }
     }
 
     /**
      * Loads a page through the queue. Handles re-enqueueing pages if they were evicted from the cache.
      */
-    override suspend fun loadPage(page: ReaderPage) = withContext(Dispatchers.IO) {
+    override suspend fun loadPage(page: ReaderPage) {
+        withContext(Dispatchers.IO) {
+            requeueIfNeeded(page)
+            // Others wait for the selected page rather than for the chain, which reaches pages before it last, and
+            // without load ahead only those near it
+            downloadJobs[selectedIndex]?.join()
+            launchLoadOnce(page)
+        }
+    }
+
+    override fun onPageSelected(page: ReaderPage) {
+        selectedIndex = page.index
+        scope.launch {
+            requeueIfNeeded(page)
+            synchronized(chunkProcessLock) {
+                // A newer selection plans instead, else this one would cancel its downloads
+                if (page.index != selectedIndex) return@launch
+                // Planning the chunks walks the whole chapter, so don't make the page being read wait on it
+                launchLoadOnce(page)
+                // Alone in the first chunk, so it has the connection to itself and shows sooner
+                chapter.pages.orEmpty().loadByRollingChunked(page.index, 1, 5) { chunks ->
+                    val continueLoading = chunks.take(3).flatten().map { it.index }.toSet()
+                    // Not removed: a cancelled download keeps its page's status until it ends, so a new one queues
+                    // behind it
+                    downloadJobs.filterKeys { it !in continueLoading }.values.forEach { it.cancel() }
+                }
+            }
+        }
+    }
+
+    /**
+     * Puts [page] back in the queue if it failed or its image was evicted from the cache.
+     */
+    private suspend fun requeueIfNeeded(page: ReaderPage) {
         val imageUrl = page.imageUrl
 
         // Check if the image has been deleted
@@ -70,18 +107,6 @@ internal class HttpPageLoader(
         // Automatically retry failed pages when subscribed to this page
         if (page.status is Page.State.Error) {
             page.status = Page.State.Queue
-        }
-
-        // Start the page being read before anything else. Planning the chunks walks the whole chapter and takes
-        // chunkProcessLock, and the chain only reaches this page once it has, so don't make it wait on either.
-        launchLoadOnce(page)
-
-        val pages = page.chapter.pages.orEmpty()
-        if (page.index !in pages.indices) return@withContext
-        pages.loadByRollingChunked(page.index, 3, 5) { chunks ->
-            val continueLoading = chunks.take(2).flatten().map { it.index }.toSet()
-            downloadJobs.keys.filter { it !in continueLoading }
-                .forEach { downloadJobs.remove(it)?.cancel() }
         }
     }
 
@@ -163,8 +188,9 @@ internal class HttpPageLoader(
         val window = if (canLoadAhead()) items.indices else (index - 1)..(index + LIMITED_PAGES_AHEAD)
         val chunks = buildList {
             items.getOrNull(index)?.let(::add)
-            items.getOrNull(index - 1)?.let(::add)
+            // Next before previous, as reading goes forward
             items.getOrNull(index + 1)?.let(::add)
+            items.getOrNull(index - 1)?.let(::add)
             // `items.lastIndex`, not the list being built, whose lastIndex is at most 2 here
             if (index < items.lastIndex - 1) {
                 items.subList(index + 2, items.size).let(::addAll)
@@ -177,11 +203,13 @@ internal class HttpPageLoader(
             .rollingChunked(chunkStartSize, chunkEndSize)
             .also(onNewChunks)
 
-        // Every visible page holder calls loadPage, so this runs concurrently
+        // getPages and selections plan from different threads
         synchronized(chunkProcessLock) {
             chunkProcessJob?.cancel()
             chunkProcessJob = scope.launch {
                 for (chunk in chunks) {
+                    // Left for another chapter, which gets the bandwidth
+                    if (!isBeingRead()) break
                     val jobs = chunk.mapNotNull { page -> launchLoadOnce(page) }
                     jobs.joinAll()
                 }
@@ -226,8 +254,11 @@ internal class HttpPageLoader(
             val imageUrl = page.imageUrl!!
 
             val file = chapterCache.getImageFile(imageUrl).takeUnless { force } ?: run {
-                val live = page.downloadStream
-                page.status = Page.State.DownloadImage
+                // Together, so a viewer can't attach a stream after this took the page's
+                val live = synchronized(page) {
+                    page.status = Page.State.DownloadImage
+                    page.downloadStream
+                }
                 try {
                     chapterCache.putImage(imageUrl, source.getImage(page), live)
                         .also { live?.finish() }
