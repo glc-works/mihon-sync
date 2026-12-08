@@ -212,7 +212,7 @@
     <string name="sync_section_settings">Sync settings</string>
     <string name="sync_section_backup">Backup &amp; migration</string>
     <string name="sync_section_advanced">Advanced &amp; diagnostics</string>
-    <string name="sync_section_advanced_summary">Change provider, OAuth server, reseed, diagnostics</string>
+    <string name="sync_section_advanced_summary">Change provider, reseed, diagnostics</string>
     <string name="sync_change_provider">Change cloud provider</string>
     <string name="profile_manage_action">Manage</string>
     <string name="profile_quick_pin_action">PIN</string>
@@ -252,4 +252,7 @@
     <string name="sync_verify_empty">No manga in this filter</string>
     <string name="sync_verify_dialog_title">Sync verification</string>
     <string name="sync_verify_last_cloud">Last Cloud sync: %1$s</string>
+    <string name="sync_huawei_bg_dismiss">Dismiss</string>
+    <string name="sync_save">Save</string>
+    <string name="profile_link_existing_id_toggle">Advanced: Link existing profile ID</string>
 </resources>

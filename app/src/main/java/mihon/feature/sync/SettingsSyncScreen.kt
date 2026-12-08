@@ -115,8 +115,8 @@ data object SettingsSyncScreen : NavKey {
         val autoSyncTrackers by preferences.autoSyncTrackersAfterCloudSync.collectAsState()
         val deviceName by preferences.deviceName.collectAsState()
         val remotePrefix by preferences.remotePrefix.collectAsState()
+        val huaweiTipDismissed by preferences.huaweiBgTipDismissed.collectAsState()
 
-        var showGlcConfigDialog by remember { mutableStateOf(false) }
         var showWebDavDialog by remember { mutableStateOf(false) }
         var showS3Dialog by remember { mutableStateOf(false) }
         var showDeviceNameDialog by remember { mutableStateOf(false) }
@@ -145,7 +145,6 @@ data object SettingsSyncScreen : NavKey {
                         ForkR.string.sync_error_client_id_missing,
                         Toast.LENGTH_LONG,
                     ).show()
-                    showGlcConfigDialog = true
                 }
         }
 
@@ -587,10 +586,12 @@ data object SettingsSyncScreen : NavKey {
                             onClick = { navigator.push(SyncVerificationScreen) },
                         )
                         HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
+                        val allowCustomPrefix = status.backend == SyncBackendType.CUSTOM_WEBDAV ||
+                            status.backend == SyncBackendType.CUSTOM_S3
                         SyncActionRow(
                             icon = MaterialSymbols.Rounded.Edit,
                             title = stringResource(ForkR.string.sync_device_name),
-                            subtitle = "$deviceName · /$remotePrefix",
+                            subtitle = if (allowCustomPrefix) "$deviceName · /$remotePrefix" else deviceName,
                             onClick = { showDeviceNameDialog = true },
                         )
                     }
@@ -688,7 +689,7 @@ data object SettingsSyncScreen : NavKey {
                     }
                 }
 
-                if (DeviceVendorUtil.isHuaweiOrHonor()) {
+                if (DeviceVendorUtil.isHuaweiOrHonor() && !huaweiTipDismissed) {
                     item(key = "huawei_bg_tip") {
                         Surface(
                             shape = RoundedCornerShape(16.dp),
@@ -720,20 +721,33 @@ data object SettingsSyncScreen : NavKey {
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSecondaryContainer,
                                 )
-                                FilledTonalButton(
-                                    onClick = {
-                                        runCatching {
-                                            val intent = Intent(
-                                                Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
-                                                Uri.fromParts("package", context.packageName, null),
-                                            ).apply {
-                                                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                                            }
-                                            context.startActivity(intent)
-                                        }
-                                    },
+                                Row(
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
                                 ) {
-                                    Text(stringResource(ForkR.string.sync_huawei_bg_action))
+                                    FilledTonalButton(
+                                        onClick = {
+                                            runCatching {
+                                                val intent = Intent(
+                                                    Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                                                    Uri.fromParts("package", context.packageName, null),
+                                                ).apply {
+                                                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                                }
+                                                context.startActivity(intent)
+                                            }
+                                        },
+                                    ) {
+                                        Text(stringResource(ForkR.string.sync_huawei_bg_action))
+                                    }
+                                    TextButton(
+                                        onClick = { preferences.huaweiBgTipDismissed.set(true) },
+                                    ) {
+                                        Text(
+                                            text = stringResource(ForkR.string.sync_huawei_bg_dismiss),
+                                            color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -818,13 +832,6 @@ data object SettingsSyncScreen : NavKey {
                                             onClick = { showS3Dialog = true },
                                         )
                                     }
-                                    HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
-                                    SyncActionRow(
-                                        icon = MaterialSymbols.Rounded.Settings,
-                                        title = stringResource(ForkR.string.sync_glc_config),
-                                        subtitle = stringResource(ForkR.string.sync_glc_config_summary),
-                                        onClick = { showGlcConfigDialog = true },
-                                    )
                                     if (status.isConnected) {
                                         HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
                                         SyncActionRow(
@@ -905,19 +912,6 @@ data object SettingsSyncScreen : NavKey {
             )
         }
 
-        if (showGlcConfigDialog) {
-            GlcConfigDialog(
-                preferences = preferences,
-                onDismiss = { showGlcConfigDialog = false },
-                onSave = { issuer, panelUrl, clientId ->
-                    preferences.glcIssuerUrl.set(issuer.trim().ifEmpty { SyncPreferences.DEFAULT_GLC_ISSUER })
-                    preferences.glcPanelUrl.set(panelUrl.trim().ifEmpty { SyncPreferences.DEFAULT_GLC_PANEL_URL })
-                    preferences.glcClientId.set(clientId.trim().ifEmpty { SyncPreferences.DEFAULT_GLC_CLIENT_ID })
-                    showGlcConfigDialog = false
-                },
-            )
-        }
-
         if (showWebDavDialog) {
             WebDavConfigDialog(
                 initialUrl = preferences.webdavUrl.get(),
@@ -979,13 +973,18 @@ data object SettingsSyncScreen : NavKey {
         }
 
         if (showDeviceNameDialog) {
+            val allowPrefixEdit = status.backend == SyncBackendType.CUSTOM_WEBDAV ||
+                status.backend == SyncBackendType.CUSTOM_S3
             DeviceMetaDialog(
                 initialName = deviceName,
                 initialPrefix = remotePrefix,
+                allowPrefixEdit = allowPrefixEdit,
                 onDismiss = { showDeviceNameDialog = false },
                 onSave = { name, prefix ->
                     if (name.isNotBlank()) preferences.deviceName.set(name.trim())
-                    preferences.remotePrefix.set(prefix.trim().ifEmpty { SyncPreferences.DEFAULT_PREFIX })
+                    if (allowPrefixEdit) {
+                        preferences.remotePrefix.set(prefix.trim().ifEmpty { SyncPreferences.DEFAULT_PREFIX })
+                    }
                     showDeviceNameDialog = false
                 },
             )
@@ -1074,52 +1073,6 @@ data object SettingsSyncScreen : NavKey {
             }
         }
     }
-}
-
-@Composable
-private fun GlcConfigDialog(
-    preferences: SyncPreferences,
-    onDismiss: () -> Unit,
-    onSave: (issuer: String, panelUrl: String, clientId: String) -> Unit,
-) {
-    var issuer by remember { mutableStateOf(preferences.glcIssuerUrl.get()) }
-    var panelUrl by remember { mutableStateOf(preferences.glcPanelUrl.get()) }
-    var clientId by remember { mutableStateOf(preferences.glcClientId.get()) }
-
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(stringResource(ForkR.string.sync_glc_config)) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(
-                    value = issuer,
-                    onValueChange = { issuer = it },
-                    label = { Text(stringResource(ForkR.string.sync_field_issuer)) },
-                    singleLine = true,
-                )
-                OutlinedTextField(
-                    value = panelUrl,
-                    onValueChange = { panelUrl = it },
-                    label = { Text(stringResource(ForkR.string.sync_field_panel_url)) },
-                    singleLine = true,
-                )
-                OutlinedTextField(
-                    value = clientId,
-                    onValueChange = { clientId = it },
-                    label = { Text(stringResource(ForkR.string.sync_field_client_id)) },
-                    singleLine = true,
-                )
-            }
-        },
-        confirmButton = {
-            Button(onClick = { onSave(issuer, panelUrl, clientId) }) {
-                Text(stringResource(ForkR.string.sync_save_and_connect))
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) { Text(stringResource(ForkR.string.sync_cancel)) }
-        },
-    )
 }
 
 @Composable
@@ -1266,6 +1219,7 @@ private fun S3ConfigDialog(
 private fun DeviceMetaDialog(
     initialName: String,
     initialPrefix: String,
+    allowPrefixEdit: Boolean,
     onDismiss: () -> Unit,
     onSave: (name: String, prefix: String) -> Unit,
 ) {
@@ -1283,17 +1237,19 @@ private fun DeviceMetaDialog(
                     label = { Text(stringResource(ForkR.string.sync_device_name)) },
                     singleLine = true,
                 )
-                OutlinedTextField(
-                    value = prefix,
-                    onValueChange = { prefix = it },
-                    label = { Text(stringResource(ForkR.string.sync_remote_prefix)) },
-                    singleLine = true,
-                )
+                if (allowPrefixEdit) {
+                    OutlinedTextField(
+                        value = prefix,
+                        onValueChange = { prefix = it },
+                        label = { Text(stringResource(ForkR.string.sync_remote_prefix)) },
+                        singleLine = true,
+                    )
+                }
             }
         },
         confirmButton = {
             Button(onClick = { onSave(name, prefix) }) {
-                Text(stringResource(ForkR.string.sync_save_and_connect))
+                Text(stringResource(ForkR.string.sync_save))
             }
         },
         dismissButton = {

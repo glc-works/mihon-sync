@@ -43,8 +43,13 @@ class SyncStorageFactory(
     @SyncHttpClient private val httpClient: OkHttpClient,
 ) {
     fun currentStorage(): SyncRemoteStorage? {
-        val prefix = preferences.remotePrefix.get().trim().trim('/')
-        return when (preferences.backendType.get()) {
+        val backend = preferences.backendType.get()
+        val prefix = if (backend == SyncBackendType.GLC_DRIVE) {
+            SyncPreferences.DEFAULT_PREFIX.trim().trim('/')
+        } else {
+            preferences.remotePrefix.get().trim().trim('/')
+        }
+        return when (backend) {
             SyncBackendType.NONE -> null
             SyncBackendType.GLC_DRIVE, SyncBackendType.CUSTOM_WEBDAV -> {
                 val url = preferences.webdavUrl.get().trim()
