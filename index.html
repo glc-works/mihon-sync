@@ -124,6 +124,29 @@
               </a>
             </div>
 
+            <div class="qr-card" aria-label="QR Code Download">
+              <button
+                id="btn-qr-open"
+                class="qr-preview-btn"
+                type="button"
+                aria-label="Perbesar QR Download"
+              >
+                <span id="qr-preview" class="qr-svg-wrap"></span>
+              </button>
+              <div class="qr-card-body">
+                <div class="qr-card-head">
+                  <strong data-i18n="qr_heading">Scan QR dari HP</strong>
+                  <button id="btn-qr-enlarge" class="copy-link" type="button" data-i18n="qr_enlarge">Perbesar</button>
+                </div>
+                <div class="qr-tabs" role="group" aria-label="Pilih APK untuk QR">
+                  <button type="button" class="qr-tab" data-qr="arm64" aria-pressed="true" data-i18n="qr_arm64">ARM64</button>
+                  <button type="button" class="qr-tab" data-qr="nogms" aria-pressed="false" data-i18n="qr_nogms">No-GMS</button>
+                  <button type="button" class="qr-tab" data-qr="universal" aria-pressed="false" data-i18n="qr_universal">Universal</button>
+                </div>
+                <p id="qr-caption" class="qr-caption">mihon-sync-v0.21.3-sync.17-arm64-v8a.apk</p>
+              </div>
+            </div>
+
             <div class="apk-facts">
               <div class="apk-fact-row">
                 <span data-i18n="fact_package">Package ID</span>
@@ -380,6 +403,28 @@
       </div>
     </footer>
 
+    <dialog id="qr-modal" class="qr-modal" aria-labelledby="qr-modal-title">
+      <div class="qr-modal-inner">
+        <div class="qr-modal-head">
+          <strong id="qr-modal-title" data-i18n="qr_modal_title">Scan untuk Unduh APK</strong>
+          <button id="btn-qr-close" class="ghost-btn" type="button" data-i18n="qr_close">Tutup</button>
+        </div>
+        <div class="qr-tabs" role="group" aria-label="Pilih APK untuk QR">
+          <button type="button" class="qr-tab" data-qr="arm64" aria-pressed="true" data-i18n="qr_arm64">ARM64</button>
+          <button type="button" class="qr-tab" data-qr="nogms" aria-pressed="false" data-i18n="qr_nogms">No-GMS</button>
+          <button type="button" class="qr-tab" data-qr="universal" aria-pressed="false" data-i18n="qr_universal">Universal</button>
+        </div>
+        <div class="qr-modal-frame">
+          <span id="qr-modal-svg" class="qr-modal-svg"></span>
+        </div>
+        <p id="qr-modal-file" class="qr-modal-file"></p>
+        <p class="qr-modal-sub" data-i18n="qr_modal_sub">
+          Arahkan kamera HP Android / Huawei untuk langsung mengunduh berkas APK rilis terbaru.
+        </p>
+      </div>
+    </dialog>
+
+    <script src="./qr.js" defer></script>
     <script src="./app.js" defer></script>
   </body>
 </html>

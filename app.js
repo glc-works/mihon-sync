@@ -105,6 +105,14 @@ const COPY = {
     loading_date: "Memuat rilis terbaru…",
     prerelease_tag: "Pre-release",
     release_tag: "Rilis stabil",
+    qr_heading: "Scan QR dari HP",
+    qr_enlarge: "Perbesar",
+    qr_arm64: "ARM64",
+    qr_nogms: "No-GMS",
+    qr_universal: "Universal",
+    qr_modal_title: "Scan untuk Unduh APK",
+    qr_modal_sub: "Arahkan kamera HP Android / Huawei untuk langsung mengunduh berkas APK rilis terbaru.",
+    qr_close: "Tutup",
   },
   en: {
     ch_stable: "Stable",
@@ -199,11 +207,25 @@ const COPY = {
     loading_date: "Checking latest release…",
     prerelease_tag: "Pre-release",
     release_tag: "Stable release",
+    qr_heading: "Scan QR on phone",
+    qr_enlarge: "Enlarge",
+    qr_arm64: "ARM64",
+    qr_nogms: "No-GMS",
+    qr_universal: "Universal",
+    qr_modal_title: "Scan to Download APK",
+    qr_modal_sub: "Point your Android / Huawei phone camera to download the latest APK directly.",
+    qr_close: "Close",
   },
 };
 
 let currentLang = localStorage.getItem("mihon_sync_lang") || (navigator.language.startsWith("en") ? "en" : "id");
 let currentChannel = "stable";
+let currentQrTarget = "arm64";
+let currentQrUrls = {
+  arm64: FALLBACK_ARM64_URL,
+  nogms: FALLBACK_NOGMS_ARM64_URL,
+  universal: FALLBACK_UNIVERSAL_URL,
+};
 let releases = null;
 
 function formatBytes(bytes) {
@@ -235,6 +257,38 @@ function applyCopy(lang) {
   const langBtn = document.getElementById("lang-toggle");
   if (langBtn) langBtn.textContent = lang === "id" ? "EN" : "ID";
   renderRelease(pickRelease(currentChannel));
+}
+
+function renderQr() {
+  const stable = currentChannel === "stable";
+  if (!stable && currentQrTarget === "nogms") {
+    currentQrTarget = "arm64";
+  }
+
+  document.querySelectorAll(".qr-tab").forEach((btn) => {
+    const target = btn.dataset.qr;
+    if (target === "nogms") btn.hidden = !stable;
+    btn.setAttribute("aria-pressed", String(target === currentQrTarget));
+  });
+
+  const url = currentQrUrls[currentQrTarget] || currentQrUrls.arm64 || RELEASES_URL;
+  const fileName = url.split("/").pop() || url;
+  const captionEl = document.getElementById("qr-caption");
+  const modalFileEl = document.getElementById("qr-modal-file");
+  if (captionEl) captionEl.textContent = fileName;
+  if (modalFileEl) modalFileEl.textContent = fileName;
+
+  if (window.MihonQR && typeof window.MihonQR.toSvg === "function") {
+    try {
+      const svg = window.MihonQR.toSvg(url, 2);
+      const previewEl = document.getElementById("qr-preview");
+      const modalSvgEl = document.getElementById("qr-modal-svg");
+      if (previewEl) previewEl.innerHTML = svg;
+      if (modalSvgEl) modalSvgEl.innerHTML = svg;
+    } catch {
+      // Keep UI clean if payload unexpectedly exceeds QR version range.
+    }
+  }
 }
 
 function renderRelease(release) {
@@ -277,16 +331,20 @@ function renderRelease(release) {
   if (dateEl) {
     dateEl.textContent = release?.published_at ? formatDate(release.published_at, currentLang) : "";
   }
+  const primaryUrl = primaryAsset?.browser_download_url || (stable ? FALLBACK_ARM64_URL : RELEASES_URL);
+  const nogmsUrl = nogmsArm64?.browser_download_url || FALLBACK_NOGMS_ARM64_URL;
+  const universalUrl = universal?.browser_download_url || (stable ? FALLBACK_UNIVERSAL_URL : RELEASES_URL);
+
   if (primaryBtn) {
-    primaryBtn.href = primaryAsset?.browser_download_url || (stable ? FALLBACK_ARM64_URL : RELEASES_URL);
+    primaryBtn.href = primaryUrl;
   }
   if (primarySub) {
-    const sizeText = primaryAsset?.size ? ` · ${formatBytes(primaryAsset.size)}` : " · ~35 MB";
+    const sizeText = primaryAsset?.size ? ` · ${formatBytes(primaryAsset.size)}` : " · ~44 MB";
     primarySub.textContent = `${dict.dl_primary_sub}${sizeText}`;
   }
   if (nogmsBtn) {
     nogmsBtn.hidden = !stable;
-    nogmsBtn.href = nogmsArm64?.browser_download_url || FALLBACK_NOGMS_ARM64_URL;
+    nogmsBtn.href = nogmsUrl;
   }
   if (nogmsSub) {
     nogmsSub.textContent = nogmsArm64?.size
@@ -294,7 +352,7 @@ function renderRelease(release) {
       : dict.dl_nogms_sub;
   }
   if (universalBtn) {
-    universalBtn.href = universal?.browser_download_url || (stable ? FALLBACK_UNIVERSAL_URL : RELEASES_URL);
+    universalBtn.href = universalUrl;
   }
   if (universalSub) {
     universalSub.textContent = universal?.size
@@ -304,6 +362,13 @@ function renderRelease(release) {
   if (githubBtn) {
     githubBtn.href = release?.html_url || RELEASES_URL;
   }
+
+  currentQrUrls = {
+    arm64: primaryUrl,
+    nogms: nogmsUrl,
+    universal: universalUrl,
+  };
+  renderQr();
 
   if (assetsContainer) {
     assetsContainer.innerHTML = "";
@@ -377,6 +442,27 @@ document.addEventListener("DOMContentLoaded", () => {
       currentChannel = btn.dataset.channel;
       renderRelease(pickRelease(currentChannel));
     });
+  });
+
+  document.querySelectorAll(".qr-tab").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      currentQrTarget = btn.dataset.qr;
+      renderQr();
+    });
+  });
+
+  const qrModal = document.getElementById("qr-modal");
+  const openQrModal = () => {
+    if (qrModal && typeof qrModal.showModal === "function") {
+      renderQr();
+      qrModal.showModal();
+    }
+  };
+  document.getElementById("btn-qr-open")?.addEventListener("click", openQrModal);
+  document.getElementById("btn-qr-enlarge")?.addEventListener("click", openQrModal);
+  document.getElementById("btn-qr-close")?.addEventListener("click", () => qrModal?.close());
+  qrModal?.addEventListener("click", (e) => {
+    if (e.target === qrModal) qrModal.close();
   });
 
   document.getElementById("lang-toggle")?.addEventListener("click", () => {
