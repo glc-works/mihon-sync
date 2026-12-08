@@ -201,9 +201,6 @@ fun EntryProviderScope<NavKey>.appEntries() {
     entry<mihon.feature.profile.ProfilesScreen> {
         mihon.feature.profile.ProfilesScreen.Content()
     }
-    entry<mihon.feature.portable.PortablePluginsScreen> {
-        mihon.feature.portable.PortablePluginsScreen.Content()
-    }
     // <-- FORK
     entry<SettingsDownloadScreen> {
         SettingsDownloadScreen.Content()

@@ -8,6 +8,7 @@ import dev.zacsweers.metro.ContributesIntoMap
 import dev.zacsweers.metro.Inject
 import dev.zacsweers.metro.binding
 import dev.zacsweers.metrox.viewmodel.ViewModelKey
+import eu.kanade.tachiyomi.BuildConfig
 import eu.kanade.tachiyomi.extension.ExtensionManager
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -24,6 +25,8 @@ import mihon.domain.extension.interactor.GetExtensionStores
 import mihon.domain.extension.interactor.RemoveExtensionStore
 import mihon.domain.extension.interactor.UpdateExtensionStores
 import mihon.domain.extension.model.ExtensionStore
+import mihon.feature.portable.PortableExtensionAdapter.toExtensionStore
+import mihon.feature.portable.PortablePluginManager
 import kotlin.time.Duration.Companion.seconds
 
 @Inject
@@ -35,53 +38,80 @@ class ExtensionStoresViewModel(
     private val removeExtensionStore: RemoveExtensionStore,
     private val updateExtensionStores: UpdateExtensionStores,
     private val extensionManager: ExtensionManager,
+    private val portablePluginManager: PortablePluginManager,
 ) : ViewModel() {
 
     private val dialog = MutableStateFlow<ExtensionStoreDialog?>(null)
 
     val state: StateFlow<ExtensionStoreScreenState> = combine(
         getExtensionStores.subscribe(),
+        portablePluginManager.state,
         dialog,
-    ) { stores, dialog ->
-        ExtensionStoreScreenState.Success(stores = stores, dialog = dialog)
+    ) { stores, portableState, dialog ->
+        val portableStores = portableState.repos.map { it.toExtensionStore() }
+        val merged = buildList {
+            if (BuildConfig.ALLOW_APK_EXTENSIONS) {
+                addAll(stores)
+            }
+            addAll(portableStores)
+        }
+        ExtensionStoreScreenState.Success(stores = merged, dialog = dialog)
     }
         .flowOn(Dispatchers.IO)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5.seconds), ExtensionStoreScreenState.Loading)
 
     /**
-     * Creates and adds a new repo to the database.
+     * Creates and adds a new repo, automatically detecting whether the URL is a Mihon/Keiyoushi
+     * APK extension store or a signed portable non-APK plugin repository.
      *
-     * @param baseUrl The baseUrl of the repo to create.
+     * @param baseUrl The index URL of the repo to add.
      */
     fun createRepo(baseUrl: String) {
         viewModelScope.launch {
             dialog.update {
                 when (it) {
-                    is ExtensionStoreDialog.Create -> it.copy(processing = true)
-                    is ExtensionStoreDialog.Confirm -> it.copy(processing = true)
+                    is ExtensionStoreDialog.Create -> it.copy(processing = true, errorMessage = null)
+                    is ExtensionStoreDialog.Confirm -> it.copy(processing = true, errorMessage = null)
                     else -> it
                 }
             }
-            addExtensionStore(baseUrl)
-                .onSuccess {
-                    extensionManager.findAvailableExtensions()
-                    dismissDialog()
+            val apkResult = if (BuildConfig.ALLOW_APK_EXTENSIONS) {
+                addExtensionStore(baseUrl)
+            } else {
+                null
+            }
+            if (apkResult != null && apkResult.isSuccess) {
+                extensionManager.findAvailableExtensions()
+                dismissDialog()
+                return@launch
+            }
+
+            val portableResult = portablePluginManager.addAndVerifyRepo(baseUrl)
+            if (portableResult.isSuccess) {
+                dismissDialog()
+                return@launch
+            }
+
+            val errorMsg = if (BuildConfig.ALLOW_APK_EXTENSIONS) {
+                apkResult?.exceptionOrNull()?.message
+                    ?: portableResult.exceptionOrNull()?.message
+                    ?: "unknown error"
+            } else {
+                portableResult.exceptionOrNull()?.message ?: "unknown error"
+            }
+            dialog.update {
+                when (it) {
+                    is ExtensionStoreDialog.Create -> it.copy(
+                        processing = false,
+                        errorMessage = errorMsg,
+                    )
+                    is ExtensionStoreDialog.Confirm -> it.copy(
+                        processing = false,
+                        errorMessage = errorMsg,
+                    )
+                    else -> it
                 }
-                .onFailure { throwable ->
-                    dialog.update {
-                        when (it) {
-                            is ExtensionStoreDialog.Create -> it.copy(
-                                processing = false,
-                                errorMessage = throwable.message ?: "unknown error",
-                            )
-                            is ExtensionStoreDialog.Confirm -> it.copy(
-                                processing = false,
-                                errorMessage = throwable.message ?: "unknown error",
-                            )
-                            else -> it
-                        }
-                    }
-                }
+            }
         }
     }
 
@@ -90,24 +120,38 @@ class ExtensionStoresViewModel(
      */
     fun refreshRepos() {
         viewModelScope.launch(Dispatchers.IO) {
-            updateExtensionStores()
+            if (BuildConfig.ALLOW_APK_EXTENSIONS) {
+                updateExtensionStores()
+            }
+            portablePluginManager.refreshAllRepos()
         }
     }
 
     /**
-     * Deletes the given repo from the database
+     * Deletes the given repo from the database or portable store.
      */
     fun deleteRepo(baseUrl: String) {
         viewModelScope.launch(Dispatchers.IO) {
-            removeExtensionStore(baseUrl)
-            extensionManager.findAvailableExtensions()
+            val isPortable = portablePluginManager.state.value.repos.any { it.indexUrl == baseUrl }
+            if (isPortable) {
+                portablePluginManager.removeRepo(baseUrl)
+            } else {
+                removeExtensionStore(baseUrl)
+                extensionManager.findAvailableExtensions()
+            }
         }
     }
 
     fun addFromDeeplink(storeIndexUrl: String) {
         viewModelScope.launch(Dispatchers.IO) {
-            val alreadyExists = getExtensionStores.get().any { it.indexUrl == storeIndexUrl }
-            dialog.update { ExtensionStoreDialog.Confirm(url = storeIndexUrl, alreadyExists = alreadyExists) }
+            val apkExists = getExtensionStores.get().any { it.indexUrl == storeIndexUrl }
+            val portableExists = portablePluginManager.state.value.repos.any { it.indexUrl == storeIndexUrl }
+            dialog.update {
+                ExtensionStoreDialog.Confirm(
+                    url = storeIndexUrl,
+                    alreadyExists = apkExists || portableExists,
+                )
+            }
         }
     }
 

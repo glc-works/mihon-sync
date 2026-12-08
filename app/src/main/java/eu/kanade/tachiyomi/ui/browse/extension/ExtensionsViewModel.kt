@@ -36,6 +36,11 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.takeWhile
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import mihon.feature.portable.PortableExtensionAdapter.isPortablePkg
+import mihon.feature.portable.PortableExtensionAdapter.pluginIdFromPkg
+import mihon.feature.portable.PortableExtensionAdapter.toAvailableExtension
+import mihon.feature.portable.PortableExtensionAdapter.toLoadedExtension
+import mihon.feature.portable.PortablePluginManager
 import tachiyomi.i18n.MR
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
@@ -48,6 +53,7 @@ class ExtensionsViewModel(
     basePreferences: BasePreferences,
     private val extensionManager: ExtensionManager,
     private val getExtensions: GetExtensionsByType,
+    private val portablePluginManager: PortablePluginManager,
     private val context: Context,
 ) : ViewModel() {
 
@@ -57,8 +63,19 @@ class ExtensionsViewModel(
     val searchQuery: StateFlow<String?>
         field = MutableStateFlow(null)
 
+    private val portableUpdatesCount = portablePluginManager.state.map { portable ->
+        val entriesById = portable.repos.flatMap { it.plugins }.associateBy { it.manifest.pluginId }
+        portable.installedPlugins.count { installed ->
+            val remote = entriesById[installed.manifest.pluginId]
+            remote != null && !remote.sha256Hex.equals(installed.sha256Hex, ignoreCase = true)
+        }
+    }
+
     // Public so the tab badge can observe it without subscribing to the whole state.
-    val updatesCount = preferences.extensionUpdatesCount.changes()
+    val updatesCount = combine(
+        preferences.extensionUpdatesCount.changes(),
+        portableUpdatesCount,
+    ) { apkUpdates, portableUpdates -> apkUpdates + portableUpdates }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5.seconds), 0)
 
     private val isRefreshing = MutableStateFlow(false)
@@ -75,9 +92,40 @@ class ExtensionsViewModel(
             .map { searchQueryPredicate(it ?: "") },
         currentDownloads,
         getExtensions.subscribe(),
-    ) { predicate, downloads, (_updates, _loaded, _available, _notLoaded) ->
+        portablePluginManager.state,
+    ) { predicate, downloads, (_updates, _loaded, _available, _notLoaded), portable ->
+        val repoByPluginId = buildMap {
+            for (repo in portable.repos) {
+                for (entry in repo.plugins) {
+                    putIfAbsent(entry.manifest.pluginId, repo to entry)
+                }
+            }
+        }
+        val installedIds = portable.installedPlugins.mapTo(hashSetOf()) { it.manifest.pluginId }
+        val portableLoadedAll = portable.installedPlugins.map { plugin ->
+            val match = repoByPluginId[plugin.manifest.pluginId]
+            plugin.toLoadedExtension(
+                matchingRepo = match?.first,
+                matchingEntry = match?.second,
+                allowNsfw = portable.allowNsfw,
+            )
+        }
+        val portableUpdates = portableLoadedAll.filter { it.hasUpdate }
+        val portableLoaded = portableLoadedAll.filterNot { it.hasUpdate }
+        val portableAvailable = buildList {
+            val seen = hashSetOf<String>()
+            for (repo in portable.repos) {
+                for (entry in repo.plugins) {
+                    val id = entry.manifest.pluginId
+                    if (id !in installedIds && seen.add(id)) {
+                        add(entry.toAvailableExtension(repo))
+                    }
+                }
+            }
+        }
+
         buildMap {
-            val updates = _updates.filter(predicate).map(extensionMapper(downloads))
+            val updates = (_updates + portableUpdates).filter(predicate).map(extensionMapper(downloads))
             if (updates.isNotEmpty()) {
                 put(ExtensionUiModel.Header.Resource(MR.strings.ext_updates_pending), updates)
             }
@@ -87,12 +135,12 @@ class ExtensionsViewModel(
                 put(ExtensionUiModel.Header.Resource(MR.strings.ext_not_loaded), notLoaded)
             }
 
-            val loaded = _loaded.filter(predicate).map(extensionMapper(downloads))
+            val loaded = (_loaded + portableLoaded).filter(predicate).map(extensionMapper(downloads))
             if (loaded.isNotEmpty()) {
                 put(ExtensionUiModel.Header.Resource(MR.strings.ext_installed), loaded)
             }
 
-            val languagesWithExtensions = _available
+            val languagesWithExtensions = (_available + portableAvailable)
                 .filter(predicate)
                 .groupBy { it.lang }
                 .toSortedMap(LocaleHelper.comparator)
@@ -112,7 +160,7 @@ class ExtensionsViewModel(
         items,
         searchQuery,
         isRefreshing,
-        preferences.extensionUpdatesCount.changes(),
+        updatesCount,
         basePreferences.extensionInstaller.changes(),
     ) { items, searchQuery, isRefreshing, updates, installer ->
         State(
@@ -177,18 +225,44 @@ class ExtensionsViewModel(
 
     fun installExtension(extension: Extension.Available) {
         viewModelScope.launch(Dispatchers.IO) {
-            extensionManager.installExtension(extension).collectToInstallUpdate(extension)
+            if (isPortablePkg(extension.pkgName)) {
+                installPortableExtension(extension)
+            } else {
+                extensionManager.installExtension(extension).collectToInstallUpdate(extension)
+            }
         }
     }
 
     fun updateExtension(extension: Extension.Installed) {
         viewModelScope.launch(Dispatchers.IO) {
-            extensionManager.updateExtension(extension).collectToInstallUpdate(extension)
+            if (isPortablePkg(extension.pkgName)) {
+                installPortableExtension(extension)
+            } else {
+                extensionManager.updateExtension(extension).collectToInstallUpdate(extension)
+            }
         }
     }
 
+    private suspend fun installPortableExtension(extension: Extension) {
+        val pluginId = pluginIdFromPkg(extension.pkgName)
+        val entry = portablePluginManager.state.value.repos
+            .asSequence()
+            .flatMap { it.plugins.asSequence() }
+            .firstOrNull { it.manifest.pluginId == pluginId }
+            ?: return
+        addDownloadState(extension, InstallStep.Downloading)
+        val result = portablePluginManager.installFromRepoEntry(entry)
+        if (result.isFailure) {
+            addDownloadState(extension, InstallStep.Error)
+            delay(1.5.seconds)
+        }
+        removeDownloadState(extension)
+    }
+
     fun cancelInstallUpdateExtension(extension: Extension) {
-        extensionManager.cancelInstallUpdateExtension(extension)
+        if (!isPortablePkg(extension.pkgName)) {
+            extensionManager.cancelInstallUpdateExtension(extension)
+        }
         removeDownloadState(extension)
     }
 
@@ -208,7 +282,11 @@ class ExtensionsViewModel(
             .collect()
 
     fun uninstallExtension(extension: Extension.Installed) {
-        extensionManager.uninstallExtension(extension)
+        if (isPortablePkg(extension.pkgName)) {
+            portablePluginManager.uninstallPlugin(pluginIdFromPkg(extension.pkgName))
+        } else {
+            extensionManager.uninstallExtension(extension)
+        }
     }
 
     fun findAvailableExtensions() {
@@ -216,6 +294,7 @@ class ExtensionsViewModel(
             isRefreshing.update { true }
 
             extensionManager.findAvailableExtensions()
+            portablePluginManager.refreshAllRepos()
 
             // Fake slower refresh so it doesn't seem like it's not doing anything
             delay(1.seconds)

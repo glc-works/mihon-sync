@@ -71,14 +71,23 @@ fun ExtensionIcon(
 ) {
     when (extension) {
         is Extension.Available -> {
-            AsyncImage(
-                model = extension.iconUrl,
-                contentDescription = null,
-                placeholder = ColorPainter(Color(0x1F888888)),
-                error = rememberResourceBitmapPainter(id = R.drawable.cover_error),
-                modifier = modifier
-                    .clip(MaterialTheme.shapes.extraSmall),
-            )
+            if (extension.iconUrl.isBlank()) {
+                Image(
+                    painter = painterResource(R.mipmap.ic_default_source),
+                    contentDescription = null,
+                    modifier = modifier
+                        .clip(MaterialTheme.shapes.extraSmall),
+                )
+            } else {
+                AsyncImage(
+                    model = extension.iconUrl,
+                    contentDescription = null,
+                    placeholder = ColorPainter(Color(0x1F888888)),
+                    error = rememberResourceBitmapPainter(id = R.drawable.cover_error),
+                    modifier = modifier
+                        .clip(MaterialTheme.shapes.extraSmall),
+                )
+            }
         }
         is Extension.Loaded -> {
             val defaultIcon = painterResource(R.mipmap.ic_default_source)
