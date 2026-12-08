@@ -36,6 +36,7 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.takeWhile
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import mihon.feature.portable.PortableExtensionAdapter.hasRemoteUpdate
 import mihon.feature.portable.PortableExtensionAdapter.isPortablePkg
 import mihon.feature.portable.PortableExtensionAdapter.pluginIdFromPkg
 import mihon.feature.portable.PortableExtensionAdapter.toAvailableExtension
@@ -66,8 +67,7 @@ class ExtensionsViewModel(
     private val portableUpdatesCount = portablePluginManager.state.map { portable ->
         val entriesById = portable.repos.flatMap { it.plugins }.associateBy { it.manifest.pluginId }
         portable.installedPlugins.count { installed ->
-            val remote = entriesById[installed.manifest.pluginId]
-            remote != null && !remote.sha256Hex.equals(installed.sha256Hex, ignoreCase = true)
+            installed.hasRemoteUpdate(entriesById[installed.manifest.pluginId])
         }
     }
 

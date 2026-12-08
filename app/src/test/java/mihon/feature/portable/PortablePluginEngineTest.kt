@@ -315,6 +315,217 @@ class PortablePluginEngineTest {
         loadedWithUpdate.hasUpdate.shouldBeTrue()
     }
 
+    @Test
+    fun `Aidoku chapterRef roundtrip and PortableExtensionAdapter Aidoku mapping work cleanly`() {
+        val encoded = AidokuHttpSource.encodeChapterRef("manga/123?a=1", "ch::45.5/extra")
+        val (mangaKey, chapterKey) = AidokuHttpSource.decodeChapterRef(encoded)
+        mangaKey shouldBe "manga/123?a=1"
+        chapterKey shouldBe "ch::45.5/extra"
+
+        val manifest = SourcePluginManifest(
+            pluginId = "en.solo",
+            name = "Solo Aidoku",
+            lang = "en",
+            version = "v2",
+            isNsfw = false,
+            allowedHosts = listOf("reader.example.org"),
+        )
+        val entryV2 = PluginRepoEntry(
+            manifest = manifest,
+            kind = SourcePluginKind.AIDOKU_AIX,
+            pluginUrl = "https://repo.example.org/sources/en.solo-v2.aix",
+            sha256Hex = "",
+            iconUrl = "https://repo.example.org/icons/en.solo-v2.png",
+            aidokuVersion = 2,
+        )
+        val repo = SavedPortableRepo(
+            indexUrl = "https://repo.example.org/index.min.json",
+            repoId = "aidoku:repo.example.org",
+            name = "Aidoku Demo Repo",
+            website = "https://repo.example.org",
+            signingKeyHex = "aidoku-wasm",
+            updatedAtMs = 1_733_300_000_000L,
+            plugins = listOf(entryV2),
+            format = PortableRepoFormat.AIDOKU_INDEX,
+        )
+
+        val available = with(PortableExtensionAdapter) { entryV2.toAvailableExtension(repo) }
+        available.iconUrl shouldBe "https://repo.example.org/icons/en.solo-v2.png"
+        available.versionCode shouldBe 2L
+
+        val installedV1 = InstalledPortablePlugin(
+            manifest = manifest.copy(version = "v1"),
+            kind = SourcePluginKind.AIDOKU_AIX,
+            sha256Hex = "1".repeat(64),
+            bundle = PluginBundle.AidokuAix(
+                manifest = manifest.copy(version = "v1"),
+                baseUrl = "https://reader.example.org",
+                aixFilePath = "/tmp/fake.aix",
+                sourceVersion = 1,
+                iconUrl = "https://repo.example.org/icons/en.solo-v1.png",
+            ),
+            installedAtMs = 1_733_300_000_000L,
+        )
+        val loadedV1 = with(PortableExtensionAdapter) {
+            installedV1.toLoadedExtension(repo, entryV2, allowNsfw = false)
+        }
+        loadedV1.hasUpdate.shouldBeTrue()
+        loadedV1.versionCode shouldBe 1L
+        loadedV1.sources.first().id shouldBe available.sources.first().id
+
+        val installedV2 = installedV1.copy(
+            manifest = manifest,
+            bundle = (installedV1.bundle as PluginBundle.AidokuAix).copy(sourceVersion = 2),
+        )
+        val loadedV2 = with(PortableExtensionAdapter) {
+            installedV2.toLoadedExtension(repo, entryV2, allowNsfw = false)
+        }
+        loadedV2.hasUpdate.shouldBeFalse()
+    }
+
+    @Test
+    fun `Aidoku aix repo parser and wasmi runtime execute end-to-end across AidokuHttpBridge`() {
+        val repoJson = """
+            {
+              "name": "Community Aidoku Demo",
+              "sources": [
+                {
+                  "id": "en.solo",
+                  "name": "Solo Aidoku",
+                  "version": 2,
+                  "iconURL": "icons/en.solo-v2.png",
+                  "downloadURL": "sources/en.solo-v2.aix",
+                  "languages": ["en"],
+                  "contentRating": 0,
+                  "baseURL": "https://reader.example.org"
+                },
+                {
+                  "id": "en.nsfw",
+                  "name": "NSFW Aidoku",
+                  "version": 1,
+                  "iconURL": "icons/en.nsfw-v1.png",
+                  "downloadURL": "sources/en.nsfw-v1.aix",
+                  "languages": ["en"],
+                  "contentRating": 2,
+                  "baseURL": "https://nsfw.example.org"
+                }
+              ]
+            }
+        """.trimIndent()
+        val aixB64 = sampleAidokuAixBase64()
+
+        if (RustCoreBridge.isAvailable) {
+            val sfwRepo = RustCoreBridge.parseAidokuRepoIndex(
+                indexJson = repoJson,
+                indexUrl = "https://aidoku.example.org/repo/index.min.json",
+                allowNsfw = false,
+            )
+            sfwRepo.name shouldBe "Community Aidoku Demo"
+            sfwRepo.sources shouldHaveSize 1
+            sfwRepo.sources.first().iconUrl shouldBe "https://aidoku.example.org/repo/icons/en.solo-v2.png"
+            sfwRepo.sources.first().downloadUrl shouldBe "https://aidoku.example.org/repo/sources/en.solo-v2.aix"
+
+            val vaultRepo = RustCoreBridge.parseAidokuRepoIndex(
+                indexJson = repoJson,
+                indexUrl = "https://aidoku.example.org/repo/index.min.json",
+                allowNsfw = true,
+            )
+            vaultRepo.sources shouldHaveSize 2
+
+            val info = RustCoreBridge.inspectAidokuAix(aixB64)
+            info.id shouldBe "en.solo"
+            info.name shouldBe "Solo Aidoku"
+            info.version shouldBe 1
+            info.isNsfw.shouldBeFalse()
+
+            var callbackCalls = 0
+            val mockBridge = object : uniffi.msync_uniffi.AidokuHttpBridge {
+                override fun execute(requestJson: String): String {
+                    callbackCalls++
+                    val bodyB64 = java.util.Base64.getEncoder().encodeToString(
+                        "<html><body><h1 class=\"ok\">Hello Aidoku</h1></body></html>".toByteArray(Charsets.UTF_8),
+                    )
+                    return """{"ok":true,"data":{"status":200,"finalUrl":"https://reader.example.org/search",""" +
+                        """"headers":{"content-type":"text/html"},"bodyBase64":"$bodyB64"}}"""
+                }
+            }
+
+            val page = RustCoreBridge.aidokuSearch(
+                aixBase64 = aixB64,
+                query = "solo",
+                page = 1,
+                allowNsfw = false,
+                http = mockBridge,
+            )
+            callbackCalls shouldBe 1
+            page.hasNextPage.shouldBeTrue()
+            page.items shouldHaveSize 1
+            page.items.first().title shouldBe "Solo Aidoku"
+            page.items.first().canonicalTags shouldContainExactly listOf("fantasy", "action")
+
+            val upd = RustCoreBridge.aidokuMangaUpdate(
+                aixBase64 = aixB64,
+                mangaKey = "solo-1",
+                needsDetails = true,
+                needsChapters = true,
+                allowNsfw = false,
+                http = mockBridge,
+            )
+            upd.manga.description shouldBe "Test synopsis"
+            upd.chapters shouldHaveSize 1
+            upd.chapters.first().chapterNumber shouldBe 12.5
+            upd.chapters.first().scanlator shouldBe "IDScan"
+
+            val pages = RustCoreBridge.aidokuPageList(
+                aixBase64 = aixB64,
+                mangaKey = "solo-1",
+                chapterKey = "ch-12-5",
+                allowNsfw = false,
+                http = mockBridge,
+            )
+            pages.pages.pageUrls shouldContainExactly listOf("https://cdn.example.org/p1.webp")
+        } else {
+            shouldThrow<PortablePluginException.InvalidManifest> {
+                RustCoreBridge.parseAidokuRepoIndex(
+                    indexJson = repoJson,
+                    indexUrl = "https://aidoku.example.org/repo/index.min.json",
+                    allowNsfw = false,
+                )
+            }
+            shouldThrow<PortablePluginException.InvalidManifest> {
+                RustCoreBridge.inspectAidokuAix(aixB64)
+            }
+        }
+    }
+
+    private fun sampleAidokuAixBase64(): String {
+        val wasmBytes = java.util.Base64.getDecoder().decode(
+            "AGFzbQEAAAABGgVgAX8Bf2ADf39/AX9gAX8AYAAAYAJ/fwF/AlIGA25ldARpbml0AAADbmV0B3NldF91" +
+                "cmwAAQNuZXQEc2VuZAAAA25ldARodG1sAAAEaHRtbAxzZWxlY3RfZmlyc3QAAQNzdGQHZGVzdHJveQAC" +
+                "AwYFAwIBAQQFAwEAAgdbBgZtZW1vcnkCAAVzdGFydAAGC2ZyZWVfcmVzdWx0AAcVZ2V0X3NlYXJjaF9t" +
+                "YW5nYV9saXN0AAgQZ2V0X21hbmdhX3VwZGF0ZQAJDWdldF9wYWdlX2xpc3QACgpgBQIACwIAC0wBA39B" +
+                "ABAAIQMgA0GACEEhEAEaIAMQAkEARwRAQXYPCyADEAMhBCAEQbAJQQUQBCEFIAVBAEgEQEF7DwsgBRAF" +
+                "IAQQBSADEAVBgBALBQBBgCALBQBBgDALC7ECBQBBgAgLIWh0dHBzOi8vcmVhZGVyLmV4YW1wbGUub3Jn" +
+                "L3NlYXJjaABBsAkLBWgxLm9rAEGAEAtlZQAAAGUAAAABBnNvbG8tMQtTb2xvIEFpZG9rdQEiaHR0cHM6" +
+                "Ly9jZG4uZXhhbXBsZS5vcmcvY292ZXIud2VicAABAQdDaHVnb25nAAABAgdGYW50YXN5BkFjdGlvbgAA" +
+                "AAAAAAEAQYAgC1lZAAAAWQAAAAZzb2xvLTELU29sbyBBaWRva3UAAAABDVRlc3Qgc3lub3BzaXMAAAEA" +
+                "AAAAAQEHY2gtMTItNQEFRXh0cmEBAABIQQAAAQEGSURTY2FuAAAAAABBgDALLi4AAAAuAAAAAQAfaHR0" +
+                "cHM6Ly9jZG4uZXhhbXBsZS5vcmcvcDEud2VicAAAAAA=",
+        )
+        val sourceJson = """{"info":{"id":"en.solo","name":"Solo Aidoku","version":1,""" +
+            """"url":"https://reader.example.org","contentRating":0,"languages":["en"]}}"""
+        val baos = java.io.ByteArrayOutputStream()
+        java.util.zip.ZipOutputStream(baos).use { zos ->
+            zos.putNextEntry(java.util.zip.ZipEntry("Payload/source.json"))
+            zos.write(sourceJson.toByteArray(Charsets.UTF_8))
+            zos.closeEntry()
+            zos.putNextEntry(java.util.zip.ZipEntry("Payload/main.wasm"))
+            zos.write(wasmBytes)
+            zos.closeEntry()
+        }
+        return java.util.Base64.getEncoder().encodeToString(baos.toByteArray())
+    }
+
     private fun sampleWasmGraphqlBundle(): PluginBundle.WasmSandbox {
         // Real compiled zero-import wasmi module from msync-plugin-repo-template/plugins/example-wasm-graphql.msync-src.json
         val wasmB64 = "AGFzbQEAAAABDAJgAX8Bf2ACf38BfgMEAwABAQUDAQABB0UEBm1lbW9yeQIAC21zeW5jX2FsbG9jAAAT" +

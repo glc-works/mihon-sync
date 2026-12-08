@@ -32,6 +32,19 @@ enum class SourcePluginKind {
 
     @SerialName("wasm_sandbox")
     WASM_SANDBOX,
+
+    @SerialName("aidoku_aix")
+    AIDOKU_AIX,
+}
+
+@Immutable
+@Serializable
+enum class PortableRepoFormat {
+    @SerialName("msync_signed")
+    MSYNC_SIGNED,
+
+    @SerialName("aidoku_index")
+    AIDOKU_INDEX,
 }
 
 @Immutable
@@ -41,6 +54,8 @@ data class PluginRepoEntry(
     val kind: SourcePluginKind,
     val pluginUrl: String,
     val sha256Hex: String,
+    val iconUrl: String = "",
+    val aidokuVersion: Int = 0,
 )
 
 @Immutable
@@ -142,6 +157,17 @@ sealed interface PluginBundle {
         val maxFuel: Long = 5_000_000L,
         val maxMemoryPages: Int = 64,
     ) : PluginBundle
+
+    @Immutable
+    @Serializable
+    @SerialName("aidoku_aix")
+    data class AidokuAix(
+        override val manifest: SourcePluginManifest,
+        val baseUrl: String,
+        val aixFilePath: String,
+        val sourceVersion: Int = 1,
+        val iconUrl: String = "",
+    ) : PluginBundle
 }
 
 @Immutable
@@ -205,6 +231,7 @@ data class SavedPortableRepo(
     val signingKeyHex: String,
     val updatedAtMs: Long,
     val plugins: List<PluginRepoEntry> = emptyList(),
+    val format: PortableRepoFormat = PortableRepoFormat.MSYNC_SIGNED,
 )
 
 @Immutable

@@ -1,5 +1,6 @@
 package mihon.feature.portable
 
+import android.content.Context
 import androidx.compose.runtime.Immutable
 import dev.zacsweers.metro.AppScope
 import dev.zacsweers.metro.Inject
@@ -24,6 +25,9 @@ import mihon.feature.profile.ProfileManager
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import tachiyomi.core.common.preference.PreferenceStore
+import java.io.ByteArrayOutputStream
+import java.io.File
+import java.util.Base64
 
 @Immutable
 data class PortablePluginUiState(
@@ -37,14 +41,14 @@ data class PortablePluginUiState(
 )
 
 /**
- * Manages profile-isolated BYOR signed non-APK plugin repositories and installed `.msync-src.json`
- * bundles. Enforces Ed25519 signature verification, key pinning, SHA-256 integrity checks, and
- * strict NSFW profile isolation.
+ * Manages profile-isolated BYOR non-APK plugin repositories (signed `.msync-src.json` indexes and
+ * community Aidoku `.aix` WebAssembly source indexes) and installed portable sources.
  */
 @Inject
 @SingleIn(AppScope::class)
 class PortablePluginManager(
     @AppCoroutineScope private val scope: CoroutineScope,
+    private val context: Context,
     private val preferenceStore: PreferenceStore,
     private val profileManager: ProfileManager,
     private val networkHelper: NetworkHelper,
@@ -58,11 +62,18 @@ class PortablePluginManager(
         ui.installedPlugins
             .filter { ui.allowNsfw || !it.manifest.isNsfw }
             .map { rec ->
-                PortableHttpSource(
-                    bundle = rec.bundle,
-                    customClient = networkHelper.client,
-                    allowNsfwProvider = { profileManager.activeProfile.isNsfwVault },
-                )
+                when (val bundle = rec.bundle) {
+                    is PluginBundle.AidokuAix -> AidokuHttpSource(
+                        bundle = bundle,
+                        customClient = networkHelper.client,
+                        allowNsfwProvider = { profileManager.activeProfile.isNsfwVault },
+                    )
+                    else -> PortableHttpSource(
+                        bundle = bundle,
+                        customClient = networkHelper.client,
+                        allowNsfwProvider = { profileManager.activeProfile.isNsfwVault },
+                    )
+                }
             }
     }
 
@@ -119,23 +130,12 @@ class PortablePluginManager(
         return try {
             val saved = withContext(Dispatchers.IO) {
                 withTimeout(NETWORK_TIMEOUT_MS) {
-                    val repoHost = PortablePluginSecurity.extractHttpsHost(cleanUrl)
-                    val body = fetchHttpsText(httpClient, cleanUrl)
-                    val signed = PortablePluginSecurity.json.decodeFromString<SignedPluginRepoIndex>(body)
-                    val verified = PortablePluginSecurity.verifySignedRepoIndex(
-                        signed = signed,
+                    val (resolvedUrl, body) = fetchRepoIndexCandidates(httpClient, cleanUrl)
+                    parseRepoAuto(
+                        resolvedUrl = resolvedUrl,
+                        body = body,
                         expectedSigningKeyHex = expectedSigningKeyHex,
-                        repoAllowedHosts = listOf(repoHost),
                         allowNsfw = active.isNsfwVault,
-                    )
-                    SavedPortableRepo(
-                        indexUrl = cleanUrl,
-                        repoId = verified.repoId,
-                        name = verified.name,
-                        website = verified.website,
-                        signingKeyHex = verified.signingKeyHex,
-                        updatedAtMs = verified.updatedAtMs,
-                        plugins = verified.plugins,
                     )
                 }
             }
@@ -171,24 +171,35 @@ class PortablePluginManager(
                         withTimeout(NETWORK_TIMEOUT_MS) {
                             val host = PortablePluginSecurity.extractHttpsHost(repo.indexUrl)
                             val body = fetchHttpsText(httpClient, repo.indexUrl)
-                            val signed = PortablePluginSecurity.json.decodeFromString<SignedPluginRepoIndex>(body)
-                            val verified = PortablePluginSecurity.verifySignedRepoIndex(
-                                signed = signed,
-                                expectedSigningKeyHex = repo.signingKeyHex,
-                                repoAllowedHosts = listOf(host),
-                                allowNsfw = active.isNsfwVault,
-                            )
-                            updated.add(
-                                SavedPortableRepo(
+                            val refreshed = when (repo.format) {
+                                PortableRepoFormat.AIDOKU_INDEX -> parseAidokuRepo(
                                     indexUrl = repo.indexUrl,
-                                    repoId = verified.repoId,
-                                    name = verified.name,
-                                    website = verified.website,
-                                    signingKeyHex = verified.signingKeyHex,
-                                    updatedAtMs = verified.updatedAtMs,
-                                    plugins = verified.plugins,
-                                ),
-                            )
+                                    body = body,
+                                    allowNsfw = active.isNsfwVault,
+                                )
+                                PortableRepoFormat.MSYNC_SIGNED -> {
+                                    val signed = PortablePluginSecurity.json.decodeFromString<SignedPluginRepoIndex>(
+                                        body,
+                                    )
+                                    val verified = PortablePluginSecurity.verifySignedRepoIndex(
+                                        signed = signed,
+                                        expectedSigningKeyHex = repo.signingKeyHex,
+                                        repoAllowedHosts = listOf(host),
+                                        allowNsfw = active.isNsfwVault,
+                                    )
+                                    SavedPortableRepo(
+                                        indexUrl = repo.indexUrl,
+                                        repoId = verified.repoId,
+                                        name = verified.name,
+                                        website = verified.website,
+                                        signingKeyHex = verified.signingKeyHex,
+                                        updatedAtMs = verified.updatedAtMs,
+                                        plugins = verified.plugins,
+                                        format = PortableRepoFormat.MSYNC_SIGNED,
+                                    )
+                                }
+                            }
+                            updated.add(refreshed)
                         }
                     } catch (e: CancellationException) {
                         throw e
@@ -233,22 +244,31 @@ class PortablePluginManager(
         return try {
             val installed = withContext(Dispatchers.IO) {
                 withTimeout(NETWORK_TIMEOUT_MS) {
-                    PortablePluginSecurity.extractHttpsHost(entry.pluginUrl)
-                    val bundleJson = fetchHttpsText(httpClient, entry.pluginUrl)
-                    val verified = PortablePluginSecurity.verifyPluginBundleJson(
-                        bundleJson = bundleJson,
-                        expectedSha256Hex = entry.sha256Hex,
-                    )
-                    if (verified.manifest.isNsfw && !active.isNsfwVault) {
-                        throw PortablePluginException.NsfwBlocked(verified.manifest.pluginId)
+                    if (entry.kind == SourcePluginKind.AIDOKU_AIX) {
+                        installAidokuEntry(
+                            profileId = active.profileId,
+                            allowNsfw = active.isNsfwVault,
+                            entry = entry,
+                            httpClient = httpClient,
+                        )
+                    } else {
+                        PortablePluginSecurity.extractHttpsHost(entry.pluginUrl)
+                        val bundleJson = fetchHttpsText(httpClient, entry.pluginUrl)
+                        val verified = PortablePluginSecurity.verifyPluginBundleJson(
+                            bundleJson = bundleJson,
+                            expectedSha256Hex = entry.sha256Hex,
+                        )
+                        if (verified.manifest.isNsfw && !active.isNsfwVault) {
+                            throw PortablePluginException.NsfwBlocked(verified.manifest.pluginId)
+                        }
+                        InstalledPortablePlugin(
+                            manifest = verified.manifest,
+                            kind = verified.kind,
+                            sha256Hex = verified.sha256Hex,
+                            bundle = verified.bundle,
+                            installedAtMs = System.currentTimeMillis(),
+                        )
                     }
-                    InstalledPortablePlugin(
-                        manifest = verified.manifest,
-                        kind = verified.kind,
-                        sha256Hex = verified.sha256Hex,
-                        bundle = verified.bundle,
-                        installedAtMs = System.currentTimeMillis(),
-                    )
                 }
             }
             persistInstalledPlugin(active.profileId, installed)
@@ -290,8 +310,11 @@ class PortablePluginManager(
 
     fun uninstallPlugin(pluginId: String) {
         val active = profileManager.activeProfile
+        var removedAixPath: String? = null
         synchronized(storeLock) {
             val current = readProfileStore(active.profileId)
+            val removed = current.installedPlugins.firstOrNull { it.manifest.pluginId == pluginId }
+            removedAixPath = (removed?.bundle as? PluginBundle.AidokuAix)?.aixFilePath
             writeProfileStore(
                 active.profileId,
                 current.copy(
@@ -299,7 +322,186 @@ class PortablePluginManager(
                 ),
             )
         }
+        removedAixPath?.let { path ->
+            runCatching { File(path).delete() }
+        }
         _state.value = loadUiStateForActiveProfile()
+    }
+
+    private fun installAidokuEntry(
+        profileId: String,
+        allowNsfw: Boolean,
+        entry: PluginRepoEntry,
+        httpClient: OkHttpClient,
+    ): InstalledPortablePlugin {
+        val downloadHost = PortablePluginSecurity.extractHttpsHost(entry.pluginUrl)
+        val aixBytes = fetchHttpsBytes(httpClient, entry.pluginUrl, MAX_AIX_BYTES)
+        val aixBase64 = Base64.getEncoder().encodeToString(aixBytes)
+        val info = RustCoreBridge.inspectAidokuAix(aixBase64)
+        val isNsfw = info.isNsfw || entry.manifest.isNsfw
+        if (isNsfw && !allowNsfw) {
+            throw PortablePluginException.NsfwBlocked(info.id)
+        }
+
+        val aixDir = File(context.filesDir, "portable_aix/${safePathSegment(profileId)}").apply {
+            mkdirs()
+        }
+        val targetFile = File(aixDir, "${safePathSegment(info.id)}.aix")
+        val tmpFile = File(aixDir, "${safePathSegment(info.id)}.aix.part")
+        tmpFile.writeBytes(aixBytes)
+        if (!tmpFile.renameTo(targetFile)) {
+            targetFile.writeBytes(aixBytes)
+            tmpFile.delete()
+        }
+
+        val resolvedBaseUrl = info.baseUrl?.takeIf { it.startsWith("https://") }
+            ?: entry.manifest.allowedHosts.firstOrNull()?.let { "https://$it" }
+            ?: "https://$downloadHost"
+        val allowedHosts = buildList {
+            info.baseUrl?.let { raw ->
+                runCatching { PortablePluginSecurity.extractHttpsHost(raw) }.getOrNull()?.let(::add)
+            }
+            addAll(entry.manifest.allowedHosts)
+            if (isEmpty()) add(downloadHost)
+        }.distinct()
+
+        val lang = normalizeAidokuLang(info.languages)
+        val versionNum = info.version.coerceAtLeast(entry.aidokuVersion).coerceAtLeast(1)
+        val manifest = SourcePluginManifest(
+            pluginId = info.id,
+            name = info.name.ifBlank { entry.manifest.name },
+            lang = lang,
+            version = "v$versionNum",
+            isNsfw = isNsfw,
+            allowedHosts = allowedHosts,
+        )
+        val bundle = PluginBundle.AidokuAix(
+            manifest = manifest,
+            baseUrl = resolvedBaseUrl,
+            aixFilePath = targetFile.absolutePath,
+            sourceVersion = versionNum,
+            iconUrl = entry.iconUrl,
+        )
+        return InstalledPortablePlugin(
+            manifest = manifest,
+            kind = SourcePluginKind.AIDOKU_AIX,
+            sha256Hex = PortablePluginSecurity.sha256Hex(aixBytes),
+            bundle = bundle,
+            installedAtMs = System.currentTimeMillis(),
+        )
+    }
+
+    private fun fetchRepoIndexCandidates(httpClient: OkHttpClient, cleanUrl: String): Pair<String, String> {
+        val candidates = if (cleanUrl.endsWith(".json", ignoreCase = true)) {
+            listOf(cleanUrl)
+        } else {
+            val base = cleanUrl.trimEnd('/')
+            listOf("$base/index.min.json", "$base/index.json", cleanUrl)
+        }
+        var lastError: Exception? = null
+        for (candidate in candidates) {
+            try {
+                PortablePluginSecurity.extractHttpsHost(candidate)
+                return candidate to fetchHttpsText(httpClient, candidate)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                lastError = e
+            }
+        }
+        throw lastError ?: IllegalStateException("Unable to fetch repository index from $cleanUrl")
+    }
+
+    private fun parseRepoAuto(
+        resolvedUrl: String,
+        body: String,
+        expectedSigningKeyHex: String?,
+        allowNsfw: Boolean,
+    ): SavedPortableRepo {
+        val repoHost = PortablePluginSecurity.extractHttpsHost(resolvedUrl)
+        val signedAttempt = runCatching {
+            val signed = PortablePluginSecurity.json.decodeFromString<SignedPluginRepoIndex>(body)
+            val verified = PortablePluginSecurity.verifySignedRepoIndex(
+                signed = signed,
+                expectedSigningKeyHex = expectedSigningKeyHex,
+                repoAllowedHosts = listOf(repoHost),
+                allowNsfw = allowNsfw,
+            )
+            SavedPortableRepo(
+                indexUrl = resolvedUrl,
+                repoId = verified.repoId,
+                name = verified.name,
+                website = verified.website,
+                signingKeyHex = verified.signingKeyHex,
+                updatedAtMs = verified.updatedAtMs,
+                plugins = verified.plugins,
+                format = PortableRepoFormat.MSYNC_SIGNED,
+            )
+        }
+        if (signedAttempt.isSuccess) {
+            return signedAttempt.getOrThrow()
+        }
+        return parseAidokuRepo(
+            indexUrl = resolvedUrl,
+            body = body,
+            allowNsfw = allowNsfw,
+        )
+    }
+
+    private fun parseAidokuRepo(
+        indexUrl: String,
+        body: String,
+        allowNsfw: Boolean,
+    ): SavedPortableRepo {
+        val summary = RustCoreBridge.parseAidokuRepoIndex(body, indexUrl, allowNsfw)
+        val repoHost = PortablePluginSecurity.extractHttpsHost(indexUrl)
+        val entries = summary.sources.map { src ->
+            val downloadHost = runCatching { PortablePluginSecurity.extractHttpsHost(src.downloadUrl) }
+                .getOrDefault(repoHost)
+            val baseHost = src.baseUrl?.let { raw ->
+                runCatching { PortablePluginSecurity.extractHttpsHost(raw) }.getOrNull()
+            }
+            val hosts = listOfNotNull(baseHost, downloadHost).distinct()
+            val lang = normalizeAidokuLang(src.languages)
+            val manifest = SourcePluginManifest(
+                pluginId = src.id,
+                name = src.name,
+                lang = lang,
+                version = "v${src.version.coerceAtLeast(1)}",
+                isNsfw = src.isNsfw,
+                allowedHosts = hosts,
+            )
+            PluginRepoEntry(
+                manifest = manifest,
+                kind = SourcePluginKind.AIDOKU_AIX,
+                pluginUrl = src.downloadUrl,
+                sha256Hex = "",
+                iconUrl = src.iconUrl,
+                aidokuVersion = src.version.coerceAtLeast(1),
+            )
+        }
+        val website = indexUrl.substringBeforeLast('/', missingDelimiterValue = indexUrl)
+        return SavedPortableRepo(
+            indexUrl = indexUrl,
+            repoId = "aidoku:${safePathSegment(repoHost)}",
+            name = summary.name.ifBlank { repoHost },
+            website = website,
+            signingKeyHex = "aidoku-wasm",
+            updatedAtMs = System.currentTimeMillis(),
+            plugins = entries,
+            format = PortableRepoFormat.AIDOKU_INDEX,
+        )
+    }
+
+    private fun normalizeAidokuLang(languages: List<String>): String {
+        val cleaned = languages.map { it.trim().lowercase() }.filter { it.isNotEmpty() }
+        if (cleaned.isEmpty() || cleaned.size > 1) return "all"
+        val only = cleaned.first()
+        return if (only == "multi" || only == "all") "all" else only
+    }
+
+    private fun safePathSegment(raw: String): String {
+        return raw.replace(Regex("[^A-Za-z0-9._-]"), "_").ifBlank { "default" }
     }
 
     private fun persistInstalledPlugin(profileId: String, plugin: InstalledPortablePlugin) {
@@ -326,7 +528,44 @@ class PortablePluginManager(
         }
     }
 
+    private fun fetchHttpsBytes(httpClient: OkHttpClient, url: String, maxBytes: Int): ByteArray {
+        val request = Request.Builder()
+            .url(url)
+            .header("Accept", "application/octet-stream, application/zip, */*")
+            .get()
+            .build()
+        httpClient.newCall(request).execute().use { resp ->
+            if (!resp.isSuccessful) {
+                throw IllegalStateException("HTTP ${resp.code} while downloading $url")
+            }
+            val declaredLen = resp.body.contentLength()
+            if (declaredLen > maxBytes) {
+                throw PortablePluginException.InvalidManifest(
+                    "Aidoku .aix package exceeds maximum allowed size (${maxBytes / (1024 * 1024)} MiB)",
+                )
+            }
+            val buffer = ByteArrayOutputStream()
+            val chunk = ByteArray(8192)
+            resp.body.byteStream().use { input ->
+                var total = 0
+                while (true) {
+                    val read = input.read(chunk)
+                    if (read <= 0) break
+                    total += read
+                    if (total > maxBytes) {
+                        throw PortablePluginException.InvalidManifest(
+                            "Aidoku .aix package exceeds maximum allowed size (${maxBytes / (1024 * 1024)} MiB)",
+                        )
+                    }
+                    buffer.write(chunk, 0, read)
+                }
+            }
+            return buffer.toByteArray()
+        }
+    }
+
     companion object {
         private const val NETWORK_TIMEOUT_MS = 30_000L
+        private const val MAX_AIX_BYTES = 20 * 1024 * 1024
     }
 }

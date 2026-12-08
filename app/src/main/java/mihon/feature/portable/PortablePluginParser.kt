@@ -67,6 +67,9 @@ object PortablePluginParser {
                 }
                 RustCoreBridge.buildRequest(bundle, allowNsfw, action)
             }
+            is PluginBundle.AidokuAix -> throw PortablePluginException.InvalidManifest(
+                "Aidoku .aix sources execute directly via AidokuHttpSource",
+            )
         }
     }
 
@@ -108,6 +111,9 @@ object PortablePluginParser {
                 }
                 RustCoreBridge.buildRequest(bundle, allowNsfw, action)
             }
+            is PluginBundle.AidokuAix -> throw PortablePluginException.InvalidManifest(
+                "Aidoku .aix sources execute directly via AidokuHttpSource",
+            )
         }
     }
 
@@ -149,6 +155,9 @@ object PortablePluginParser {
                 }
                 RustCoreBridge.buildRequest(bundle, allowNsfw, action)
             }
+            is PluginBundle.AidokuAix -> throw PortablePluginException.InvalidManifest(
+                "Aidoku .aix sources execute directly via AidokuHttpSource",
+            )
         }
     }
 
@@ -183,6 +192,9 @@ object PortablePluginParser {
                 }
                 RustCoreBridge.parseSearchResponse(bundle, action, requestUrl, status, body)
             }
+            is PluginBundle.AidokuAix -> throw PortablePluginException.InvalidManifest(
+                "Aidoku .aix sources execute directly via AidokuHttpSource",
+            )
         }
     }
 
@@ -205,6 +217,9 @@ object PortablePluginParser {
                 }
                 RustCoreBridge.parseChaptersResponse(bundle, action, requestUrl, status, body)
             }
+            is PluginBundle.AidokuAix -> throw PortablePluginException.InvalidManifest(
+                "Aidoku .aix sources execute directly via AidokuHttpSource",
+            )
         }
     }
 
@@ -231,6 +246,9 @@ object PortablePluginParser {
                 }
                 RustCoreBridge.parsePagesResponse(bundle, action, requestUrl, status, body)
             }
+            is PluginBundle.AidokuAix -> throw PortablePluginException.InvalidManifest(
+                "Aidoku .aix sources execute directly via AidokuHttpSource",
+            )
         }
     }
 

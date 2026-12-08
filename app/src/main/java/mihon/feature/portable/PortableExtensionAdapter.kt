@@ -33,29 +33,44 @@ object PortableExtensionAdapter {
         )
     }
 
+    fun InstalledPortablePlugin.hasRemoteUpdate(remote: PluginRepoEntry?): Boolean {
+        if (remote == null) return false
+        return if (bundle is PluginBundle.AidokuAix && remote.aidokuVersion > 0) {
+            remote.aidokuVersion > bundle.sourceVersion
+        } else {
+            !remote.sha256Hex.equals(sha256Hex, ignoreCase = true)
+        }
+    }
+
     fun InstalledPortablePlugin.toLoadedExtension(
         matchingRepo: SavedPortableRepo?,
         matchingEntry: PluginRepoEntry?,
         allowNsfw: Boolean,
     ): Extension.Loaded {
-        val hasUpdate = matchingEntry != null && !matchingEntry.sha256Hex.equals(sha256Hex, ignoreCase = true)
+        val hasUpdate = hasRemoteUpdate(matchingEntry)
+        val source = when (val b = bundle) {
+            is PluginBundle.AidokuAix -> AidokuHttpSource(
+                bundle = b,
+                allowNsfwProvider = { allowNsfw },
+            )
+            else -> PortableHttpSource(
+                bundle = b,
+                allowNsfwProvider = { allowNsfw },
+            )
+        }
+        val versionCode = (bundle as? PluginBundle.AidokuAix)?.sourceVersion?.toLong()?.coerceAtLeast(1L) ?: 1L
         return Extension.Loaded(
             name = manifest.name,
             pkgName = pkgNameFor(manifest.pluginId),
             versionName = manifest.version,
-            versionCode = 1L,
+            versionCode = versionCode,
             libVersion = 1.0,
             lang = manifest.lang,
             contentWarning = if (manifest.isNsfw) ContentWarning.NSFW else ContentWarning.SAFE,
             isShared = false,
             signatures = listOf(sha256Hex),
             pkgFactory = null,
-            sources = listOf(
-                PortableHttpSource(
-                    bundle = bundle,
-                    allowNsfwProvider = { allowNsfw },
-                ),
-            ),
+            sources = listOf(source),
             hasUpdate = hasUpdate,
             isObsolete = false,
             store = matchingRepo?.toExtensionStore(),
@@ -68,20 +83,20 @@ object PortableExtensionAdapter {
             name = manifest.name,
             pkgName = pkgNameFor(manifest.pluginId),
             versionName = manifest.version,
-            versionCode = 1L,
+            versionCode = aidokuVersion.toLong().coerceAtLeast(1L),
             libVersion = 1.0,
             lang = manifest.lang,
             contentWarning = if (manifest.isNsfw) ContentWarning.NSFW else ContentWarning.SAFE,
             sources = listOf(
                 Extension.Available.Source(
-                    id = PortableHttpSource.generatePortableId(manifest.pluginId, manifest.lang),
+                    id = PortableHttpSource.generateSourceId(manifest.pluginId, manifest.lang, kind),
                     lang = manifest.lang,
                     name = manifest.name,
                     baseUrl = baseUrl,
                 ),
             ),
             apkUrl = pluginUrl,
-            iconUrl = "",
+            iconUrl = iconUrl,
             store = repo.toExtensionStore(),
         )
     }
