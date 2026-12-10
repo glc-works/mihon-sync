@@ -119,6 +119,9 @@ interface AppGraph : ViewModelGraph, SyncWorkerInjector {
     val chapterDeduplicationPreferences: mihon.feature.chapter.ChapterDeduplicationPreferences
     val fallbackSourceBindingStore: mihon.feature.migration.FallbackSourceBindingStore
     val portablePluginManager: mihon.feature.portable.PortablePluginManager
+    val savedSearchStore: mihon.feature.search.SavedSearchStore
+    val mangaRecommendationsService: mihon.feature.manga.MangaRecommendationsService
+    val updateManga: eu.kanade.domain.manga.interactor.UpdateManga
     // <-- FORK
 
     val crashLogUtil: CrashLogUtil
