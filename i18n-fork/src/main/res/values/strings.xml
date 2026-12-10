@@ -256,4 +256,14 @@
     <string name="sync_save">Save</string>
     <string name="profile_link_existing_id_toggle">Advanced: Link existing profile ID</string>
     <string name="sync_connect_external_trackers">Connect external trackers (MAL, AniList…)</string>
+    <string name="updates_group_by_manga">Group chapters by manga</string>
+    <string name="updates_group_chapters_count">%1$d chapters · %2$s</string>
+    <string name="banner_cloud_syncing">Cloud Sync in progress…</string>
+    <string name="banner_library_updating">Updating library…</string>
+    <string name="action_filter_cloud_sync">Cloud Synced</string>
+    <string name="pref_auto_detect_webtoon">Auto-detect webtoon</string>
+    <string name="pref_auto_detect_webtoon_summary">Automatically switch to Long Strip when tall webtoon pages are detected</string>
+    <string name="reader_auto_webtoon_toast">Webtoon detected — switched to Long Strip</string>
+    <string name="pref_preload_page_count">Page preload count</string>
+    <string name="pref_preload_page_count_value">%1$d pages</string>
 </resources>

@@ -29,6 +29,16 @@ class ReaderPreferences(
         true,
     )
 
+    val preloadPageCount: Preference<Int> = preferenceStore.getInt(
+        "pref_reader_preload_page_count",
+        5,
+    )
+
+    val autoDetectWebtoon: Preference<Boolean> = preferenceStore.getBoolean(
+        "pref_auto_detect_webtoon",
+        false,
+    )
+
     val flashOnPageChange: Preference<Boolean> = preferenceStore.getBoolean("pref_reader_flash", false)
 
     val flashDurationMillis: Preference<Int> = preferenceStore.getInt("pref_reader_flash_duration", MILLI_CONVERSION)

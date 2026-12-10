@@ -66,6 +66,23 @@ data object SettingsReaderScreen : SearchableSettings {
                 title = stringResource(MR.strings.pref_load_ahead_only_over_wifi),
                 subtitle = stringResource(MR.strings.pref_load_ahead_only_over_wifi_summary),
             ),
+            Preference.PreferenceItem.ListPreference(
+                preference = readerPref.preloadPageCount,
+                entries = listOf(2, 4, 5, 8, 10, 12).associateWith { count ->
+                    androidx.compose.ui.res.stringResource(
+                        mihon.i18n.fork.R.string.pref_preload_page_count_value,
+                        count,
+                    )
+                },
+                title = androidx.compose.ui.res.stringResource(mihon.i18n.fork.R.string.pref_preload_page_count),
+            ),
+            Preference.PreferenceItem.SwitchPreference(
+                preference = readerPref.autoDetectWebtoon,
+                title = androidx.compose.ui.res.stringResource(mihon.i18n.fork.R.string.pref_auto_detect_webtoon),
+                subtitle = androidx.compose.ui.res.stringResource(
+                    mihon.i18n.fork.R.string.pref_auto_detect_webtoon_summary,
+                ),
+            ),
             getDisplayGroup(readerPreferences = readerPref),
             getEInkGroup(readerPreferences = readerPref),
             getReadingGroup(readerPreferences = readerPref),

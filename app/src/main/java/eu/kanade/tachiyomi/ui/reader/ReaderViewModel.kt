@@ -52,6 +52,7 @@ import eu.kanade.tachiyomi.util.lang.byteSize
 import eu.kanade.tachiyomi.util.storage.DiskUtil
 import eu.kanade.tachiyomi.util.storage.cacheImageDir
 import eu.kanade.tachiyomi.util.system.activeNetworkState
+import eu.kanade.tachiyomi.util.system.toast
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -365,7 +366,10 @@ class ReaderViewModel(
                     { it === activeChapter },
                     manga,
                     source,
+                    preloadPageCount = { readerPreferences.preloadPageCount.get() },
                 )
+
+                maybeAutoSwitchWebtoonFromMetadata(manga)
 
                 chapterList = loadChapterList()
                 loadChapter(loader!!, chapterList.first { chapterId == it.chapter.id })
@@ -374,6 +378,64 @@ class ReaderViewModel(
                     throw e
                 }
                 mutableState.update { it.copy(initError = e) }
+            }
+        }
+    }
+
+    private fun shouldRunWebtoonAutoDetect(targetManga: Manga?): Boolean {
+        val m = targetManga ?: return false
+        if (!readerPreferences.autoDetectWebtoon.get()) return false
+        if (ReadingMode.fromPreference(m.readingMode.toInt()) != ReadingMode.DEFAULT) return false
+        val defaultMode = ReadingMode.fromPreference(readerPreferences.defaultReadingMode.get())
+        return defaultMode.type !is ReadingMode.ViewerType.Webtoon
+    }
+
+    private fun maybeAutoSwitchWebtoonFromMetadata(targetManga: Manga) {
+        if (!shouldRunWebtoonAutoDetect(targetManga)) return
+        if (mihon.feature.reader.WebtoonDetector.hasWebtoonMetadataHint(targetManga.genre)) {
+            setMangaReadingMode(ReadingMode.WEBTOON)
+            viewModelScope.launch(Dispatchers.Main) {
+                context.toast(context.getString(mihon.i18n.fork.R.string.reader_auto_webtoon_toast))
+            }
+        }
+    }
+
+    private fun scheduleWebtoonDimensionCheck(chapter: ReaderChapter) {
+        val currentManga = manga ?: return
+        if (!shouldRunWebtoonAutoDetect(currentManga)) return
+        val pages = chapter.pages.orEmpty().take(3)
+        if (pages.isEmpty()) return
+
+        viewModelScope.launch(Dispatchers.IO) {
+            val sampled = mutableListOf<Pair<Int, Int>>()
+            for (page in pages) {
+                // Wait briefly for the page stream to become ready without forcing redundant downloads
+                var attempts = 0
+                while (page.stream == null && attempts < 20) {
+                    kotlinx.coroutines.delay(250)
+                    attempts++
+                }
+                val streamFn = page.stream ?: continue
+                runCatching {
+                    val opts = android.graphics.BitmapFactory.Options().apply {
+                        inJustDecodeBounds = true
+                    }
+                    streamFn().use { input ->
+                        android.graphics.BitmapFactory.decodeStream(input, null, opts)
+                    }
+                    if (opts.outWidth > 0 && opts.outHeight > 0) {
+                        sampled.add(opts.outWidth to opts.outHeight)
+                    }
+                }
+                if (mihon.feature.reader.WebtoonDetector.shouldAutoSwitchToWebtoon(sampled)) {
+                    if (shouldRunWebtoonAutoDetect(manga)) {
+                        setMangaReadingMode(ReadingMode.WEBTOON)
+                        withContext(Dispatchers.Main) {
+                            context.toast(context.getString(mihon.i18n.fork.R.string.reader_auto_webtoon_toast))
+                        }
+                    }
+                    return@launch
+                }
             }
         }
     }
@@ -395,6 +457,7 @@ class ReaderViewModel(
             chapterList.getOrNull(chapterPos + 1),
         )
         preloadNextChapterAfter(newChapters)
+        scheduleWebtoonDimensionCheck(chapter)
 
         withContext(Dispatchers.Main) {
             val toDownload = cancelQueuedDownloads(newChapters.currChapter)

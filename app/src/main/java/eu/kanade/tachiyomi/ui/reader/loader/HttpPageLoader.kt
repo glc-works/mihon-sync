@@ -28,6 +28,7 @@ internal class HttpPageLoader(
     private val chapterCache: ChapterCache,
     private val appScope: CoroutineScope,
     private val canLoadAhead: () -> Boolean,
+    private val preloadPageCount: () -> Int = { 5 },
     private val isBeingRead: () -> Boolean,
 ) : PageLoader() {
 
@@ -83,7 +84,8 @@ internal class HttpPageLoader(
                 // Planning the chunks walks the whole chapter, so don't make the page being read wait on it
                 launchLoadOnce(page)
                 // Alone in the first chunk, so it has the connection to itself and shows sooner
-                chapter.pages.orEmpty().loadByRollingChunked(page.index, 1, 5) { chunks ->
+                val chunkSize = preloadPageCount().coerceIn(2, 12)
+                chapter.pages.orEmpty().loadByRollingChunked(page.index, 1, chunkSize) { chunks ->
                     val continueLoading = chunks.take(3).flatten().map { it.index }.toSet()
                     // Not removed: a cancelled download keeps its page's status until it ends, so a new one queues
                     // behind it
