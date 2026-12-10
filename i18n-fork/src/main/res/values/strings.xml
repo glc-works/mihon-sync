@@ -338,4 +338,8 @@
     <string name="apk_to_portable_all_done">All library sources are already non-APK or local!</string>
     <string name="apk_to_portable_nsfw_note">Tip: NSFW plugins from Aidoku/Portable repos are isolated to Private Vault profiles.</string>
     <string name="apk_to_portable_repo_added">Added repo: %1$s</string>
+    <string name="portable_pref_mirror_url_title">Custom mirror URL</string>
+    <string name="portable_pref_mirror_url_summary">Override the default site domain (https://…). Leave blank to use default (%1$s).</string>
+    <string name="portable_pref_hide_locked_title">Hide locked / premium chapters</string>
+    <string name="portable_pref_hide_locked_summary">Filter out chapters marked as locked, premium, or coin-only</string>
 </resources>

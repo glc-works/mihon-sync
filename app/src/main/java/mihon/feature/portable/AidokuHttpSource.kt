@@ -31,7 +31,7 @@ class AidokuHttpSource(
 
     override val name: String = bundle.manifest.name
     override val lang: String = bundle.manifest.lang
-    override val supportsLatest: Boolean = false
+    override val supportsLatest: Boolean = true
     override val baseUrl: String = bundle.baseUrl.ifBlank {
         bundle.manifest.allowedHosts.firstOrNull()?.let { "https://$it" } ?: "https://example.invalid"
     }
@@ -79,6 +79,30 @@ class AidokuHttpSource(
             allowNsfw = allowNsfwProvider(),
             http = bridge(),
         )
+        result.toMangasPage()
+    }
+
+    override suspend fun getLatestUpdates(page: Int): MangasPage = withContext(Dispatchers.IO) {
+        ensureAllowed()
+        val result = runCatching {
+            RustCoreBridge.aidokuSearch(
+                aixBase64 = loadAixBase64(),
+                query = null,
+                page = page,
+                listingId = "Latest",
+                allowNsfw = allowNsfwProvider(),
+                http = bridge(),
+            )
+        }.getOrElse {
+            RustCoreBridge.aidokuSearch(
+                aixBase64 = loadAixBase64(),
+                query = null,
+                page = page,
+                listingId = "latest",
+                allowNsfw = allowNsfwProvider(),
+                http = bridge(),
+            )
+        }
         result.toMangasPage()
     }
 

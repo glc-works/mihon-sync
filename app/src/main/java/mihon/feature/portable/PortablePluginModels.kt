@@ -115,6 +115,7 @@ data class HtmlChapterSelectors(
 data class HtmlPageSelectors(
     val image: String,
     val imageAttr: String? = null,
+    val scriptJsonExtractor: String? = null,
 )
 
 @Immutable
@@ -129,8 +130,13 @@ sealed interface PluginBundle {
     data class DeclarativeJson(
         override val manifest: SourcePluginManifest,
         val searchUrlTemplate: String,
+        val popularUrlTemplate: String? = null,
+        val latestUrlTemplate: String? = null,
         val chaptersUrlTemplate: String,
         val pagesUrlTemplate: String,
+        val baseUrl: String? = null,
+        val responseFormat: String? = null,
+        val headers: Map<String, String> = emptyMap(),
     ) : PluginBundle
 
     @Immutable
@@ -140,7 +146,11 @@ sealed interface PluginBundle {
         override val manifest: SourcePluginManifest,
         val baseUrl: String,
         val searchUrlTemplate: String,
+        val popularUrlTemplate: String? = null,
+        val latestUrlTemplate: String? = null,
         val chaptersUrlTemplate: String? = null,
+        val chaptersMethod: String? = null,
+        val chaptersSuffix: String? = null,
         val pagesUrlTemplate: String? = null,
         val search: HtmlSearchSelectors,
         val chapters: HtmlChapterSelectors,
@@ -156,6 +166,7 @@ sealed interface PluginBundle {
         val wasmBase64: String,
         val maxFuel: Long = 5_000_000L,
         val maxMemoryPages: Int = 64,
+        val supportsLatest: Boolean = false,
     ) : PluginBundle
 
     @Immutable

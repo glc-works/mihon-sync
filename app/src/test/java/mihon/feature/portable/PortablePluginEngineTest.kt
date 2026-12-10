@@ -8,6 +8,8 @@ import io.kotest.matchers.collections.shouldHaveSize
 import io.kotest.matchers.longs.shouldBeGreaterThan
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.shouldNotBe
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import java.security.KeyPairGenerator
 import java.security.Signature
@@ -583,6 +585,210 @@ class PortablePluginEngineTest {
             ),
             pages = HtmlPageSelectors(image = "#reader img.pg"),
             headers = mapOf("Referer" to "https://reader.example.org/"),
+        )
+    }
+
+    @Test
+    fun `MangaThemesia template extracts ts_reader JSON pages and uses popularUrlTemplate`() {
+        val bundle = PluginBundle.DeclarativeHtml(
+            manifest = SourcePluginManifest(
+                pluginId = "id.themesia.demo",
+                name = "Themesia Demo",
+                lang = "id",
+                version = "1.0.0",
+                allowedHosts = listOf("themesia.example"),
+            ),
+            baseUrl = "https://themesia.example",
+            popularUrlTemplate = "https://themesia.example/komik/?order=popular&page={page}",
+            searchUrlTemplate = "https://themesia.example/?s={query}&paged={page}",
+            search = HtmlSearchSelectors(item = ".bsx", title = ".tt", url = "a"),
+            chapters = HtmlChapterSelectors(item = "#chapterlist li", name = ".chapternum", url = "a"),
+            pages = HtmlPageSelectors(image = "#readerarea img", scriptJsonExtractor = "ts_reader"),
+        )
+
+        val popReq = PortablePluginParser.buildSearchRequest(bundle, "", 2)
+        assertEquals("https://themesia.example/komik/?order=popular&page=2", popReq.url)
+        assertEquals("https://themesia.example/", popReq.headers["Referer"])
+
+        val html = """
+            <div id="readerarea"></div>
+            <script>
+            ts_reader.run({"sources":[{"source":"Default","images":["https://cdn.themesia.example/1.webp","https://cdn.themesia.example/2.webp"]}]});
+            </script>
+        """.trimIndent()
+        val pages = PortablePluginParser.parsePagesResponse(bundle, "ch-1", html)
+        assertEquals(
+            listOf("https://cdn.themesia.example/1.webp", "https://cdn.themesia.example/2.webp"),
+            pages.pageUrls,
+        )
+    }
+
+    @Test
+    fun `Madara template builds POST ajax chapters request with X-Requested-With and Referer`() {
+        val bundle = PluginBundle.DeclarativeHtml(
+            manifest = SourcePluginManifest(
+                pluginId = "en.madara.demo",
+                name = "Madara Demo",
+                lang = "en",
+                version = "1.0.0",
+                allowedHosts = listOf("madara.example"),
+            ),
+            baseUrl = "https://madara.example",
+            searchUrlTemplate = "https://madara.example/page/{page}/?s={query}&post_type=wp-manga",
+            chaptersMethod = "POST",
+            chaptersSuffix = "ajax/chapters/",
+            search = HtmlSearchSelectors(item = ".page-item-detail", title = ".post-title a", url = ".post-title a"),
+            chapters = HtmlChapterSelectors(item = "li.wp-manga-chapter", name = "a", url = "a"),
+            pages = HtmlPageSelectors(image = ".reading-content img"),
+        )
+
+        val chReq = PortablePluginParser.buildChaptersRequest(bundle, "https://madara.example/manga/solo/")
+        assertEquals("POST", chReq.method)
+        assertEquals("https://madara.example/manga/solo/ajax/chapters/", chReq.url)
+        assertEquals("XMLHttpRequest", chReq.headers["X-Requested-With"])
+        assertEquals("https://madara.example/manga/solo/", chReq.headers["Referer"])
+    }
+
+    @Test
+    fun `HeanCMS JSON template parses search, nested seasons chapters, and chapter_data images`() {
+        val bundle = PluginBundle.DeclarativeJson(
+            manifest = SourcePluginManifest(
+                pluginId = "en.hean.demo",
+                name = "Hean Demo",
+                lang = "en",
+                version = "1.0.0",
+                allowedHosts = listOf("hean.example"),
+            ),
+            baseUrl = "https://hean.example",
+            responseFormat = "heancms",
+            popularUrlTemplate = "https://api.hean.example/query?page={page}&orderBy=total_views",
+            searchUrlTemplate = "https://api.hean.example/query?query_string={query}&page={page}",
+            chaptersUrlTemplate = "https://api.hean.example/series/{mangaId}",
+            pagesUrlTemplate = "https://api.hean.example/chapter/{chapterId}",
+        )
+
+        val searchBody = """
+            {"meta":{"current_page":1,"last_page":2},
+             "data":[{"series_slug":"nano","title":"Nano","thumbnail":"https://cdn.hean.example/c.jpg"}]}
+        """.trimIndent()
+        val search = PortablePluginParser.parseSearchResponse(bundle, searchBody)
+        assertTrue(search.hasNextPage)
+        assertEquals(1, search.items.size)
+        assertEquals("nano", search.items[0].id)
+
+        val chBody = """
+            {"series_slug":"nano","seasons":[{"chapters":[{"chapter_slug":"ch-10","chapter_name":"Chapter 10"}]}]}
+        """.trimIndent()
+        val chapters = PortablePluginParser.parseChaptersResponse(bundle, chBody)
+        assertEquals(1, chapters.size)
+        assertEquals("nano/ch-10", chapters[0].id)
+        assertEquals(10.0, chapters[0].chapterNumber)
+
+        val pgReq = PortablePluginParser.buildPagesRequest(bundle, chapters[0].id)
+        assertEquals("https://api.hean.example/chapter/nano/ch-10", pgReq.url)
+
+        val pgBody = """
+            {"chapter":{"chapter_slug":"ch-10",
+             "chapter_data":{"images":["https://cdn.hean.example/1.webp","https://cdn.hean.example/2.webp"]}}}
+        """.trimIndent()
+        val pages = PortablePluginParser.parsePagesResponse(bundle, chapters[0].id, pgBody)
+        assertEquals(2, pages.pageUrls.size)
+    }
+
+    @Test
+    fun `applyMirrorBaseUrl rewrites templates, whitelists mirror host, and blocks SSRF mirrors`() {
+        val original = PluginBundle.DeclarativeHtml(
+            manifest = SourcePluginManifest(
+                pluginId = "id.mirror.demo",
+                name = "Mirror Demo",
+                lang = "id",
+                version = "1.0.0",
+                allowedHosts = listOf("old-site.example"),
+            ),
+            baseUrl = "https://old-site.example",
+            popularUrlTemplate = "https://old-site.example/manga/?order=popular&page={page}",
+            latestUrlTemplate = "https://old-site.example/manga/?order=update&page={page}",
+            searchUrlTemplate = "https://old-site.example/?s={query}&paged={page}",
+            search = HtmlSearchSelectors(item = ".bsx", title = ".tt", url = "a"),
+            chapters = HtmlChapterSelectors(item = "li", name = "a", url = "a"),
+            pages = HtmlPageSelectors(image = "img"),
+            headers = mapOf("Referer" to "https://old-site.example/"),
+        )
+
+        val mirrored = PortablePluginParser.applyMirrorBaseUrl(original, "https://new-mirror.example/")
+            as PluginBundle.DeclarativeHtml
+        assertEquals("https://new-mirror.example", mirrored.baseUrl)
+        assertEquals("https://new-mirror.example/manga/?order=update&page={page}", mirrored.latestUrlTemplate)
+        assertTrue("new-mirror.example" in mirrored.manifest.allowedHosts)
+
+        val latestReq = PortablePluginParser.buildLatestRequest(mirrored, 3)
+        assertEquals("https://new-mirror.example/manga/?order=update&page=3", latestReq.url)
+        assertEquals("https://new-mirror.example/", latestReq.headers["Referer"])
+
+        shouldThrow<PortablePluginException.PrivateIpBlocked> {
+            PortablePluginParser.applyMirrorBaseUrl(original, "https://127.0.0.1")
+        }
+        val savedMangaChReq = PortablePluginParser.buildChaptersRequest(
+            bundle = mirrored,
+            mangaIdOrUrl = "https://old-site.example/manga/solo/",
+            originalBaseUrl = original.baseUrl,
+        )
+        assertEquals("https://new-mirror.example/manga/solo/", savedMangaChReq.url)
+
+        val filteredReq = PortablePluginParser.buildSearchRequest(
+            bundle = mirrored.copy(
+                searchUrlTemplate = "https://new-mirror.example/?s={query}&status={status}&page={page}",
+            ),
+            query = "",
+            page = 1,
+            filters = PortableSearchFilters(status = "ongoing"),
+        )
+        assertEquals("https://new-mirror.example/?s=&status=ongoing&page=1", filteredReq.url)
+
+        assertTrue(PortablePluginParser.isLockedChapter("Chapter 55 🔒 Premium", null))
+        assertTrue(PortablePluginParser.isLockedChapter("Chapter 56 [Locked]", null))
+        assertEquals(false, PortablePluginParser.isLockedChapter("Chapter 10 - Locked in a Dungeon", "ScanGroup"))
+        assertEquals(false, PortablePluginParser.isLockedChapter("Chapter 55", "ScanGroup"))
+    }
+
+    @Test
+    fun `PortableTileDescrambler parses grid and vstrips specs and computes exact copy rectangles`() {
+        val gridUrl = "https://cdn.example.org/p1.jpg#msync-tile=grid:2x2:3,1,0,2"
+        val gridSpec = PortableTileDescrambler.parseFragment(gridUrl) as TileDescrambleSpec.Grid
+        assertEquals(2, gridSpec.cols)
+        assertEquals(2, gridSpec.rows)
+        assertEquals("https://cdn.example.org/p1.jpg", PortableTileDescrambler.stripTileFragment(gridUrl))
+
+        val gridOps = PortableTileDescrambler.computeCopyOps(200, 400, gridSpec)
+        assertEquals(4, gridOps.size)
+        // dst 0 (top-left) gets src 3 (bottom-right)
+        assertEquals(TileCopyOp(100, 200, 200, 400, 0, 0, 100, 200), gridOps[0])
+
+        // Uneven grid dimensions keep uniform tile sizes and preserve edge remainders untouched
+        val unevenOps = PortableTileDescrambler.computeCopyOps(201, 401, gridSpec)
+        assertEquals(6, unevenOps.size)
+        assertEquals(TileCopyOp(100, 200, 200, 400, 0, 0, 100, 200), unevenOps[0])
+
+        val stripUrl = "https://cdn.example.org/p2.jpg#msync-tile=vstrips:100:1,0"
+        val stripSpec = PortableTileDescrambler.parseFragment(stripUrl) as TileDescrambleSpec.VerticalStrips
+        val stripOps = PortableTileDescrambler.computeCopyOps(300, 250, stripSpec)
+        assertEquals(3, stripOps.size)
+        assertEquals(TileCopyOp(0, 100, 300, 200, 0, 0, 300, 100), stripOps[0])
+        // Trailing remainder strip preserved in place
+        assertEquals(TileCopyOp(0, 200, 300, 250, 0, 200, 300, 250), stripOps[2])
+
+        // Reject invalid/duplicate permutations, non-numeric tokens, and overflowing dimensions
+        assertEquals(
+            null,
+            PortableTileDescrambler.parseFragment("https://cdn.example.org/x.jpg#msync-tile=grid:2x2:0,0,1,2"),
+        )
+        assertEquals(
+            null,
+            PortableTileDescrambler.parseFragment("https://cdn.example.org/x.jpg#msync-tile=grid:2x2:0,bad,1,2"),
+        )
+        assertEquals(
+            null,
+            PortableTileDescrambler.parseFragment("https://cdn.example.org/x.jpg#msync-tile=grid:65536x65536:0"),
         )
     }
 }

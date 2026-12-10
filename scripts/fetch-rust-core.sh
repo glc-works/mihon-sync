@@ -4,14 +4,19 @@ set -euo pipefail
 # Reproducibly fetches prebuilt Rust msync-core UniFFI Android shared libraries (arm64-v8a & armeabi-v7a)
 # from official glc-works/msync-core GitHub Releases with strict SHA-256 verification.
 
-TAG="v0.4.0"
-EXPECTED_SHA256="ee1caeec1547db2a08083e1761a040bdfde239dfaf4c2002d75410cfd03a3966"
+TAG="v0.5.0"
+EXPECTED_SHA256="29c1c7fcbb5ab325081f32764f518b9d8f89989d8c252ab65b5cf3822da480b8"
 URL="https://github.com/glc-works/msync-core/releases/download/${TAG}/msync-android-jniLibs.tar.gz"
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 JNI_DIR="${SCRIPT_DIR}/../app/src/main/jniLibs"
+STAMP_FILE="${JNI_DIR}/.msync-core.stamp"
+EXPECTED_STAMP="${TAG}:${EXPECTED_SHA256}"
 
-if [ -f "${JNI_DIR}/arm64-v8a/libmsync_uniffi.so" ] && [ -f "${JNI_DIR}/armeabi-v7a/libmsync_uniffi.so" ]; then
+if [ -f "${JNI_DIR}/arm64-v8a/libmsync_uniffi.so" ] \
+  && [ -f "${JNI_DIR}/armeabi-v7a/libmsync_uniffi.so" ] \
+  && [ -f "$STAMP_FILE" ] \
+  && [ "$(cat "$STAMP_FILE")" = "$EXPECTED_STAMP" ]; then
   echo "Rust msync-core ${TAG} jniLibs already present in ${JNI_DIR}"
   exit 0
 fi
@@ -35,5 +40,6 @@ tar -xzf "$ARCHIVE" -C "$TMP_DIR"
 mkdir -p "${JNI_DIR}/arm64-v8a" "${JNI_DIR}/armeabi-v7a"
 cp "${TMP_DIR}/arm64-v8a/libmsync_uniffi.so" "${JNI_DIR}/arm64-v8a/libmsync_uniffi.so"
 cp "${TMP_DIR}/armeabi-v7a/libmsync_uniffi.so" "${JNI_DIR}/armeabi-v7a/libmsync_uniffi.so"
+printf '%s\n' "$EXPECTED_STAMP" > "$STAMP_FILE"
 echo "Verified & installed Rust msync-core ${TAG} Android UniFFI libs:"
 ls -lh "${JNI_DIR}"/*/libmsync_uniffi.so
