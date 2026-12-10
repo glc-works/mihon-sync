@@ -83,6 +83,13 @@ data object SettingsAppearanceScreen : SearchableSettings {
                     title = stringResource(MR.strings.pref_dark_theme_pure_black),
                     visible = themeMode != ThemeMode.LIGHT,
                 ),
+                Preference.PreferenceItem.SwitchPreference(
+                    preference = uiPreferences.mangaCoverTheme,
+                    title = androidx.compose.ui.res.stringResource(mihon.i18n.fork.R.string.pref_manga_cover_theme),
+                    subtitle = androidx.compose.ui.res.stringResource(
+                        mihon.i18n.fork.R.string.pref_manga_cover_theme_summary,
+                    ),
+                ),
             ),
         )
     }

@@ -1,6 +1,7 @@
 package eu.kanade.tachiyomi.ui.browse.source.browse
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -28,6 +29,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.unit.dp
 import androidx.navigation3.runtime.result.ResultEffect
 import dev.zacsweers.metrox.viewmodel.assistedMetroViewModel
 import eu.kanade.presentation.browse.BrowseSourceContent
@@ -38,8 +40,10 @@ import eu.kanade.presentation.category.components.ChangeCategoryDialog
 import eu.kanade.presentation.manga.DuplicateMangaDialog
 import eu.kanade.tachiyomi.source.online.HttpSource
 import eu.kanade.tachiyomi.ui.browse.source.browse.BrowseSourceViewModel.Listing
+import eu.kanade.tachiyomi.util.system.toast
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import mihon.app.di.appGraph
 import mihon.core.navigation.CategoryRoute
 import mihon.core.navigation.LocalAssistUrl
 import mihon.core.navigation.LocalNavigator
@@ -48,6 +52,7 @@ import mihon.core.navigation.SourcePreferencesRoute
 import mihon.core.navigation.WebViewRoute
 import mihon.feature.migration.dialog.MigrateMangaDialog
 import mihon.icons.materialsymbols.MaterialSymbols
+import mihon.icons.materialsymbols.rounded.Close
 import mihon.icons.materialsymbols.rounded.FilterList
 import mihon.icons.materialsymbols.rounded.Verified
 import mihon.icons.materialsymbols.roundedfilled.Favorite
@@ -194,6 +199,52 @@ fun BrowseSourceScreen(
                             },
                             label = {
                                 Text(text = stringResource(MR.strings.action_filter))
+                            },
+                        )
+                    }
+
+                    val context = androidx.compose.ui.platform.LocalContext.current
+                    val savedSearchStore = remember { context.appGraph.savedSearchStore }
+                    val savedSearches by remember(sourceId) {
+                        savedSearchStore.observeForSource(sourceId)
+                    }.collectAsState(initial = emptyList())
+                    val activeQuery = state.toolbarQuery?.trim().orEmpty()
+                    if (activeQuery.isNotEmpty()) {
+                        androidx.compose.material3.AssistChip(
+                            onClick = {
+                                savedSearchStore.save(sourceId = sourceId, query = activeQuery)
+                                context.toast(
+                                    context.getString(
+                                        mihon.i18n.fork.R.string.browse_saved_search_toast,
+                                        activeQuery,
+                                    ),
+                                )
+                            },
+                            label = {
+                                Text(
+                                    text = "+ " + androidx.compose.ui.res.stringResource(
+                                        mihon.i18n.fork.R.string.browse_save_search,
+                                    ),
+                                )
+                            },
+                        )
+                    }
+                    savedSearches.forEach { saved ->
+                        androidx.compose.material3.InputChip(
+                            selected = activeQuery.equals(saved.query, ignoreCase = true),
+                            onClick = {
+                                viewModel.setToolbarQuery(saved.query)
+                                viewModel.search(saved.query)
+                            },
+                            label = { Text(text = saved.name, maxLines = 1) },
+                            trailingIcon = {
+                                Icon(
+                                    imageVector = mihon.icons.materialsymbols.MaterialSymbols.Rounded.Close,
+                                    contentDescription = null,
+                                    modifier = Modifier
+                                        .size(16.dp)
+                                        .clickable { savedSearchStore.delete(saved.id) },
+                                )
                             },
                         )
                     }

@@ -158,3 +158,8 @@
 -keep class uniffi.msync_uniffi.** { *; }
 -dontwarn com.sun.jna.**
 -dontwarn java.awt.**
+
+# Fork kotlinx.serialization models
+-keep class mihon.feature.search.** { *; }
+-keep class mihon.feature.manga.** { *; }
+-keep class mihon.feature.sync.** { *; }

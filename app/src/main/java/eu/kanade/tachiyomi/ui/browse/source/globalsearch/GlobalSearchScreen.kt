@@ -9,6 +9,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import dev.zacsweers.metrox.viewmodel.assistedMetroViewModel
 import eu.kanade.presentation.browse.GlobalSearchScreen
+import eu.kanade.tachiyomi.util.system.toast
+import kotlinx.coroutines.launch
+import mihon.app.di.appGraph
 import mihon.core.navigation.BrowseSourceRoute
 import mihon.core.navigation.LocalNavigator
 import mihon.core.navigation.MangaRoute
@@ -29,6 +32,11 @@ fun GlobalSearchScreen(
     var showSingleLoadingScreen by remember {
         mutableStateOf(searchQuery.isNotEmpty() && !extensionFilter.isNullOrEmpty() && state.total == 1)
     }
+
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    val updateManga = remember { context.appGraph.updateManga }
 
     if (showSingleLoadingScreen) {
         LoadingScreen()
@@ -62,7 +70,19 @@ fun GlobalSearchScreen(
                 navigator.push(BrowseSourceRoute(it.id, state.searchQuery))
             },
             onClickItem = { navigator.push(MangaRoute(it.id, true)) },
-            onLongClickItem = { navigator.push(MangaRoute(it.id, true)) },
+            onLongClickItem = { manga ->
+                haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress)
+                scope.launch {
+                    val newFav = !manga.favorite
+                    updateManga.awaitUpdateFavorite(manga.id, newFav)
+                    val msgRes = if (newFav) {
+                        mihon.i18n.fork.R.string.browse_quick_added_library
+                    } else {
+                        mihon.i18n.fork.R.string.browse_quick_removed_library
+                    }
+                    context.toast(context.getString(msgRes, manga.title))
+                }
+            },
             onSelectSuggestedTag = viewModel::selectSuggestedTag,
             onCycleActiveTag = viewModel::cycleActiveTag,
             onClearTags = viewModel::clearTags,

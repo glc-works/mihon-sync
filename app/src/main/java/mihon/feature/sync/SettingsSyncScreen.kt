@@ -578,6 +578,45 @@ data object SettingsSyncScreen : NavKey {
                                 },
                             )
                         }
+                        val autoPullAhead by preferences.autoPullAheadTrackers.collectAsState()
+                        HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable {
+                                    preferences.autoPullAheadTrackers.set(!autoPullAhead)
+                                }
+                                .padding(horizontal = 16.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(14.dp),
+                        ) {
+                            Icon(
+                                imageVector = MaterialSymbols.Rounded.Sync,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(22.dp),
+                            )
+                            Column(
+                                modifier = Modifier.weight(1f),
+                                verticalArrangement = Arrangement.spacedBy(2.dp),
+                            ) {
+                                Text(
+                                    text = stringResource(ForkR.string.sync_auto_pull_trackers),
+                                    style = MaterialTheme.typography.bodyLarge,
+                                )
+                                Text(
+                                    text = stringResource(ForkR.string.sync_auto_pull_trackers_summary),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                            Switch(
+                                checked = autoPullAhead,
+                                onCheckedChange = { enabled ->
+                                    preferences.autoPullAheadTrackers.set(enabled)
+                                },
+                            )
+                        }
                         HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
                         SyncActionRow(
                             icon = MaterialSymbols.RoundedFilled.CheckCircle,

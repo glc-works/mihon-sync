@@ -50,17 +50,58 @@ class CloudTrackerBridge(
         scope.launch {
             syncCoordinator.pulledProgressedMangaIds.collect { mangaIds ->
                 if (mangaIds.isEmpty()) return@collect
-                if (!syncPreferences.autoSyncTrackersAfterCloudSync.get()) return@collect
-                runCatching {
-                    val queued = enqueueDeltaForProgressedManga(mangaIds)
-                    if (queued > 0) {
-                        DelayedTrackingUpdateWorker.setupTask(context)
+                if (syncPreferences.autoSyncTrackersAfterCloudSync.get()) {
+                    runCatching {
+                        val queued = enqueueDeltaForProgressedManga(mangaIds)
+                        if (queued > 0) {
+                            DelayedTrackingUpdateWorker.setupTask(context)
+                        }
+                    }.onFailure { e ->
+                        logcat(LogPriority.WARN, e) { "Cloud-to-tracker auto-bridge failed" }
                     }
-                }.onFailure { e ->
-                    logcat(LogPriority.WARN, e) { "Cloud-to-tracker auto-bridge failed" }
+                }
+                if (syncPreferences.autoPullAheadTrackers.get()) {
+                    runCatching {
+                        autoPullAheadTrackersForManga(mangaIds)
+                    }.onFailure { e ->
+                        logcat(LogPriority.WARN, e) { "Tracker-to-local auto-pull failed" }
+                    }
                 }
             }
         }
+    }
+
+    suspend fun autoPullAheadTrackersForManga(mangaIds: Set<Long>): Int = withContext(Dispatchers.IO) {
+        if (mangaIds.isEmpty()) return@withContext 0
+        val profileState = profileManager.state.value
+        var markedChapters = 0
+
+        for (mangaId in mangaIds) {
+            val catIds = categoryRepository.getCategoriesByMangaId(mangaId)
+                .filterNot { it.isSystemCategory }
+                .map { it.id }
+            if (!profileState.isMangaVisible(catIds)) continue
+
+            val tracks = trackRepository.getTracksByMangaId(mangaId)
+            val maxAhead = tracks.mapNotNull { track ->
+                val tracker = trackerManager.get(track.trackerId) ?: return@mapNotNull null
+                if (!tracker.isLoggedIn || track.lastChapterRead <= 0.0) return@mapNotNull null
+                track.lastChapterRead
+            }.maxOrNull() ?: continue
+
+            val chapters = chapterRepository.getChapterByMangaId(mangaId)
+            val toMarkRead = chapters.filter {
+                !it.read && it.chapterNumber >= 0.0 && it.chapterNumber <= maxAhead
+            }
+            if (toMarkRead.isEmpty()) continue
+            chapterRepository.updateAll(
+                toMarkRead.map {
+                    tachiyomi.domain.chapter.model.ChapterUpdate(it.id) { read = true }
+                },
+            )
+            markedChapters += toMarkRead.size
+        }
+        markedChapters
     }
 
     suspend fun enqueueDeltaForProgressedManga(mangaIds: Set<Long>): Int = withContext(Dispatchers.IO) {

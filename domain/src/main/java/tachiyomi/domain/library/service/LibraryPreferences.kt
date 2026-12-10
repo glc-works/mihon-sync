@@ -110,6 +110,13 @@ class LibraryPreferences(
         TriState.DISABLED,
     )
 
+    val filterNsfw: Preference<TriState> = preferenceStore.getEnum(
+        "pref_filter_library_nsfw",
+        TriState.DISABLED,
+    )
+
+    val groupBy: Preference<Int> = preferenceStore.getInt("library_group_by", 0)
+
     // endregion
 
     // region Badges
@@ -121,6 +128,8 @@ class LibraryPreferences(
     val localBadge: Preference<Boolean> = preferenceStore.getBoolean("display_local_badge", true)
 
     val languageBadge: Preference<Boolean> = preferenceStore.getBoolean("display_language_badge", false)
+
+    val sourceBadge: Preference<Boolean> = preferenceStore.getBoolean("display_source_badge", false)
 
     val newShowUpdatesCount: Preference<Boolean> = preferenceStore.getBoolean("library_show_updates_count", true)
     val newUpdatesCount: Preference<Int> = preferenceStore.getInt(

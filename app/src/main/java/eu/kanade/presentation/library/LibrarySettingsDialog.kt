@@ -1,6 +1,7 @@
 package eu.kanade.presentation.library
 
 import android.content.res.Configuration
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.padding
@@ -15,6 +16,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.unit.dp
 import eu.kanade.presentation.components.TabbedDialog
 import eu.kanade.presentation.components.TabbedDialogPaddings
 import eu.kanade.tachiyomi.ui.library.LibrarySettingsViewModel
@@ -137,6 +139,13 @@ private fun ColumnScope.FilterPage(
         )
     }
 
+    val filterNsfw by viewModel.libraryPreferences.filterNsfw.collectAsState()
+    TriStateItem(
+        label = androidx.compose.ui.res.stringResource(mihon.i18n.fork.R.string.action_filter_nsfw),
+        state = filterNsfw,
+        onClick = { viewModel.toggleFilter(LibraryPreferences::filterNsfw) },
+    )
+
     val trackers by viewModel.trackersFlow.collectAsState()
     when (trackers.size) {
         0 -> {
@@ -251,6 +260,43 @@ private fun ColumnScope.DisplayPage(
         }
     }
 
+    val groupByValue by viewModel.libraryPreferences.groupBy.collectAsState()
+    val currentGroupMode = mihon.feature.library.LibraryGroupMode.fromPrefValue(groupByValue)
+    val groupModes = remember {
+        listOf(
+            mihon.i18n.fork.R.string.library_group_default to mihon.feature.library.LibraryGroupMode.DEFAULT,
+            mihon.i18n.fork.R.string.library_group_source to mihon.feature.library.LibraryGroupMode.BY_SOURCE,
+            mihon.i18n.fork.R.string.library_group_status to mihon.feature.library.LibraryGroupMode.BY_STATUS,
+            mihon.i18n.fork.R.string.library_group_tracking to mihon.feature.library.LibraryGroupMode.BY_TRACKING,
+            mihon.i18n.fork.R.string.library_group_unread to mihon.feature.library.LibraryGroupMode.BY_UNREAD,
+            mihon.i18n.fork.R.string.library_group_tag to mihon.feature.library.LibraryGroupMode.BY_TAG,
+        )
+    }
+    Text(
+        text = androidx.compose.ui.res.stringResource(mihon.i18n.fork.R.string.library_group_by),
+        style = MaterialTheme.typography.titleSmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(
+            start = tachiyomi.presentation.core.components.SettingsItemsPaddings.Horizontal,
+            end = tachiyomi.presentation.core.components.SettingsItemsPaddings.Horizontal,
+            top = tachiyomi.presentation.core.components.SettingsItemsPaddings.Vertical,
+        ),
+    )
+    androidx.compose.foundation.layout.Row(
+        modifier = Modifier
+            .horizontalScroll(rememberScrollState())
+            .padding(horizontal = tachiyomi.presentation.core.components.SettingsItemsPaddings.Horizontal),
+        horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp),
+    ) {
+        groupModes.forEach { (titleRes, mode) ->
+            FilterChip(
+                selected = currentGroupMode == mode,
+                onClick = { viewModel.libraryPreferences.groupBy.set(mode.prefValue) },
+                label = { Text(androidx.compose.ui.res.stringResource(titleRes)) },
+            )
+        }
+    }
+
     if (displayMode != LibraryDisplayMode.List) {
         val configuration = LocalConfiguration.current
         val columnPreference = remember {
@@ -292,6 +338,10 @@ private fun ColumnScope.DisplayPage(
     CheckboxItem(
         label = stringResource(MR.strings.action_display_language_badge),
         pref = viewModel.libraryPreferences.languageBadge,
+    )
+    CheckboxItem(
+        label = androidx.compose.ui.res.stringResource(mihon.i18n.fork.R.string.action_display_source_badge),
+        pref = viewModel.libraryPreferences.sourceBadge,
     )
     CheckboxItem(
         label = stringResource(MR.strings.action_display_show_continue_reading_button),

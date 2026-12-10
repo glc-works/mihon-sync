@@ -11,12 +11,14 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.TopAppBarScrollBehavior
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.fastAll
 import androidx.compose.ui.util.fastAny
 import eu.kanade.presentation.components.AppBar
@@ -29,8 +31,10 @@ import eu.kanade.tachiyomi.ui.updates.UpdatesViewModel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.datetime.LocalDate
+import mihon.app.di.appGraph
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.rounded.CalendarMonth
+import mihon.icons.materialsymbols.rounded.Close
 import mihon.icons.materialsymbols.rounded.FilterList
 import mihon.icons.materialsymbols.rounded.FlipToBack
 import mihon.icons.materialsymbols.rounded.Refresh
@@ -63,6 +67,7 @@ fun UpdateScreen(
     onOpenChapter: (UpdatesItem) -> Unit,
     onFilterClicked: () -> Unit,
     hasActiveFilters: Boolean,
+    onMigrateFailed: (List<Long>) -> Unit = {},
 ) {
     BackHandler(enabled = state.selectionMode) {
         onSelectAll(false)
@@ -121,6 +126,9 @@ fun UpdateScreen(
                                 .fillMaxSize(),
                         ) {
                             UpdatesLastUpdatedHeader(lastUpdated = lastUpdated)
+                            UpdatesErrorsMigrateBanner(
+                                onMigrateFailed = onMigrateFailed,
+                            )
                             EmptyScreen(
                                 stringRes = if (hasActiveFilters) {
                                     MR.strings.error_no_match
@@ -139,6 +147,12 @@ fun UpdateScreen(
                             contentPadding = contentPadding,
                         ) {
                             updatesLastUpdatedItem(lastUpdated)
+
+                            item(key = "updates-errors-banner") {
+                                UpdatesErrorsMigrateBanner(
+                                    onMigrateFailed = onMigrateFailed,
+                                )
+                            }
 
                             updatesUiItems(
                                 uiModels = uiModels,
@@ -276,4 +290,58 @@ sealed interface UpdatesUiModel {
         val item: UpdatesItem,
         val isChild: Boolean = false,
     ) : UpdatesUiModel
+}
+
+@Composable
+private fun UpdatesErrorsMigrateBanner(
+    onMigrateFailed: (List<Long>) -> Unit,
+) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val store = remember { context.appGraph.libraryUpdateDiagnosticsStore }
+    val summary by store.lastSummary.collectAsState()
+    val failedIds = summary?.failedMangaIds.orEmpty()
+    if (failedIds.isEmpty()) return
+
+    androidx.compose.material3.Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 6.dp),
+        shape = MaterialTheme.shapes.medium,
+        color = MaterialTheme.colorScheme.errorContainer,
+        contentColor = MaterialTheme.colorScheme.onErrorContainer,
+    ) {
+        androidx.compose.foundation.layout.Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 8.dp),
+            verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+            horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp),
+        ) {
+            androidx.compose.material3.Text(
+                text = androidx.compose.ui.res.stringResource(
+                    mihon.i18n.fork.R.string.updates_errors_banner,
+                    failedIds.size,
+                ),
+                style = MaterialTheme.typography.labelLarge,
+                modifier = Modifier.weight(1f),
+            )
+            androidx.compose.material3.TextButton(
+                onClick = { onMigrateFailed(failedIds) },
+            ) {
+                androidx.compose.material3.Text(
+                    text = androidx.compose.ui.res.stringResource(
+                        mihon.i18n.fork.R.string.updates_errors_migrate_action,
+                    ),
+                )
+            }
+            androidx.compose.material3.IconButton(
+                onClick = { store.clear() },
+            ) {
+                androidx.compose.material3.Icon(
+                    imageVector = MaterialSymbols.Rounded.Close,
+                    contentDescription = null,
+                )
+            }
+        }
+    }
 }
