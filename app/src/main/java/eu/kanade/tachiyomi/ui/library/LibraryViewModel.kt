@@ -104,6 +104,7 @@ class LibraryViewModel(
     private val trackerManager: TrackerManager,
     val profileManager: ProfileManager,
     private val profileTransferManager: mihon.feature.profile.ProfileTransferManager,
+    private val syncCoordinator: mihon.sync.engine.SyncCoordinator,
 ) : ViewModel() {
 
     private val subscriberGate = SubscriberGate()
@@ -134,6 +135,7 @@ class LibraryViewModel(
             prefs.filterBookmarked,
             prefs.filterCompleted,
             prefs.filterIntervalCustom,
+            prefs.filterCloudSync,
             *trackFilters.values.toTypedArray(),
         )
             .any { it != TriState.DISABLED }
@@ -149,17 +151,42 @@ class LibraryViewModel(
         .distinctUntilChanged()
         .flatMapLatest { needsTracks -> if (needsTracks) getTracksPerManga.subscribe() else flowOf(emptyMap()) }
 
+    private val cloudSyncTrigger = combine(
+        libraryPreferences.filterCloudSync.changes(),
+        syncCoordinator.status,
+    ) { filterCloudSync, status ->
+        Triple(
+            filterCloudSync != TriState.DISABLED && status.isConnected,
+            status.lastSyncAtMs,
+            status.pendingOutboxCount,
+        )
+    }.distinctUntilChanged()
+
     // Shared separately so search, selection and dialog changes still reach [state] before the
     // first query result
     private val library = combine(
         searchQuery.debounce(0.25.seconds),
         combine(getCategories.subscribe(), profileManager.state, ::Pair),
-        getFavoritesFlow(),
+        combine(getFavoritesFlow(), cloudSyncTrigger, ::Pair),
         combine(tracks, getTrackingFiltersFlow(), ::Pair),
         getLibraryItemPreferencesFlow(),
-    ) { searchQuery, (categories, profileState), favorites, (tracksMap, trackingFilters), itemPreferences ->
+    ) {
+            searchQuery,
+            (categories, profileState),
+            (favorites, cloudTrigger),
+            (tracksMap, trackingFilters),
+            itemPreferences,
+        ->
         val visibleCategories = categories.filter { profileState.isCategoryVisible(it.id) }
         val visibleFavorites = favorites.filter { profileState.isMangaVisible(it.libraryManga.categories) }
+        val cloudStates = if (cloudTrigger.first && visibleFavorites.isNotEmpty()) {
+            val keys = visibleFavorites.map {
+                mihon.sync.model.SyncMangaRef(it.libraryManga.manga.source, it.libraryManga.manga.url).key()
+            }
+            syncCoordinator.getMangaCloudSyncStates(keys)
+        } else {
+            emptyMap()
+        }
         val showSystemCategory = profileState.activeProfile.isDefault &&
             visibleFavorites.any { it.libraryManga.categories.contains(0) }
         val libraryGenreCounts = hashMapOf<String, Int>()
@@ -176,7 +203,7 @@ class LibraryViewModel(
             libraryGenreCounts = libraryGenreCounts,
         )
         val filteredFavorites = visibleFavorites
-            .applyFilters(tracksMap, trackingFilters, itemPreferences)
+            .applyFilters(tracksMap, trackingFilters, itemPreferences, cloudStates, cloudTrigger.first)
             .let { libraryItems ->
                 if (searchQuery.isNullOrEmpty()) {
                     libraryItems
@@ -244,6 +271,8 @@ class LibraryViewModel(
         trackMap: Map<Long, List<Track>>,
         trackingFilter: Map<Long, TriState>,
         preferences: ItemPreferences,
+        cloudStates: Map<String, mihon.sync.db.MangaCloudSyncSnapshot>,
+        cloudSyncEnabled: Boolean,
     ): List<LibraryItem> {
         val downloadedOnly = preferences.globalFilterDownloaded
         val skipOutsideReleasePeriod = preferences.skipOutsideReleasePeriod
@@ -253,6 +282,7 @@ class LibraryViewModel(
         val filterBookmarked = preferences.filterBookmarked
         val filterCompleted = preferences.filterCompleted
         val filterIntervalCustom = preferences.filterIntervalCustom
+        val filterCloudSync = preferences.filterCloudSync
 
         val isNotLoggedInAnyTrack = trackingFilter.isEmpty()
 
@@ -288,6 +318,20 @@ class LibraryViewModel(
             }
         }
 
+        val filterFnCloudSync: (LibraryItem) -> Boolean = { item ->
+            if (!cloudSyncEnabled || filterCloudSync == TriState.DISABLED) {
+                true
+            } else {
+                val key = mihon.sync.model.SyncMangaRef(
+                    item.libraryManga.manga.source,
+                    item.libraryManga.manga.url,
+                ).key()
+                val snapshot = cloudStates[key]
+                val isCleanlySynced = snapshot != null && snapshot.hasEverSynced && snapshot.pendingOpCount == 0
+                applyFilter(filterCloudSync) { isCleanlySynced }
+            }
+        }
+
         val filterFnTracking: (LibraryItem) -> Boolean = tracking@{ item ->
             if (isNotLoggedInAnyTrack || trackFiltersIsIgnored) return@tracking true
 
@@ -306,6 +350,7 @@ class LibraryViewModel(
                 filterFnBookmarked(it) &&
                 filterFnCompleted(it) &&
                 filterFnIntervalCustom(it) &&
+                filterFnCloudSync(it) &&
                 filterFnTracking(it)
         }
     }
@@ -419,6 +464,7 @@ class LibraryViewModel(
             libraryPreferences.filterBookmarked.changes(),
             libraryPreferences.filterCompleted.changes(),
             libraryPreferences.filterIntervalCustom.changes(),
+            libraryPreferences.filterCloudSync.changes(),
         ) {
             ItemPreferences(
                 downloadBadge = it[0] as Boolean,
@@ -433,6 +479,7 @@ class LibraryViewModel(
                 filterBookmarked = it[9] as TriState,
                 filterCompleted = it[10] as TriState,
                 filterIntervalCustom = it[11] as TriState,
+                filterCloudSync = it[12] as TriState,
             )
         }
     }
@@ -840,6 +887,7 @@ class LibraryViewModel(
         val filterBookmarked: TriState,
         val filterCompleted: TriState,
         val filterIntervalCustom: TriState,
+        val filterCloudSync: TriState,
     )
 
     @Immutable

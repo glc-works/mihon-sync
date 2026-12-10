@@ -105,6 +105,11 @@ class LibraryPreferences(
         TriState.DISABLED,
     )
 
+    val filterCloudSync: Preference<TriState> = preferenceStore.getEnum(
+        "pref_filter_library_cloud_sync",
+        TriState.DISABLED,
+    )
+
     // endregion
 
     // region Badges

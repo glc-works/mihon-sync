@@ -223,11 +223,16 @@ class UpdatesViewModel(
         selectedChapterIds,
         queuedDownloadStates.pausedWhileUnsubscribed(),
         dialog,
-        hasActiveFilters,
-    ) { items, selectedIds, downloads, dialog, hasActiveFilters ->
+        combine(
+            hasActiveFilters,
+            updatesPreferences.groupUpdatesByManga.changes(),
+            ::Pair,
+        ),
+    ) { items, selectedIds, downloads, dialog, (hasActiveFilters, groupByManga) ->
         State(
             isLoading = items == null,
             hasActiveFilters = hasActiveFilters,
+            groupByManga = groupByManga,
             items = items.orEmpty().map { item ->
                 val downloadState = downloads[item.update.chapterId]
                 item.copy(
@@ -528,24 +533,19 @@ class UpdatesViewModel(
     data class State(
         val isLoading: Boolean = true,
         val hasActiveFilters: Boolean = false,
+        val groupByManga: Boolean = true,
         val items: List<UpdatesItem> = listOf(),
         val dialog: Dialog? = null,
     ) {
         val selected = items.filter { it.selected }
         val selectionMode = selected.isNotEmpty()
 
-        fun getUiModel(): List<UpdatesUiModel> {
-            return items
-                .map { UpdatesUiModel.Item(it) }
-                .insertSeparators { before, after ->
-                    val beforeDate = before?.item?.update?.dateFetch?.toLocalDate()
-                    val afterDate = after?.item?.update?.dateFetch?.toLocalDate()
-                    when {
-                        beforeDate != afterDate && afterDate != null -> UpdatesUiModel.Header(afterDate)
-                        // Return null to avoid adding a separator between two items.
-                        else -> null
-                    }
-                }
+        fun getUiModel(expandedGroupKeys: Set<String> = emptySet()): List<UpdatesUiModel> {
+            return mihon.feature.updates.UpdatesGrouper.buildUiModels(
+                items = items,
+                groupByManga = groupByManga,
+                expandedGroupKeys = expandedGroupKeys,
+            )
         }
     }
 

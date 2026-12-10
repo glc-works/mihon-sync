@@ -255,4 +255,14 @@
     <string name="sync_save">Simpan</string>
     <string name="profile_link_existing_id_toggle">Lanjutan: Tautkan ID profil yang ada</string>
     <string name="sync_connect_external_trackers">Hubungkan tracker eksternal (MAL, AniList…)</string>
+    <string name="updates_group_by_manga">Kelompokkan chapter per manga</string>
+    <string name="updates_group_chapters_count">%1$d chapter · %2$s</string>
+    <string name="banner_cloud_syncing">Menyinkronkan ke Cloud…</string>
+    <string name="banner_library_updating">Memperbarui perpustakaan…</string>
+    <string name="action_filter_cloud_sync">Tersinkron Cloud</string>
+    <string name="pref_auto_detect_webtoon">Deteksi webtoon otomatis</string>
+    <string name="pref_auto_detect_webtoon_summary">Otomatis beralih ke Strip Panjang saat halaman webtoon tinggi terdeteksi</string>
+    <string name="reader_auto_webtoon_toast">Webtoon terdeteksi — beralih ke Strip Panjang</string>
+    <string name="pref_preload_page_count">Jumlah preload halaman</string>
+    <string name="pref_preload_page_count_value">%1$d halaman</string>
 </resources>

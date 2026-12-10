@@ -19,6 +19,7 @@ import eu.kanade.presentation.components.TabbedDialog
 import eu.kanade.presentation.components.TabbedDialogPaddings
 import eu.kanade.tachiyomi.ui.library.LibrarySettingsViewModel
 import eu.kanade.tachiyomi.util.system.isReleaseBuildType
+import mihon.app.di.appGraph
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.rounded.Refresh
 import tachiyomi.core.common.preference.TriState
@@ -122,6 +123,17 @@ private fun ColumnScope.FilterPage(
             label = stringResource(MR.strings.action_filter_interval_custom),
             state = filterIntervalCustom,
             onClick = { viewModel.toggleFilter(LibraryPreferences::filterIntervalCustom) },
+        )
+    }
+
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val syncStatus by context.appGraph.syncCoordinator.status.collectAsState()
+    if (syncStatus.isConnected) {
+        val filterCloudSync by viewModel.libraryPreferences.filterCloudSync.collectAsState()
+        TriStateItem(
+            label = androidx.compose.ui.res.stringResource(mihon.i18n.fork.R.string.action_filter_cloud_sync),
+            state = filterCloudSync,
+            onClick = { viewModel.toggleFilter(LibraryPreferences::filterCloudSync) },
         )
     }
 
