@@ -206,6 +206,9 @@ fun TrackInfoDialogHomeScreen(
         },
         onCopyLink = { context.copyTrackerLink(it) },
         onTogglePrivate = viewModel::togglePrivate,
+        headerContent = {
+            mihon.feature.sync.CloudSyncTrackCard(mangaId = mangaId)
+        },
     )
 }
 

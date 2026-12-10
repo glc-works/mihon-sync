@@ -295,6 +295,11 @@ private fun MangaScreenSmallImpl(
                 if (!isFirstItemVisible || isFirstItemScrolled) 1f else 0f,
                 label = "Top Bar Background",
             )
+            val syncAction = mihon.feature.sync.rememberMangaSyncToolbarAction(
+                mangaId = state.manga.id,
+                chapterRevisionKey = state.chapters.count { it.chapter.read },
+                trackingCount = state.trackingCount,
+            )
             MangaToolbar(
                 title = state.manga.title,
                 hasFilters = state.filterActive,
@@ -307,6 +312,7 @@ private fun MangaScreenSmallImpl(
                 onClickRefresh = onRefresh,
                 onClickMigrate = onMigrateClicked,
                 onClickEditNotes = onEditNotesClicked,
+                syncAction = syncAction,
                 actionModeCounter = state.selectedChapters.size,
                 onCancelActionMode = { onAllChapterSelected(false) },
                 onSelectAll = { onAllChapterSelected(true) },
@@ -390,25 +396,18 @@ private fun MangaScreenSmallImpl(
                         key = MangaScreenItem.ACTION_ROW,
                         contentType = MangaScreenItem.ACTION_ROW,
                     ) {
-                        Column {
-                            MangaActionRow(
-                                favorite = state.manga.favorite,
-                                trackingCount = state.trackingCount,
-                                nextUpdate = nextUpdate,
-                                isUserIntervalMode = state.manga.fetchInterval < 0,
-                                onAddToLibraryClicked = onAddToLibraryClicked,
-                                onWebViewClicked = onWebViewClicked,
-                                onWebViewLongClicked = onWebViewLongClicked,
-                                onTrackingClicked = onTrackingClicked,
-                                onEditIntervalClicked = onEditIntervalClicked,
-                                onEditCategory = onEditCategoryClicked,
-                            )
-                            mihon.feature.sync.MangaSyncStatusStrip(
-                                mangaId = state.manga.id,
-                                chapterRevisionKey = state.chapters.count { it.chapter.read },
-                                trackingCount = state.trackingCount,
-                            )
-                        }
+                        MangaActionRow(
+                            favorite = state.manga.favorite,
+                            trackingCount = state.trackingCount,
+                            nextUpdate = nextUpdate,
+                            isUserIntervalMode = state.manga.fetchInterval < 0,
+                            onAddToLibraryClicked = onAddToLibraryClicked,
+                            onWebViewClicked = onWebViewClicked,
+                            onWebViewLongClicked = onWebViewLongClicked,
+                            onTrackingClicked = onTrackingClicked,
+                            onEditIntervalClicked = onEditIntervalClicked,
+                            onEditCategory = onEditCategoryClicked,
+                        )
                     }
 
                     item(
@@ -529,6 +528,11 @@ fun MangaScreenLargeImpl(
 
     Scaffold(
         topBar = {
+            val syncAction = mihon.feature.sync.rememberMangaSyncToolbarAction(
+                mangaId = state.manga.id,
+                chapterRevisionKey = state.chapters.count { it.chapter.read },
+                trackingCount = state.trackingCount,
+            )
             MangaToolbar(
                 modifier = Modifier.onSizeChanged { topBarHeight = it.height },
                 title = state.manga.title,
@@ -542,6 +546,7 @@ fun MangaScreenLargeImpl(
                 onClickRefresh = onRefresh,
                 onClickMigrate = onMigrateClicked,
                 onClickEditNotes = onEditNotesClicked,
+                syncAction = syncAction,
                 onCancelActionMode = { onAllChapterSelected(false) },
                 actionModeCounter = state.selectedChapters.size,
                 onSelectAll = { onAllChapterSelected(true) },
@@ -629,11 +634,6 @@ fun MangaScreenLargeImpl(
                             onTrackingClicked = onTrackingClicked,
                             onEditIntervalClicked = onEditIntervalClicked,
                             onEditCategory = onEditCategoryClicked,
-                        )
-                        mihon.feature.sync.MangaSyncStatusStrip(
-                            mangaId = state.manga.id,
-                            chapterRevisionKey = state.chapters.count { it.chapter.read },
-                            trackingCount = state.trackingCount,
                         )
                         ExpandableMangaDescription(
                             defaultExpandState = true,

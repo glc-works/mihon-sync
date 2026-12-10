@@ -1,6 +1,7 @@
 package mihon.feature.sync
 
 import android.widget.Toast
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -28,6 +29,7 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
@@ -60,9 +62,12 @@ import mihon.app.di.appGraph
 import mihon.core.navigation.LocalNavigator
 import mihon.core.navigation.MangaRoute
 import mihon.icons.materialsymbols.MaterialSymbols
+import mihon.icons.materialsymbols.rounded.CloudOff
 import mihon.icons.materialsymbols.rounded.Refresh
 import mihon.icons.materialsymbols.rounded.Sync
+import mihon.icons.materialsymbols.roundedfilled.Warning
 import tachiyomi.presentation.core.components.material.Scaffold
+import tachiyomi.presentation.core.theme.active
 import java.text.DateFormat
 import java.util.Date
 import kotlin.math.floor
@@ -514,16 +519,15 @@ private fun MangaSyncAuditCard(
 }
 
 /**
- * Compact per-manga Cloud + External Tracker verification strip rendered on Manga Detail.
- * Only shown when Cloud Sync is connected or the manga has at least one linked external tracker.
+ * Provides a native [AppBar.Action] icon placed next to Download on [MangaToolbar] and hosts
+ * the on-demand [MangaSyncVerificationDialog] when tapped.
  */
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun MangaSyncStatusStrip(
+fun rememberMangaSyncToolbarAction(
     mangaId: Long,
     chapterRevisionKey: Any?,
     trackingCount: Int,
-) {
+): AppBar.Action? {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val verificationService = remember { context.appGraph.mangaSyncVerificationService }
@@ -549,31 +553,8 @@ fun MangaSyncStatusStrip(
         }
     }
 
-    val item = auditItem ?: return
-    if (item.cloudState == CloudMangaSyncState.OFFLINE && item.trackerItems.isEmpty()) return
-
-    Surface(
-        shape = RoundedCornerShape(12.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 4.dp)
-            .clip(RoundedCornerShape(12.dp))
-            .clickable { showDialog = true },
-    ) {
-        FlowRow(
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            if (item.cloudState != CloudMangaSyncState.OFFLINE) {
-                CloudStateBadge(item = item)
-            }
-            item.trackerItems.forEach { tr ->
-                TrackerStateBadge(tr = tr)
-            }
-        }
-    }
+    val item = auditItem ?: return null
+    if (item.cloudState == CloudMangaSyncState.OFFLINE && item.trackerItems.isEmpty()) return null
 
     if (showDialog) {
         MangaSyncVerificationDialog(
@@ -625,6 +606,226 @@ fun MangaSyncStatusStrip(
                 }
             },
         )
+    }
+
+    val icon = when {
+        item.cloudState == CloudMangaSyncState.NOT_SYNCED -> MaterialSymbols.Rounded.CloudOff
+        item.hasTrackerBehind || item.hasTrackerAhead -> MaterialSymbols.RoundedFilled.Warning
+        else -> MaterialSymbols.Rounded.Sync
+    }
+    val tint = when {
+        item.cloudState == CloudMangaSyncState.NOT_SYNCED || item.hasTrackerBehind ->
+            MaterialTheme.colorScheme.error
+        item.cloudState == CloudMangaSyncState.PENDING_UPLOAD || item.hasTrackerPending || item.hasTrackerAhead ->
+            MaterialTheme.colorScheme.active
+        else -> LocalContentColor.current
+    }
+
+    return AppBar.Action(
+        title = stringResource(ForkR.string.sync_verify_dialog_title),
+        icon = icon,
+        iconTint = tint,
+        onClick = { showDialog = true },
+    )
+}
+
+/**
+ * Native Cloud Sync card rendered at the top of the Tracking sheet alongside external trackers.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun CloudSyncTrackCard(
+    mangaId: Long,
+) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val verificationService = remember { context.appGraph.mangaSyncVerificationService }
+    val syncStatus by context.appGraph.syncCoordinator.status.collectAsState()
+
+    var auditItem by remember(mangaId) { mutableStateOf<MangaSyncAuditItem?>(null) }
+    var isWorking by remember { mutableStateOf(false) }
+    var refreshTick by remember { mutableIntStateOf(0) }
+
+    LaunchedEffect(
+        mangaId,
+        syncStatus.backend,
+        syncStatus.lastSyncAtMs,
+        syncStatus.pendingOutboxCount,
+        refreshTick,
+    ) {
+        if (syncStatus.isConnected) {
+            auditItem = verificationService.auditManga(mangaId)
+        } else {
+            auditItem = null
+        }
+    }
+
+    val item = auditItem ?: return
+    if (item.cloudState == CloudMangaSyncState.OFFLINE) return
+
+    val maxAhead = item.trackerItems
+        .filter { it.state == TrackerMatchState.TRACKER_AHEAD }
+        .maxOfOrNull { it.remoteChapter }
+
+    Surface(
+        shape = RoundedCornerShape(16.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(42.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(MaterialTheme.colorScheme.primaryContainer),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = MaterialSymbols.Rounded.Sync,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                        modifier = Modifier.size(22.dp),
+                    )
+                }
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
+                    Text(
+                        text = stringResource(ForkR.string.pref_category_sync),
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                    val chapterText = if (item.localMaxReadChapter > 0.0) {
+                        stringResource(
+                            ForkR.string.sync_verify_local_chapter,
+                            formatChapterNumber(item.localMaxReadChapter),
+                        )
+                    } else {
+                        stringResource(ForkR.string.sync_verify_local_unread)
+                    }
+                    val subtitle = item.cloudLastSyncedAtMs?.let { ts ->
+                        val formatted = DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT)
+                            .format(Date(ts))
+                        "$chapterText · $formatted"
+                    } ?: chapterText
+                    Text(
+                        text = subtitle,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                CloudStateBadge(item = item)
+            }
+
+            if (item.trackerItems.isNotEmpty()) {
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    item.trackerItems.forEach { tr ->
+                        TrackerStateBadge(tr = tr)
+                    }
+                }
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+            ) {
+                if (maxAhead != null) {
+                    OutlinedButton(
+                        enabled = !isWorking,
+                        onClick = {
+                            scope.launch {
+                                isWorking = true
+                                try {
+                                    val marked = verificationService.pullFromTrackerToLocal(mangaId, maxAhead)
+                                    Toast.makeText(
+                                        context,
+                                        context.getString(ForkR.string.sync_verify_pull_toast, marked),
+                                        Toast.LENGTH_SHORT,
+                                    ).show()
+                                    refreshTick++
+                                } finally {
+                                    isWorking = false
+                                }
+                            }
+                        },
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                    ) {
+                        Text(
+                            text = stringResource(
+                                ForkR.string.sync_verify_action_pull_tracker,
+                                formatChapterNumber(maxAhead),
+                            ),
+                            style = MaterialTheme.typography.labelMedium,
+                        )
+                    }
+                }
+                if (item.hasTrackerBehind) {
+                    FilledTonalButton(
+                        enabled = !isWorking,
+                        onClick = {
+                            scope.launch {
+                                isWorking = true
+                                try {
+                                    val count = verificationService.pushBehindTrackersForManga(mangaId)
+                                    if (count > 0) {
+                                        Toast.makeText(
+                                            context,
+                                            context.getString(ForkR.string.sync_verify_push_toast, count),
+                                            Toast.LENGTH_SHORT,
+                                        ).show()
+                                    }
+                                    refreshTick++
+                                } finally {
+                                    isWorking = false
+                                }
+                            }
+                        },
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                    ) {
+                        Text(
+                            text = stringResource(ForkR.string.sync_verify_action_push_tracker),
+                            style = MaterialTheme.typography.labelMedium,
+                        )
+                    }
+                }
+                FilledTonalButton(
+                    enabled = !isWorking,
+                    onClick = {
+                        scope.launch {
+                            isWorking = true
+                            try {
+                                verificationService.syncMangaToCloud(mangaId)
+                                refreshTick++
+                            } finally {
+                                isWorking = false
+                            }
+                        }
+                    },
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                ) {
+                    Text(
+                        text = stringResource(ForkR.string.sync_verify_action_sync_cloud),
+                        style = MaterialTheme.typography.labelMedium,
+                    )
+                }
+            }
+        }
     }
 }
 
