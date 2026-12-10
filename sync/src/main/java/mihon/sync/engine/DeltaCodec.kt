@@ -172,6 +172,16 @@ object DeltaCodec {
                     latestByKey.remove("track:${op.manga?.key()}|$trackerId")
                     latestByKey["track_del:${op.manga?.key()}|$trackerId"] = op
                 }
+                SyncOpType.PORTABLE_REPO_UPSERT -> {
+                    val url = op.portableRepoUrl?.takeIf { it.isNotBlank() } ?: continue
+                    latestByKey.remove("portable_repo_del:$url")
+                    latestByKey["portable_repo:$url"] = op
+                }
+                SyncOpType.PORTABLE_REPO_DELETE -> {
+                    val url = op.portableRepoUrl?.takeIf { it.isNotBlank() } ?: continue
+                    latestByKey.remove("portable_repo:$url")
+                    latestByKey["portable_repo_del:$url"] = op
+                }
             }
         }
         return latestByKey.values.sortedWith(compareBy<SyncOperation> { it.seq }.thenBy { it.timestamp })

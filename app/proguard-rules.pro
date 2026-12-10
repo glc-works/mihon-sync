@@ -163,3 +163,4 @@
 -keep class mihon.feature.search.** { *; }
 -keep class mihon.feature.manga.** { *; }
 -keep class mihon.feature.sync.** { *; }
+-keep class mihon.feature.social.** { *; }

@@ -48,6 +48,7 @@ class SyncApplier(
     private val categoryRepository: CategoryRepositoryImpl,
     private val extensionStoreRepository: ExtensionStoreRepositoryImpl,
     private val trackRepository: TrackRepositoryImpl,
+    private val portableRepoSyncBridgeHolder: PortableRepoSyncBridgeHolder = PortableRepoSyncBridgeHolder(),
 ) {
     private class ApplyCache {
         val mangaByKey = hashMapOf<String, Manga>()
@@ -146,6 +147,8 @@ class SyncApplier(
             SyncOpType.WORK_SPLIT -> applyWorkMergeOrSplit(op, "work_split")
             SyncOpType.TRACK_UPSERT -> applyTrackUpsert(op, cache)
             SyncOpType.TRACK_DELETE -> applyTrackDelete(op, cache)
+            SyncOpType.PORTABLE_REPO_UPSERT -> applyPortableRepoUpsert(op)
+            SyncOpType.PORTABLE_REPO_DELETE -> applyPortableRepoDelete(op)
         }
     }
 
@@ -390,6 +393,25 @@ class SyncApplier(
         val url = op.extensionStoreUrl?.takeIf { it.isNotBlank() } ?: return
         syncDb.recordTombstone(url, TombstoneKind.EXTENSION_STORE_DELETED, op.timestamp)
         extensionStoreRepository.remove(url)
+    }
+
+    private suspend fun applyPortableRepoUpsert(op: SyncOperation) {
+        val url = op.portableRepoUrl?.takeIf { it.isNotBlank() } ?: return
+        val deletedAt = syncDb.getTombstone(url, TombstoneKind.PORTABLE_REPO_DELETED)
+        if (deletedAt != null && op.timestamp <= deletedAt) return
+        portableRepoSyncBridgeHolder.get()?.onRemoteRepoUpserted(
+            SyncedPortableRepo(
+                indexUrl = url,
+                name = op.portableRepoName ?: url,
+                signingKeyHex = op.portableRepoSigningKey,
+            ),
+        )
+    }
+
+    private suspend fun applyPortableRepoDelete(op: SyncOperation) {
+        val url = op.portableRepoUrl?.takeIf { it.isNotBlank() } ?: return
+        syncDb.recordTombstone(url, TombstoneKind.PORTABLE_REPO_DELETED, op.timestamp)
+        portableRepoSyncBridgeHolder.get()?.onRemoteRepoDeleted(url)
     }
 
     /**

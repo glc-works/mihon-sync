@@ -1,0 +1,34 @@
+package mihon.sync.engine
+
+import dev.zacsweers.metro.AppScope
+import dev.zacsweers.metro.Inject
+import dev.zacsweers.metro.SingleIn
+
+data class SyncedPortableRepo(
+    val indexUrl: String,
+    val name: String,
+    val signingKeyHex: String? = null,
+)
+
+/**
+ * Decoupled bridge allowing `:sync` to snapshot and restore profile-scoped Portable & Aidoku
+ * plugin repositories without depending directly on `:app`.
+ */
+interface PortableRepoSyncBridge {
+    suspend fun listReposForActiveProfile(): List<SyncedPortableRepo>
+    suspend fun onRemoteRepoUpserted(repo: SyncedPortableRepo)
+    suspend fun onRemoteRepoDeleted(indexUrl: String)
+}
+
+@Inject
+@SingleIn(AppScope::class)
+class PortableRepoSyncBridgeHolder {
+    @Volatile
+    private var bridge: PortableRepoSyncBridge? = null
+
+    fun register(bridge: PortableRepoSyncBridge) {
+        this.bridge = bridge
+    }
+
+    fun get(): PortableRepoSyncBridge? = bridge
+}

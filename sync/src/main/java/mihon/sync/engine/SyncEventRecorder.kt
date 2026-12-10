@@ -448,6 +448,51 @@ class SyncEventRecorder(
         _outboxChanged.tryEmit(Unit)
     }
 
+    fun recordPortableRepoUpsert(indexUrl: String, name: String, signingKeyHex: String?) {
+        if (!isEnabled() || !preferences.syncPortableRepos.get()) return
+        val cleanUrl = indexUrl.trim()
+        if (cleanUrl.isEmpty()) return
+        scope.launch {
+            if (SyncApplyContext.isSuppressed()) return@launch
+            val now = nowMs()
+            val op = SyncOperation(
+                opId = nextOpId(),
+                deviceId = preferences.deviceId(),
+                timestamp = now,
+                type = SyncOpType.PORTABLE_REPO_UPSERT,
+                portableRepoUrl = cleanUrl,
+                portableRepoName = name,
+                portableRepoSigningKey = signingKeyHex,
+            )
+            val key = "portable_repo:$cleanUrl"
+            syncDb.recordEntityClock(key, now)
+            syncDb.enqueueOutbox(entityKey = key, operation = op)
+            _outboxChanged.tryEmit(Unit)
+        }
+    }
+
+    fun recordPortableRepoDelete(indexUrl: String) {
+        if (!isEnabled() || !preferences.syncPortableRepos.get()) return
+        val cleanUrl = indexUrl.trim()
+        if (cleanUrl.isEmpty()) return
+        scope.launch {
+            if (SyncApplyContext.isSuppressed()) return@launch
+            val now = nowMs()
+            syncDb.recordTombstone(cleanUrl, TombstoneKind.PORTABLE_REPO_DELETED, now)
+            val op = SyncOperation(
+                opId = nextOpId(),
+                deviceId = preferences.deviceId(),
+                timestamp = now,
+                type = SyncOpType.PORTABLE_REPO_DELETE,
+                portableRepoUrl = cleanUrl,
+            )
+            val key = "portable_repo_del:$cleanUrl"
+            syncDb.recordEntityClock(key, now)
+            syncDb.enqueueOutbox(entityKey = key, operation = op)
+            _outboxChanged.tryEmit(Unit)
+        }
+    }
+
     suspend fun flushPending() {
         val drained = debounceMutex.withLock {
             val copy = pendingChapterOps.entries.map { it.key to it.value }

@@ -28,6 +28,8 @@ enum class SyncOpType {
     WORK_SPLIT,
     TRACK_UPSERT,
     TRACK_DELETE,
+    PORTABLE_REPO_UPSERT,
+    PORTABLE_REPO_DELETE,
 }
 
 @Serializable
@@ -149,6 +151,9 @@ data class SyncOperation(
     val sourceWorkId: String? = null,
     val track: SyncTrackData? = null,
     val trackerId: Long? = null,
+    val portableRepoUrl: String? = null,
+    val portableRepoName: String? = null,
+    val portableRepoSigningKey: String? = null,
 )
 
 @Serializable
@@ -207,4 +212,5 @@ enum class TombstoneKind(val wireName: String) {
     CATEGORY_DELETED("category_deleted"),
     EXTENSION_STORE_DELETED("extension_store_deleted"),
     TRACK_DELETED("track_deleted"),
+    PORTABLE_REPO_DELETED("portable_repo_deleted"),
 }
