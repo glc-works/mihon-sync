@@ -170,6 +170,9 @@ class GlcOidcAuthClient(
                         preferences.accountLabel.set(displayLabel)
                         preferences.backendType.set(SyncBackendType.GLC_DRIVE)
                         credentialStore.putSecret(SyncCredentialStore.KEY_WEBDAV_PASSWORD, paired.token)
+                        if (accessToken.isNotBlank()) {
+                            credentialStore.putSecret(SyncCredentialStore.KEY_OIDC_ACCESS_TOKEN, accessToken)
+                        }
                         if (!refreshToken.isNullOrBlank()) {
                             credentialStore.putSecret(SyncCredentialStore.KEY_OIDC_REFRESH_TOKEN, refreshToken)
                         }
@@ -219,7 +222,53 @@ class GlcOidcAuthClient(
         }
     }
 
+    /**
+     * Returns a short-lived GLC OIDC access token suitable for `msync-cloud` Bearer JWT auth.
+     * Uses refresh token rotation when [forceRefresh] is true or no access token is cached.
+     */
+    suspend fun obtainFreshAccessToken(forceRefresh: Boolean = false): String? = withContext(Dispatchers.IO) {
+        if (!forceRefresh) {
+            credentialStore.getSecret(SyncCredentialStore.KEY_OIDC_ACCESS_TOKEN)
+                ?.takeIf { it.isNotBlank() }
+                ?.let { return@withContext it }
+        }
+        val refreshToken = credentialStore.getSecret(SyncCredentialStore.KEY_OIDC_REFRESH_TOKEN)
+            ?.takeIf { it.isNotBlank() }
+            ?: return@withContext null
+
+        val issuer = SyncPreferences.DEFAULT_GLC_ISSUER.trim().trimEnd('/')
+        val clientId = SyncPreferences.DEFAULT_GLC_CLIENT_ID.trim()
+        if (issuer.isEmpty() || clientId.isEmpty()) return@withContext null
+
+        val form = FormBody.Builder()
+            .add("grant_type", "refresh_token")
+            .add("client_id", clientId)
+            .add("refresh_token", refreshToken)
+            .build()
+
+        val request = Request.Builder()
+            .url("$issuer/oauth/token")
+            .header("Accept", "application/json")
+            .post(form)
+            .build()
+
+        runCatching {
+            httpClient.newCall(request).execute().use { response ->
+                if (!response.isSuccessful) return@runCatching null
+                val parsed = json.decodeFromString(OidcTokenResponse.serializer(), response.body.string())
+                if (parsed.accessToken.isNotBlank()) {
+                    credentialStore.putSecret(SyncCredentialStore.KEY_OIDC_ACCESS_TOKEN, parsed.accessToken)
+                }
+                if (!parsed.refreshToken.isNullOrBlank()) {
+                    credentialStore.putSecret(SyncCredentialStore.KEY_OIDC_REFRESH_TOKEN, parsed.refreshToken)
+                }
+                parsed.accessToken.takeIf { it.isNotBlank() }
+            }
+        }.getOrNull()
+    }
+
     suspend fun revokeCurrentDevice() = withContext(Dispatchers.IO) {
+        credentialStore.remove(SyncCredentialStore.KEY_OIDC_ACCESS_TOKEN)
         val token = credentialStore.getSecret(SyncCredentialStore.KEY_WEBDAV_PASSWORD) ?: return@withContext
         val panelUrl = SyncPreferences.DEFAULT_GLC_PANEL_URL.trim().trimEnd('/')
         val request = Request.Builder()

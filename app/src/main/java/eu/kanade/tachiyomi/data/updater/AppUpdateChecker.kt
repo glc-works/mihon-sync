@@ -13,6 +13,9 @@ import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
 import logcat.LogPriority
 import okhttp3.Request
 import tachiyomi.core.common.util.system.logcat
@@ -36,41 +39,104 @@ class AppUpdateChecker(
             GITHUB_REPO,
             forceCheck,
         )
-        val isNoGmsStable = !args.isNightly && !args.isFoss && !BuildConfig.TELEMETRY_INCLUDED
+        val isCleanBuild = BuildConfig.BUILD_TYPE.equals("clean", ignoreCase = true)
+        val isNoGmsStable = !args.isNightly && !args.isFoss && !isCleanBuild && !BuildConfig.TELEMETRY_INCLUDED
+        val supportedAbis = Build.SUPPORTED_ABIS.toList()
         return withContext(Dispatchers.IO) {
             val result = checkWithFallback(
                 primaryCheck = {
-                    withTimeoutOrNull(UPDATE_CHECK_TIMEOUT_MS) {
-                        getApplicationRelease.await(args)
-                    } ?: throw SocketTimeoutException("GitHub API update check timed out")
-                },
-                fallbackCheck = if (!args.isNightly && !args.isFoss) {
-                    {
-                        withTimeout(UPDATE_CHECK_TIMEOUT_MS) {
-                            checkLatestViaWebRedirect(
-                                repository = args.repository,
-                                currentVersionName = args.versionName,
-                                supportedAbis = Build.SUPPORTED_ABIS.toList(),
-                                noGms = isNoGmsStable,
-                            )
-                        }
+                    withTimeout(UPDATE_CHECK_TIMEOUT_MS) {
+                        checkViaStaticFeed(
+                            repository = args.repository,
+                            isNightly = args.isNightly,
+                            currentCommitCount = args.commitCount,
+                            currentVersionName = args.versionName,
+                            supportedAbis = supportedAbis,
+                            noGms = isNoGmsStable,
+                            clean = isCleanBuild,
+                        )
                     }
-                } else {
-                    null
+                },
+                fallbackCheck = {
+                    checkWithFallback(
+                        primaryCheck = {
+                            withTimeoutOrNull(UPDATE_CHECK_TIMEOUT_MS) {
+                                getApplicationRelease.await(args)
+                            } ?: throw SocketTimeoutException("GitHub API update check timed out")
+                        },
+                        fallbackCheck = if (!args.isNightly && !args.isFoss) {
+                            {
+                                withTimeout(UPDATE_CHECK_TIMEOUT_MS) {
+                                    checkLatestViaWebRedirect(
+                                        repository = args.repository,
+                                        currentVersionName = args.versionName,
+                                        supportedAbis = supportedAbis,
+                                        noGms = isNoGmsStable,
+                                        clean = isCleanBuild,
+                                    )
+                                }
+                            }
+                        } else {
+                            null
+                        },
+                    )
                 },
             )
-            if (isNoGmsStable && result is GetApplicationRelease.Result.NewUpdate) {
-                val noGmsUrl = AppUpdateFallbackResolver.buildAssetDownloadUrl(
+            if ((isNoGmsStable || isCleanBuild) && result is GetApplicationRelease.Result.NewUpdate) {
+                val variantUrl = AppUpdateFallbackResolver.buildAssetDownloadUrl(
                     repository = args.repository,
                     tag = result.release.version,
-                    supportedAbis = Build.SUPPORTED_ABIS.toList(),
-                    noGms = true,
+                    supportedAbis = supportedAbis,
+                    noGms = isNoGmsStable,
+                    clean = isCleanBuild,
                 )
-                GetApplicationRelease.Result.NewUpdate(result.release.copy(downloadLink = noGmsUrl))
+                GetApplicationRelease.Result.NewUpdate(result.release.copy(downloadLink = variantUrl))
             } else {
                 result
             }
         }
+    }
+
+    private suspend fun checkViaStaticFeed(
+        repository: String,
+        isNightly: Boolean,
+        currentCommitCount: Int,
+        currentVersionName: String,
+        supportedAbis: List<String>,
+        noGms: Boolean = false,
+        clean: Boolean = false,
+    ): GetApplicationRelease.Result {
+        val feedFile = if (isNightly) "nightly.json" else "stable.json"
+        val feedUrl = "https://github.com/$repository/releases/download/update-feed/$feedFile"
+        val client = network.client.newBuilder()
+            .cache(null)
+            .connectTimeout(10, TimeUnit.SECONDS)
+            .readTimeout(10, TimeUnit.SECONDS)
+            .callTimeout(UPDATE_CHECK_TIMEOUT_MS, TimeUnit.MILLISECONDS)
+            .build()
+
+        val request = Request.Builder()
+            .url(feedUrl)
+            .header("Accept", "application/json")
+            .get()
+            .build()
+
+        val body = client.newCall(request).await().use { response ->
+            if (!response.isSuccessful) {
+                throw IllegalStateException("Static update feed returned HTTP ${response.code}")
+            }
+            response.body.string()
+        }
+        return AppUpdateStaticFeedParser.resolveFeedResult(
+            feedJson = body,
+            repository = repository,
+            isNightly = isNightly,
+            currentCommitCount = currentCommitCount,
+            currentVersionName = currentVersionName,
+            supportedAbis = supportedAbis,
+            noGms = noGms,
+            clean = clean,
+        )
     }
 
     private suspend fun checkLatestViaWebRedirect(
@@ -78,6 +144,7 @@ class AppUpdateChecker(
         currentVersionName: String,
         supportedAbis: List<String>,
         noGms: Boolean = false,
+        clean: Boolean = false,
     ): GetApplicationRelease.Result {
         val latestUrl = "https://github.com/$repository/releases/latest"
         // Use a dedicated short-timeout client with redirects disabled so GitHub's 302 Location header
@@ -115,6 +182,7 @@ class AppUpdateChecker(
             tag = tag,
             supportedAbis = supportedAbis,
             noGms = noGms,
+            clean = clean,
         )
         return GetApplicationRelease.Result.NewUpdate(
             Release(
@@ -146,7 +214,7 @@ class AppUpdateChecker(
             if (fallbackCheck == null) throw primaryError
 
             logcat(LogPriority.WARN, primaryError) {
-                "Primary GitHub API update check failed; trying web redirect fallback"
+                "Primary update check failed; trying fallback"
             }
 
             return try {
@@ -156,10 +224,96 @@ class AppUpdateChecker(
             } catch (e: CancellationException) {
                 throw e
             } catch (fallbackError: Exception) {
-                logcat(LogPriority.ERROR, fallbackError) { "Fallback web redirect update check also failed" }
+                logcat(LogPriority.ERROR, fallbackError) { "Fallback update check also failed" }
                 throw primaryError
             }
         }
+    }
+}
+
+@Serializable
+data class StaticUpdateFeedAsset(
+    val name: String,
+    @SerialName("browser_download_url") val browserDownloadUrl: String,
+)
+
+@Serializable
+data class StaticUpdateFeedPayload(
+    @SerialName("tag_name") val tagName: String,
+    val body: String = "",
+    @SerialName("html_url") val htmlUrl: String = "",
+    val assets: List<StaticUpdateFeedAsset> = emptyList(),
+)
+
+/**
+ * Pure JVM parser for the static `update-feed` release metadata (`stable.json` / `nightly.json`)
+ * published by `.github/workflows/sync-release.yml` and `sync-nightly.yml`.
+ */
+object AppUpdateStaticFeedParser {
+    private val json = Json { ignoreUnknownKeys = true }
+
+    fun resolveFeedResult(
+        feedJson: String,
+        repository: String,
+        isNightly: Boolean,
+        currentCommitCount: Int,
+        currentVersionName: String,
+        supportedAbis: List<String>,
+        noGms: Boolean = false,
+        clean: Boolean = false,
+    ): GetApplicationRelease.Result {
+        val feed = json.decodeFromString(StaticUpdateFeedPayload.serializer(), feedJson)
+        val tag = feed.tagName.trim()
+        if (tag.isEmpty()) {
+            throw IllegalStateException("Empty tag_name in static update feed")
+        }
+        val isNewer = if (isNightly) {
+            val remoteCommit = tag.removePrefix("r").toIntOrNull()
+                ?: throw IllegalStateException("Invalid nightly tag in static feed: $tag")
+            remoteCommit > currentCommitCount
+        } else {
+            AppUpdateFallbackResolver.isNewerStableVersion(tag, currentVersionName)
+        }
+        if (!isNewer) {
+            return GetApplicationRelease.Result.NoNewUpdate
+        }
+
+        val expectedSuffix = when {
+            clean -> if ("arm64-v8a" in supportedAbis) "clean_arm64-v8a.apk" else "clean_universal.apk"
+            noGms -> if ("arm64-v8a" in supportedAbis) "nogms_arm64-v8a.apk" else "nogms_universal.apk"
+            else -> {
+                val abi = supportedAbis.firstOrNull { it == "arm64-v8a" || it == "armeabi-v7a" } ?: "universal"
+                "-$abi.apk"
+            }
+        }
+        val downloadLink = feed.assets
+            .firstOrNull { asset ->
+                asset.name.endsWith(expectedSuffix) &&
+                    (clean || !asset.name.contains("clean_")) &&
+                    (noGms || !asset.name.contains("nogms_"))
+            }
+            ?.browserDownloadUrl
+            ?.takeIf { it.startsWith("https://") }
+            ?: AppUpdateFallbackResolver.buildAssetDownloadUrl(
+                repository = repository,
+                tag = tag,
+                supportedAbis = supportedAbis,
+                noGms = noGms,
+                clean = clean,
+            )
+
+        val releaseLink = feed.htmlUrl.trim()
+            .takeIf { it.startsWith("https://") }
+            ?: "https://github.com/$repository/releases/tag/$tag"
+
+        return GetApplicationRelease.Result.NewUpdate(
+            Release(
+                version = tag,
+                info = feed.body.trim(),
+                releaseLink = releaseLink,
+                downloadLink = downloadLink,
+            ),
+        )
     }
 }
 
@@ -203,7 +357,12 @@ object AppUpdateFallbackResolver {
         tag: String,
         supportedAbis: List<String>,
         noGms: Boolean = false,
+        clean: Boolean = false,
     ): String {
+        if (clean) {
+            val preferred = if ("arm64-v8a" in supportedAbis) "clean_arm64-v8a" else "clean_universal"
+            return "https://github.com/$repository/releases/download/$tag/mihon-sync-$tag-$preferred.apk"
+        }
         if (noGms) {
             val preferred = if ("arm64-v8a" in supportedAbis) "nogms_arm64-v8a" else "nogms_universal"
             return "https://github.com/$repository/releases/download/$tag/mihon-sync-$tag-$preferred.apk"

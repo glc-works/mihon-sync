@@ -7,9 +7,9 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -29,12 +29,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontStyle
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
 import mihon.app.di.appGraph
 import mihon.feature.migration.FallbackSourceResolver
 import mihon.feature.social.CloudComment
+import mihon.feature.social.CloudReview
 import mihon.feature.social.CloudWorkSummary
 import mihon.sync.model.CanonicalMetadataMapper
 import tachiyomi.domain.manga.model.Manga
@@ -88,7 +90,8 @@ fun MangaFallbackSourceBanner(
 
 /**
  * Opt-in Steam-style community section backed by `glc-works/msync-cloud`.
- * Renders nothing and makes zero network requests unless enabled in Cloud Sync settings.
+ * Renders nothing and makes zero network requests unless enabled in Cloud Sync settings,
+ * and strictly blocks Private Vault (NSFW) profiles from resolving or publishing titles.
  */
 @Composable
 fun MangaCommunitySection(
@@ -97,14 +100,18 @@ fun MangaCommunitySection(
 ) {
     val context = LocalContext.current
     val enabled by context.appGraph.syncPreferences.communityCatalogEnabled.collectAsState()
-    if (!enabled) return
+    val isVaultProfile = remember { context.appGraph.profileManager.activeProfile.isNsfwVault }
+    if (!enabled || isVaultProfile) return
 
     val client = remember { context.appGraph.msyncCloudClient }
     val scope = rememberCoroutineScope()
     var summary by remember(manga.id) { mutableStateOf<CloudWorkSummary?>(null) }
+    var reviews by remember(manga.id) { mutableStateOf<List<CloudReview>>(emptyList()) }
     var comments by remember(manga.id) { mutableStateOf<List<CloudComment>>(emptyList()) }
     var revealedSpoilers by remember(manga.id) { mutableStateOf(emptySet<String>()) }
     var commentDraft by remember(manga.id) { mutableStateOf("") }
+    var chapterInput by remember(manga.id) { mutableStateOf("") }
+    var chapterFilter by remember(manga.id) { mutableStateOf("") }
     var markSpoiler by remember(manga.id) { mutableStateOf(false) }
     var selectedStars by remember(manga.id) { mutableIntStateOf(0) }
     var isSubmitting by remember { mutableStateOf(false) }
@@ -119,8 +126,15 @@ fun MangaCommunitySection(
         summary = resolved
         selectedStars = resolved?.userRating ?: 0
         if (resolved != null) {
+            reviews = client.fetchReviews(resolved.workId)
             comments = client.fetchComments(resolved.workId)
         }
+    }
+
+    LaunchedEffect(summary?.workId, chapterFilter) {
+        val workId = summary?.workId ?: return@LaunchedEffect
+        val filterCh = chapterFilter.trim().toDoubleOrNull()
+        comments = client.fetchComments(workId, chapterNumber = filterCh)
     }
 
     val currentSummary = summary ?: return
@@ -189,6 +203,36 @@ fun MangaCommunitySection(
             }
         }
 
+        if (reviews.isNotEmpty()) {
+            Text(
+                text = stringResource(ForkR.string.community_reviews_title),
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            reviews.take(3).forEach { review ->
+                Surface(
+                    shape = MaterialTheme.shapes.small,
+                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Column(
+                        modifier = Modifier.padding(10.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        Text(
+                            text = "${review.authorHandle} · ${"★".repeat(review.stars.coerceIn(1, 5))}",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                        Text(
+                            text = review.review,
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                    }
+                }
+            }
+        }
+
         if (client.hasAuthToken()) {
             OutlinedTextField(
                 value = commentDraft,
@@ -200,8 +244,20 @@ fun MangaCommunitySection(
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
+                OutlinedTextField(
+                    value = chapterInput,
+                    onValueChange = { next ->
+                        if (next.length <= 8 && next.all { it.isDigit() || it == '.' }) {
+                            chapterInput = next
+                        }
+                    },
+                    placeholder = { Text(stringResource(ForkR.string.community_chapter_hint)) },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    modifier = Modifier.weight(1f),
+                )
                 FilterChip(
                     selected = markSpoiler,
                     onClick = { markSpoiler = !markSpoiler },
@@ -212,17 +268,20 @@ fun MangaCommunitySection(
                     onClick = {
                         val draft = commentDraft
                         val spoiler = markSpoiler
+                        val chapterNum = chapterInput.trim().toDoubleOrNull()
                         scope.launch {
                             isSubmitting = true
                             try {
                                 val posted = client.postComment(
                                     workId = currentSummary.workId,
                                     body = draft,
+                                    chapterNumber = chapterNum,
                                     isSpoiler = spoiler,
                                 )
                                 if (posted != null) {
                                     comments = listOf(posted) + comments
                                     commentDraft = ""
+                                    chapterInput = ""
                                     markSpoiler = false
                                 }
                             } finally {
@@ -242,7 +301,20 @@ fun MangaCommunitySection(
             )
         }
 
-        comments.take(5).forEach { comment ->
+        OutlinedTextField(
+            value = chapterFilter,
+            onValueChange = { next ->
+                if (next.length <= 8 && next.all { it.isDigit() || it == '.' }) {
+                    chapterFilter = next
+                }
+            },
+            placeholder = { Text(stringResource(ForkR.string.community_chapter_filter_hint)) },
+            singleLine = true,
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+            modifier = Modifier.fillMaxWidth(),
+        )
+
+        comments.take(8).forEach { comment ->
             val hidden = comment.isSpoiler && comment.id !in revealedSpoilers
             Surface(
                 shape = MaterialTheme.shapes.small,

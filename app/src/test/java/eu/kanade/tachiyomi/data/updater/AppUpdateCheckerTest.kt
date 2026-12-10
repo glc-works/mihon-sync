@@ -157,4 +157,91 @@ class AppUpdateCheckerTest {
         UiPreferences.sanitizeTimeFormatter(healthy, use24Hours = true, locale = Locale.forLanguageTag("id-ID"))
             .format(LocalTime.of(15, 41)) shouldBe "15.41"
     }
+
+    @Test
+    fun `AppUpdateStaticFeedParser resolves stable, noGms, clean, and nightly static feeds with changelog`() {
+        val stableFeed = """
+            {
+              "channel": "stable",
+              "tag_name": "v0.21.3-sync.30",
+              "body": "### What's New\n- Static update feed\n- Community reviews",
+              "html_url": "https://github.com/glc-works/mihon-sync/releases/tag/v0.21.3-sync.30",
+              "assets": [
+                {
+                  "name": "mihon-sync-v0.21.3-sync.30-arm64-v8a.apk",
+                  "browser_download_url": "https://github.com/glc-works/mihon-sync/releases/download/v0.21.3-sync.30/mihon-sync-v0.21.3-sync.30-arm64-v8a.apk"
+                },
+                {
+                  "name": "mihon-sync-v0.21.3-sync.30-nogms_arm64-v8a.apk",
+                  "browser_download_url": "https://github.com/glc-works/mihon-sync/releases/download/v0.21.3-sync.30/mihon-sync-v0.21.3-sync.30-nogms_arm64-v8a.apk"
+                },
+                {
+                  "name": "mihon-sync-v0.21.3-sync.30-clean_arm64-v8a.apk",
+                  "browser_download_url": "https://github.com/glc-works/mihon-sync/releases/download/v0.21.3-sync.30/mihon-sync-v0.21.3-sync.30-clean_arm64-v8a.apk"
+                }
+              ]
+            }
+        """.trimIndent()
+
+        val stableUpdate = AppUpdateStaticFeedParser.resolveFeedResult(
+            feedJson = stableFeed,
+            repository = "glc-works/mihon-sync",
+            isNightly = false,
+            currentCommitCount = 100,
+            currentVersionName = "0.21.3-sync.29",
+            supportedAbis = listOf("arm64-v8a"),
+        ) as GetApplicationRelease.Result.NewUpdate
+        stableUpdate.release.version shouldBe "v0.21.3-sync.30"
+        stableUpdate.release.info shouldBe "### What's New\n- Static update feed\n- Community reviews"
+        stableUpdate.release.downloadLink shouldBe
+            "https://github.com/glc-works/mihon-sync/releases/download/" +
+            "v0.21.3-sync.30/mihon-sync-v0.21.3-sync.30-arm64-v8a.apk"
+
+        val cleanUpdate = AppUpdateStaticFeedParser.resolveFeedResult(
+            feedJson = stableFeed,
+            repository = "glc-works/mihon-sync",
+            isNightly = false,
+            currentCommitCount = 100,
+            currentVersionName = "0.21.3-sync.29",
+            supportedAbis = listOf("arm64-v8a"),
+            clean = true,
+        ) as GetApplicationRelease.Result.NewUpdate
+        cleanUpdate.release.downloadLink shouldBe
+            "https://github.com/glc-works/mihon-sync/releases/download/" +
+            "v0.21.3-sync.30/mihon-sync-v0.21.3-sync.30-clean_arm64-v8a.apk"
+
+        val upToDate = AppUpdateStaticFeedParser.resolveFeedResult(
+            feedJson = stableFeed,
+            repository = "glc-works/mihon-sync",
+            isNightly = false,
+            currentCommitCount = 100,
+            currentVersionName = "0.21.3-sync.30",
+            supportedAbis = listOf("arm64-v8a"),
+        )
+        upToDate shouldBe GetApplicationRelease.Result.NoNewUpdate
+
+        val nightlyFeed = """
+            {
+              "channel": "nightly",
+              "tag_name": "r1234",
+              "body": "Nightly r1234",
+              "html_url": "https://github.com/glc-works/mihon-sync/releases/tag/r1234",
+              "assets": [
+                {
+                  "name": "mihon-sync-r1234-arm64-v8a.apk",
+                  "browser_download_url": "https://github.com/glc-works/mihon-sync/releases/download/r1234/mihon-sync-r1234-arm64-v8a.apk"
+                }
+              ]
+            }
+        """.trimIndent()
+        val nightlyUpdate = AppUpdateStaticFeedParser.resolveFeedResult(
+            feedJson = nightlyFeed,
+            repository = "glc-works/mihon-sync",
+            isNightly = true,
+            currentCommitCount = 1230,
+            currentVersionName = "0.21.3-sync.30",
+            supportedAbis = listOf("arm64-v8a"),
+        ) as GetApplicationRelease.Result.NewUpdate
+        nightlyUpdate.release.version shouldBe "r1234"
+    }
 }

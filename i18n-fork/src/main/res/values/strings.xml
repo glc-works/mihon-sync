@@ -318,6 +318,9 @@
     <string name="community_post_action">Post</string>
     <string name="community_mark_spoiler">Spoiler</string>
     <string name="community_signin_required">Sign in with GLC Cloud Sync to rate or comment</string>
+    <string name="community_reviews_title">Reader reviews</string>
+    <string name="community_chapter_hint">Ch. #</string>
+    <string name="community_chapter_filter_hint">Filter comments by chapter # (leave blank for all)</string>
     <string name="apk_to_portable_title">Migrate APK to Non-APK</string>
     <string name="apk_to_portable_banner_subtitle">Switch per-source APK extensions to Aidoku or Portable plugins without APK installs</string>
     <string name="apk_to_portable_no_repo_title">Add a non-APK plugin repo first</string>
