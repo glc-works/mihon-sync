@@ -345,4 +345,26 @@
     <string name="portable_pref_mirror_url_summary">Override the default site domain (https://…). Leave blank to use default (%1$s).</string>
     <string name="portable_pref_hide_locked_title">Hide locked / premium chapters</string>
     <string name="portable_pref_hide_locked_summary">Filter out chapters marked as locked, premium, or coin-only</string>
+    <string name="tracker_sync_group_title">Sync &amp; Auto-Track (Mihon Sync)</string>
+    <string name="tracker_sync_all_title">Sync all trackers now</string>
+    <string name="tracker_sync_in_progress">Syncing trackers…</string>
+    <string name="tracker_sync_none_logged_in">Sign in to a tracker below to enable 2-way sync</string>
+    <string name="tracker_sync_overview_summary">%1$d active · %2$d linked · %3$d queued · Aligns all trackers</string>
+    <string name="tracker_sync_auth_expired">Session expired (%1$s) — tap service below to sign in again</string>
+    <string name="tracker_sync_single_title">Sync %1$s now</string>
+    <string name="tracker_sync_single_summary">%1$d linked · %2$d queued · Pull, push &amp; align</string>
+    <string name="tracker_sync_single_expired">Session expired — sign in again</string>
+    <string name="tracker_sync_result_toast">Tracker sync done: %1$d pushed · %2$d pulled · %3$d aligned</string>
+    <string name="tracker_bulk_autotrack_title">Bulk Auto-Track library</string>
+    <string name="tracker_bulk_autotrack_entry_summary">Match untracked SFW library titles to a logged-in tracker in one tap</string>
+    <string name="tracker_bulk_autotrack_subtitle">Select a tracker to scan untracked titles in your active profile (Private Vault &amp; NSFW titles are excluded).</string>
+    <string name="tracker_bulk_autotrack_vault_blocked">Bulk Auto-Track is disabled in Private Vault profiles to protect your privacy.</string>
+    <string name="tracker_bulk_autotrack_no_login">Sign in to at least one tracker first.</string>
+    <string name="tracker_bulk_autotrack_scan_action">Scan library</string>
+    <string name="tracker_bulk_autotrack_scanning">Scanning %1$d / %2$d…</string>
+    <string name="tracker_bulk_autotrack_empty">No new high-confidence matches found.</string>
+    <string name="tracker_bulk_autotrack_found">Found %1$d matches (%2$d selected)</string>
+    <string name="tracker_bulk_autotrack_bind_action">Bind &amp; Sync (%1$d)</string>
+    <string name="tracker_bulk_autotrack_done">Bound &amp; synced %1$d titles to %2$s</string>
+    <string name="tracker_bulk_autotrack_close">Close</string>
 </resources>

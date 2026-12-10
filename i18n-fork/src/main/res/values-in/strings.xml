@@ -344,4 +344,26 @@
     <string name="portable_pref_mirror_url_summary">Ganti domain situs bawaan (https://…). Kosongkan untuk memakai bawaan (%1$s).</string>
     <string name="portable_pref_hide_locked_title">Sembunyikan chapter terkunci / premium</string>
     <string name="portable_pref_hide_locked_summary">Saring chapter yang bertanda terkunci, premium, atau berbayar koin</string>
+    <string name="tracker_sync_group_title">Sinkronisasi &amp; Auto-Track (Mihon Sync)</string>
+    <string name="tracker_sync_all_title">Sinkronkan semua tracker sekarang</string>
+    <string name="tracker_sync_in_progress">Menyinkronkan tracker…</string>
+    <string name="tracker_sync_none_logged_in">Masuk ke salah satu tracker di bawah untuk mengaktifkan sync 2 arah</string>
+    <string name="tracker_sync_overview_summary">%1$d aktif · %2$d terhubung · %3$d antrean · Samakan antar-tracker</string>
+    <string name="tracker_sync_auth_expired">Sesi kedaluwarsa (%1$s) — ketuk layanan di bawah untuk login ulang</string>
+    <string name="tracker_sync_single_title">Sinkronkan %1$s sekarang</string>
+    <string name="tracker_sync_single_summary">%1$d terhubung · %2$d antrean · Tarik, kirim &amp; selaraskan</string>
+    <string name="tracker_sync_single_expired">Sesi kedaluwarsa — silakan login ulang</string>
+    <string name="tracker_sync_result_toast">Sync tracker selesai: %1$d dikirim · %2$d ditarik · %3$d diselaraskan</string>
+    <string name="tracker_bulk_autotrack_title">Auto-Track Pustaka Massal</string>
+    <string name="tracker_bulk_autotrack_entry_summary">Cocokkan judul pustaka SFW yang belum di-track ke tracker aktif sekali klik</string>
+    <string name="tracker_bulk_autotrack_subtitle">Pilih tracker untuk memindai judul yang belum ditautkan di profil aktif (profil Private Vault &amp; judul NSFW otomatis dilewati).</string>
+    <string name="tracker_bulk_autotrack_vault_blocked">Auto-Track Massal dinonaktifkan di profil Private Vault untuk menjaga privasi.</string>
+    <string name="tracker_bulk_autotrack_no_login">Masuk ke minimal satu tracker terlebih dahulu.</string>
+    <string name="tracker_bulk_autotrack_scan_action">Pindai pustaka</string>
+    <string name="tracker_bulk_autotrack_scanning">Memindai %1$d / %2$d…</string>
+    <string name="tracker_bulk_autotrack_empty">Tidak ada kecocokan baru yang ditemukan.</string>
+    <string name="tracker_bulk_autotrack_found">Ditemukan %1$d kecocokan (%2$d dipilih)</string>
+    <string name="tracker_bulk_autotrack_bind_action">Tautkan &amp; Sync (%1$d)</string>
+    <string name="tracker_bulk_autotrack_done">%1$d judul ditautkan &amp; disinkronkan ke %2$s</string>
+    <string name="tracker_bulk_autotrack_close">Tutup</string>
 </resources>

@@ -9,6 +9,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import logcat.LogPriority
+import mihon.app.di.appGraph
 import tachiyomi.core.common.util.system.logcat
 
 class TrackLoginActivity : BaseOAuthLoginActivity() {
@@ -28,15 +29,43 @@ class TrackLoginActivity : BaseOAuthLoginActivity() {
             .orEmpty()
 
         lifecycleScope.launch {
-            when (uri.host) {
-                "anilist-auth" -> handleAniList(data["access_token"])
-                "comick-auth" -> handleComick(data["code"], data["state"])
-                "bangumi-auth" -> handleBangumi(data["code"])
-                "mangabaka-auth" -> handleMangaBaka(data["code"], data["state"])
-                "myanimelist-auth" -> handleMyAnimeList(data["code"])
-                "shikimori-auth" -> handleShikimori(data["code"])
-                "hikka-auth" -> handleHikka(data["reference"])
+            val loggedInTracker = when (uri.host) {
+                "anilist-auth" -> {
+                    handleAniList(data["access_token"])
+                    trackerManager.aniList
+                }
+                "comick-auth" -> {
+                    handleComick(data["code"], data["state"])
+                    trackerManager.comick
+                }
+                "bangumi-auth" -> {
+                    handleBangumi(data["code"])
+                    trackerManager.bangumi
+                }
+                "mangabaka-auth" -> {
+                    handleMangaBaka(data["code"], data["state"])
+                    trackerManager.mangaBaka
+                }
+                "myanimelist-auth" -> {
+                    handleMyAnimeList(data["code"])
+                    trackerManager.myAnimeList
+                }
+                "shikimori-auth" -> {
+                    handleShikimori(data["code"])
+                    trackerManager.shikimori
+                }
+                "hikka-auth" -> {
+                    handleHikka(data["reference"])
+                    trackerManager.hikka
+                }
+                else -> null
             }
+            // FORK -->
+            if (loggedInTracker != null && loggedInTracker.isLoggedIn) {
+                applicationContext.appGraph.trackerAutoSyncService
+                    .onTrackerLoggedIn(loggedInTracker)
+            }
+            // <-- FORK
             returnToSettings()
         }
     }
