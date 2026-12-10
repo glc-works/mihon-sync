@@ -52,6 +52,8 @@ class PortablePluginManager(
     private val preferenceStore: PreferenceStore,
     private val profileManager: ProfileManager,
     private val networkHelper: NetworkHelper,
+    private val portableRepoSyncBridgeHolder: mihon.sync.engine.PortableRepoSyncBridgeHolder,
+    private val syncEventRecorder: mihon.sync.engine.SyncEventRecorder,
 ) {
     private val storeLock = Any()
 
@@ -78,6 +80,39 @@ class PortablePluginManager(
     }
 
     init {
+        portableRepoSyncBridgeHolder.register(
+            object : mihon.sync.engine.PortableRepoSyncBridge {
+                override suspend fun listReposForActiveProfile(): List<mihon.sync.engine.SyncedPortableRepo> {
+                    val active = profileManager.activeProfile
+                    val store = synchronized(storeLock) { readProfileStore(active.profileId) }
+                    return store.repos.map { repo ->
+                        mihon.sync.engine.SyncedPortableRepo(
+                            indexUrl = repo.indexUrl,
+                            name = repo.name,
+                            signingKeyHex = repo.signingKeyHex.takeIf { it.isNotBlank() },
+                        )
+                    }
+                }
+
+                override suspend fun onRemoteRepoUpserted(repo: mihon.sync.engine.SyncedPortableRepo) {
+                    val active = profileManager.activeProfile
+                    val exists = synchronized(storeLock) {
+                        readProfileStore(active.profileId).repos.any { it.indexUrl == repo.indexUrl }
+                    }
+                    if (!exists) {
+                        addAndVerifyRepo(
+                            indexUrl = repo.indexUrl,
+                            expectedSigningKeyHex = repo.signingKeyHex,
+                            recordSyncEvent = false,
+                        )
+                    }
+                }
+
+                override suspend fun onRemoteRepoDeleted(indexUrl: String) {
+                    removeRepo(indexUrl = indexUrl, recordSyncEvent = false)
+                }
+            },
+        )
         scope.launch {
             profileManager.state.collectLatest {
                 _state.value = loadUiStateForActiveProfile()
@@ -123,6 +158,7 @@ class PortablePluginManager(
         indexUrl: String,
         expectedSigningKeyHex: String? = null,
         httpClient: OkHttpClient = networkHelper.client,
+        recordSyncEvent: Boolean = true,
     ): Result<SavedPortableRepo> {
         val cleanUrl = indexUrl.trim()
         val active = profileManager.activeProfile
@@ -143,6 +179,13 @@ class PortablePluginManager(
                 val current = readProfileStore(active.profileId)
                 val nextRepos = listOf(saved) + current.repos.filterNot { it.indexUrl == saved.indexUrl }
                 writeProfileStore(active.profileId, current.copy(repos = nextRepos))
+            }
+            if (recordSyncEvent) {
+                syncEventRecorder.recordPortableRepoUpsert(
+                    indexUrl = saved.indexUrl,
+                    name = saved.name,
+                    signingKeyHex = saved.signingKeyHex.takeIf { it.isNotBlank() },
+                )
             }
             _state.value = loadUiStateForActiveProfile()
             Result.success(saved)
@@ -223,7 +266,7 @@ class PortablePluginManager(
         }
     }
 
-    fun removeRepo(indexUrl: String) {
+    fun removeRepo(indexUrl: String, recordSyncEvent: Boolean = true) {
         val active = profileManager.activeProfile
         synchronized(storeLock) {
             val current = readProfileStore(active.profileId)
@@ -231,6 +274,9 @@ class PortablePluginManager(
                 active.profileId,
                 current.copy(repos = current.repos.filterNot { it.indexUrl == indexUrl }),
             )
+        }
+        if (recordSyncEvent) {
+            syncEventRecorder.recordPortableRepoDelete(indexUrl)
         }
         _state.value = loadUiStateForActiveProfile()
     }

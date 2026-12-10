@@ -617,6 +617,84 @@ data object SettingsSyncScreen : NavKey {
                                 },
                             )
                         }
+                        val syncPortableRepos by preferences.syncPortableRepos.collectAsState()
+                        HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable {
+                                    preferences.syncPortableRepos.set(!syncPortableRepos)
+                                }
+                                .padding(horizontal = 16.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(14.dp),
+                        ) {
+                            Icon(
+                                imageVector = MaterialSymbols.Rounded.Sync,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(22.dp),
+                            )
+                            Column(
+                                modifier = Modifier.weight(1f),
+                                verticalArrangement = Arrangement.spacedBy(2.dp),
+                            ) {
+                                Text(
+                                    text = stringResource(ForkR.string.sync_portable_repos_title),
+                                    style = MaterialTheme.typography.bodyLarge,
+                                )
+                                Text(
+                                    text = stringResource(ForkR.string.sync_portable_repos_summary),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                            Switch(
+                                checked = syncPortableRepos,
+                                onCheckedChange = { enabled ->
+                                    preferences.syncPortableRepos.set(enabled)
+                                },
+                            )
+                        }
+                        val communityCatalog by preferences.communityCatalogEnabled.collectAsState()
+                        HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable {
+                                    preferences.communityCatalogEnabled.set(!communityCatalog)
+                                }
+                                .padding(horizontal = 16.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(14.dp),
+                        ) {
+                            Icon(
+                                imageVector = MaterialSymbols.RoundedFilled.CheckCircle,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(22.dp),
+                            )
+                            Column(
+                                modifier = Modifier.weight(1f),
+                                verticalArrangement = Arrangement.spacedBy(2.dp),
+                            ) {
+                                Text(
+                                    text = stringResource(ForkR.string.sync_community_catalog_title),
+                                    style = MaterialTheme.typography.bodyLarge,
+                                )
+                                Text(
+                                    text = stringResource(ForkR.string.sync_community_catalog_summary),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                            Switch(
+                                checked = communityCatalog,
+                                onCheckedChange = { enabled ->
+                                    preferences.communityCatalogEnabled.set(enabled)
+                                },
+                            )
+                        }
                         HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
                         SyncActionRow(
                             icon = MaterialSymbols.RoundedFilled.CheckCircle,

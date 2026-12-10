@@ -122,6 +122,7 @@ interface AppGraph : ViewModelGraph, SyncWorkerInjector {
     val savedSearchStore: mihon.feature.search.SavedSearchStore
     val mangaRecommendationsService: mihon.feature.manga.MangaRecommendationsService
     val updateManga: eu.kanade.domain.manga.interactor.UpdateManga
+    val msyncCloudClient: mihon.feature.social.MsyncCloudClient
     // <-- FORK
 
     val crashLogUtil: CrashLogUtil

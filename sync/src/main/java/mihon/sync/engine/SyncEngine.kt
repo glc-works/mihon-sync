@@ -69,6 +69,7 @@ class SyncEngine(
     private val extensionStoreRepository: ExtensionStoreRepositoryImpl,
     private val trackRepository: TrackRepositoryImpl,
     private val profileScopeHolder: SyncProfileScopeHolder = SyncProfileScopeHolder(),
+    private val portableRepoSyncBridgeHolder: PortableRepoSyncBridgeHolder = PortableRepoSyncBridgeHolder(),
 ) {
     private val syncMutex = Mutex()
 
@@ -740,6 +741,22 @@ class SyncEngine(
                     extensionStoreUrl = store.indexUrl,
                     extensionStoreName = store.name,
                 )
+            }
+        }
+        if (preferences.syncPortableRepos.get()) {
+            val bridge = portableRepoSyncBridgeHolder.get()
+            if (bridge != null) {
+                for (repo in bridge.listReposForActiveProfile()) {
+                    out += "portable_repo:${repo.indexUrl}" to SyncOperation(
+                        opId = UUID.randomUUID().toString(),
+                        deviceId = deviceId,
+                        timestamp = now,
+                        type = SyncOpType.PORTABLE_REPO_UPSERT,
+                        portableRepoUrl = repo.indexUrl,
+                        portableRepoName = repo.name,
+                        portableRepoSigningKey = repo.signingKeyHex,
+                    )
+                }
             }
         }
 

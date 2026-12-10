@@ -500,12 +500,31 @@ private fun MangaScreenSmallImpl(
                     )
 
                     item(
+                        key = "manga_fallback_sources",
+                        contentType = "manga_fallback_sources",
+                    ) {
+                        eu.kanade.presentation.manga.components.MangaFallbackSourceBanner(
+                            mangaId = state.manga.id,
+                            onOpenFallback = { fallbackTitle -> onSearch(fallbackTitle, true) },
+                        )
+                    }
+
+                    item(
                         key = "manga_recommendations",
                         contentType = "manga_recommendations",
                     ) {
                         eu.kanade.presentation.manga.components.MangaRecommendationsRow(
                             mangaTitle = state.manga.title,
                             onRecommendationClick = { title -> onSearch(title, true) },
+                        )
+                    }
+
+                    item(
+                        key = "manga_community_section",
+                        contentType = "manga_community_section",
+                    ) {
+                        eu.kanade.presentation.manga.components.MangaCommunitySection(
+                            manga = state.manga,
                         )
                     }
                 }

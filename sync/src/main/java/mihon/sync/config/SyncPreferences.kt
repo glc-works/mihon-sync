@@ -37,6 +37,12 @@ class SyncPreferences(
 
     val autoPullAheadTrackers = preferenceStore.getBoolean("sync_auto_pull_ahead_trackers", false)
 
+    val syncPortableRepos = preferenceStore.getBoolean("sync_portable_repos", true)
+
+    val communityCatalogEnabled = preferenceStore.getBoolean("sync_community_catalog_enabled", false)
+
+    val msyncCloudBaseUrl = preferenceStore.getString("sync_msync_cloud_base_url", DEFAULT_MSYNC_CLOUD_URL)
+
     val remotePrefix = preferenceStore.getString("sync_remote_prefix", DEFAULT_PREFIX)
 
     val accountLabel = preferenceStore.getString("sync_account_label", "")
@@ -67,5 +73,6 @@ class SyncPreferences(
         val DEFAULT_GLC_ISSUER: String = mihon.sync.BuildConfig.GLC_OIDC_ISSUER
         val DEFAULT_GLC_PANEL_URL: String = mihon.sync.BuildConfig.GLC_PANEL_URL
         val DEFAULT_GLC_CLIENT_ID: String = mihon.sync.BuildConfig.GLC_OIDC_CLIENT_ID
+        const val DEFAULT_MSYNC_CLOUD_URL: String = "https://cloud.glcode.id"
     }
 }
