@@ -637,7 +637,7 @@ fun rememberMangaSyncToolbarAction(
 
 /**
  * Native Cloud Sync item rendered at the top of the Tracking sheet using the exact same
- * flat header + 3-cell `surfaceContainerHighest` grid grammar as Mihon's `TrackInfoItem`.
+ * flat header + `surfaceContainerHighest` detail grid grammar as Mihon's `TrackInfoItem`.
  */
 @Composable
 fun CloudSyncTrackCard(
@@ -682,13 +682,17 @@ fun CloudSyncTrackCard(
     val statusColor = when (item?.cloudState) {
         CloudMangaSyncState.SYNCED -> MaterialTheme.colorScheme.primary
         CloudMangaSyncState.NOT_SYNCED -> MaterialTheme.colorScheme.error
-        CloudMangaSyncState.PENDING_UPLOAD -> MaterialTheme.colorScheme.tertiary
+        CloudMangaSyncState.PENDING_UPLOAD -> MaterialTheme.colorScheme.onSurface
         else -> MaterialTheme.colorScheme.onSurfaceVariant
     }
     val chapterText = when {
         item == null -> "—"
         item.localMaxReadChapter > 0.0 -> "Ch. ${formatChapterNumber(item.localMaxReadChapter)}"
-        else -> stringResource(ForkR.string.sync_verify_local_unread)
+        else -> stringResource(ForkR.string.sync_verify_device_not_started)
+    }
+    val chapterColor = when {
+        item == null || item.localMaxReadChapter <= 0.0 -> MaterialTheme.colorScheme.onSurfaceVariant
+        else -> MaterialTheme.colorScheme.onSurface
     }
     val lastSyncText = item?.cloudLastSyncedAtMs?.let { ts ->
         DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(ts))
@@ -703,22 +707,21 @@ fun CloudSyncTrackCard(
                 modifier = Modifier
                     .size(48.dp)
                     .clip(RoundedCornerShape(12.dp))
-                    .background(MaterialTheme.colorScheme.primaryContainer),
+                    .background(MaterialTheme.colorScheme.primary),
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
                     imageVector = MaterialSymbols.Rounded.Sync,
                     contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                    tint = MaterialTheme.colorScheme.onPrimary,
                     modifier = Modifier.size(24.dp),
                 )
             }
-            Box(
+            Column(
                 modifier = Modifier
-                    .height(48.dp)
                     .weight(1f)
                     .padding(start = 16.dp),
-                contentAlignment = Alignment.CenterStart,
+                verticalArrangement = Arrangement.Center,
             ) {
                 Text(
                     text = stringResource(ForkR.string.pref_category_sync),
@@ -727,8 +730,14 @@ fun CloudSyncTrackCard(
                     style = MaterialTheme.typography.titleMedium,
                     color = MaterialTheme.colorScheme.onSurface,
                 )
+                Text(
+                    text = stringResource(ForkR.string.sync_verify_cloud_subtitle),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
-            VerticalDivider(modifier = Modifier.height(24.dp))
             IconButton(
                 enabled = !isWorking,
                 onClick = {
@@ -773,20 +782,23 @@ fun CloudSyncTrackCard(
                         .height(IntrinsicSize.Min),
                 ) {
                     CloudTrackDetailCell(
+                        label = stringResource(ForkR.string.sync_verify_label_cloud),
                         text = statusText,
                         color = statusColor,
                         modifier = Modifier.weight(1f),
                     )
                     VerticalDivider()
                     CloudTrackDetailCell(
+                        label = stringResource(ForkR.string.sync_verify_label_device),
                         text = chapterText,
-                        color = MaterialTheme.colorScheme.onSurface,
+                        color = chapterColor,
                         modifier = Modifier.weight(1f),
                     )
                     VerticalDivider()
                     CloudTrackDetailCell(
+                        label = stringResource(ForkR.string.sync_verify_label_last_sync),
                         text = lastSyncText,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = MaterialTheme.colorScheme.onSurface,
                         modifier = Modifier.weight(1f),
                     )
                 }
@@ -802,6 +814,7 @@ fun CloudSyncTrackCard(
                             CloudTrackDetailCell(
                                 text = stringResource(ForkR.string.sync_verify_action_push_tracker),
                                 color = MaterialTheme.colorScheme.primary,
+                                fontWeight = FontWeight.Medium,
                                 onClick = {
                                     if (!isWorking) {
                                         scope.launch {
@@ -835,6 +848,7 @@ fun CloudSyncTrackCard(
                                     formatChapterNumber(maxAhead),
                                 ),
                                 color = MaterialTheme.colorScheme.primary,
+                                fontWeight = FontWeight.Medium,
                                 onClick = {
                                     if (!isWorking) {
                                         scope.launch {
@@ -871,20 +885,35 @@ private fun CloudTrackDetailCell(
     text: String,
     color: Color,
     modifier: Modifier = Modifier,
+    label: String? = null,
+    fontWeight: FontWeight? = null,
     onClick: (() -> Unit)? = null,
 ) {
-    Box(
+    Column(
         modifier = modifier
             .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
             .fillMaxHeight()
-            .padding(12.dp),
-        contentAlignment = Alignment.Center,
+            .padding(horizontal = 8.dp, vertical = 10.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
     ) {
+        if (label != null) {
+            Text(
+                text = label,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+            )
+            Spacer(modifier = Modifier.height(2.dp))
+        }
         Text(
             text = text,
-            maxLines = 2,
+            maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             style = MaterialTheme.typography.bodyMedium,
+            fontWeight = fontWeight,
             textAlign = TextAlign.Center,
             color = color,
         )
@@ -900,79 +929,214 @@ private fun MangaSyncVerificationDialog(
     onPullTracker: (Double) -> Unit,
     onVerifyLive: () -> Unit,
 ) {
+    val maxAhead = item.trackerItems
+        .filter { it.state == TrackerMatchState.TRACKER_AHEAD }
+        .maxOfOrNull { it.remoteChapter }
+    val hasLoggedInTracker = item.trackerItems.any { it.state != TrackerMatchState.NOT_LOGGED_IN }
+
+    val deviceProgressText = if (item.localMaxReadChapter > 0.0) {
+        "Ch. ${formatChapterNumber(item.localMaxReadChapter)}"
+    } else {
+        stringResource(ForkR.string.sync_verify_device_not_started)
+    }
+    val cloudStatusBase = when (item.cloudState) {
+        CloudMangaSyncState.SYNCED -> stringResource(ForkR.string.sync_verify_cloud_ok)
+        CloudMangaSyncState.PENDING_UPLOAD -> stringResource(
+            ForkR.string.sync_verify_cloud_pending,
+            item.pendingCloudOps,
+        )
+        CloudMangaSyncState.NOT_SYNCED -> stringResource(ForkR.string.sync_verify_cloud_not_synced)
+        CloudMangaSyncState.OFFLINE -> stringResource(ForkR.string.sync_verify_cloud_offline)
+    }
+    val cloudTimeText = item.cloudLastSyncedAtMs?.let { ts ->
+        DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(ts))
+    }
+    val cloudStatusText = if (cloudTimeText != null && item.cloudState == CloudMangaSyncState.SYNCED) {
+        "$cloudStatusBase · $cloudTimeText"
+    } else {
+        cloudStatusBase
+    }
+    val cloudStatusColor = when (item.cloudState) {
+        CloudMangaSyncState.SYNCED -> MaterialTheme.colorScheme.primary
+        CloudMangaSyncState.NOT_SYNCED -> MaterialTheme.colorScheme.error
+        else -> MaterialTheme.colorScheme.onSurfaceVariant
+    }
+
+    val primaryIsPull = maxAhead != null
+    val primaryIsPush = !primaryIsPull && item.hasTrackerBehind
+    val primaryIsCloud = !primaryIsPull && !primaryIsPush && item.cloudState != CloudMangaSyncState.OFFLINE
+
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(ForkR.string.sync_verify_dialog_title)) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text(
-                    text = if (item.localMaxReadChapter > 0.0) {
-                        stringResource(
-                            ForkR.string.sync_verify_local_chapter,
-                            formatChapterNumber(item.localMaxReadChapter),
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Column(
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        SyncStatusKeyValueRow(
+                            label = stringResource(ForkR.string.sync_verify_label_device),
+                            value = deviceProgressText,
+                            valueColor = MaterialTheme.colorScheme.onSurface,
                         )
-                    } else {
-                        stringResource(ForkR.string.sync_verify_local_unread)
-                    },
-                    style = MaterialTheme.typography.titleSmall,
-                )
-                if (item.cloudState != CloudMangaSyncState.OFFLINE) {
-                    CloudStateBadge(item = item)
-                    item.cloudLastSyncedAtMs?.let { ts ->
-                        val formatted = DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT)
-                            .format(Date(ts))
-                        Text(
-                            text = stringResource(ForkR.string.sync_verify_last_cloud, formatted),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                }
-                if (item.trackerItems.isNotEmpty()) {
-                    HorizontalDivider()
-                    item.trackerItems.forEach { tr ->
-                        TrackerStateBadge(tr = tr)
-                    }
-                }
-                val maxAhead = item.trackerItems
-                    .filter { it.state == TrackerMatchState.TRACKER_AHEAD }
-                    .maxOfOrNull { it.remoteChapter }
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    if (item.cloudState != CloudMangaSyncState.OFFLINE) {
-                        FilledTonalButton(
-                            onClick = onSyncCloud,
-                            modifier = Modifier.fillMaxWidth(),
-                        ) {
-                            Text(stringResource(ForkR.string.sync_verify_action_sync_cloud))
+                        if (item.cloudState != CloudMangaSyncState.OFFLINE) {
+                            HorizontalDivider(
+                                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
+                            )
+                            SyncStatusKeyValueRow(
+                                label = stringResource(ForkR.string.pref_category_sync),
+                                value = cloudStatusText,
+                                valueColor = cloudStatusColor,
+                            )
                         }
                     }
-                    if (item.hasTrackerBehind) {
+                }
+
+                if (item.trackerItems.isNotEmpty()) {
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text(
+                            text = stringResource(ForkR.string.sync_verify_trackers_section),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(horizontal = 2.dp),
+                        )
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                item.trackerItems.forEachIndexed { index, tr ->
+                                    if (index > 0) {
+                                        HorizontalDivider(
+                                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
+                                        )
+                                    }
+                                    val chText = formatChapterNumber(tr.remoteChapter)
+                                    val (trValue, trColor) = when (tr.state) {
+                                        TrackerMatchState.MATCHED ->
+                                            stringResource(ForkR.string.sync_verify_tracker_status_matched, chText) to
+                                                MaterialTheme.colorScheme.onSurfaceVariant
+                                        TrackerMatchState.TRACKER_AHEAD ->
+                                            stringResource(ForkR.string.sync_verify_tracker_status_ahead, chText) to
+                                                MaterialTheme.colorScheme.primary
+                                        TrackerMatchState.TRACKER_BEHIND ->
+                                            stringResource(ForkR.string.sync_verify_tracker_status_behind, chText) to
+                                                MaterialTheme.colorScheme.error
+                                        TrackerMatchState.PENDING_RETRY ->
+                                            stringResource(ForkR.string.sync_verify_tracker_status_pending, chText) to
+                                                MaterialTheme.colorScheme.onSurfaceVariant
+                                        TrackerMatchState.NOT_LOGGED_IN ->
+                                            stringResource(ForkR.string.sync_verify_tracker_status_logged_out) to
+                                                MaterialTheme.colorScheme.onSurfaceVariant
+                                    }
+                                    SyncStatusKeyValueRow(
+                                        label = tr.trackerName,
+                                        value = trValue,
+                                        valueColor = trColor,
+                                    )
+                                }
+                            }
+                        }
+                        if (maxAhead != null) {
+                            Text(
+                                text = stringResource(ForkR.string.sync_verify_hint_ahead),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(horizontal = 2.dp),
+                            )
+                        } else if (item.hasTrackerBehind) {
+                            Text(
+                                text = stringResource(ForkR.string.sync_verify_hint_behind),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(horizontal = 2.dp),
+                            )
+                        }
+                    }
+                }
+
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (primaryIsPull && maxAhead != null) {
+                        Button(
+                            onClick = { onPullTracker(maxAhead) },
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Text(
+                                text = stringResource(
+                                    ForkR.string.sync_verify_action_pull_tracker,
+                                    formatChapterNumber(maxAhead),
+                                ),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    } else if (primaryIsPush) {
                         Button(
                             onClick = onPushTrackers,
                             modifier = Modifier.fillMaxWidth(),
                         ) {
                             Text(stringResource(ForkR.string.sync_verify_action_push_tracker))
                         }
-                    }
-                    if (maxAhead != null) {
-                        OutlinedButton(
-                            onClick = { onPullTracker(maxAhead) },
+                    } else if (primaryIsCloud) {
+                        Button(
+                            onClick = onSyncCloud,
                             modifier = Modifier.fillMaxWidth(),
                         ) {
-                            Text(
-                                stringResource(
-                                    ForkR.string.sync_verify_action_pull_tracker,
-                                    formatChapterNumber(maxAhead),
-                                ),
-                            )
+                            Text(stringResource(ForkR.string.sync_verify_action_sync_cloud))
                         }
                     }
-                    if (item.trackerItems.any { it.state != TrackerMatchState.NOT_LOGGED_IN }) {
-                        OutlinedButton(
-                            onClick = onVerifyLive,
+
+                    if (primaryIsPull && item.hasTrackerBehind) {
+                        FilledTonalButton(
+                            onClick = onPushTrackers,
                             modifier = Modifier.fillMaxWidth(),
                         ) {
-                            Text(stringResource(ForkR.string.sync_verify_action_check_live))
+                            Text(stringResource(ForkR.string.sync_verify_action_push_tracker))
+                        }
+                    }
+
+                    val showSecondaryCloud = !primaryIsCloud && item.cloudState != CloudMangaSyncState.OFFLINE
+                    if (showSecondaryCloud || hasLoggedInTracker) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            if (showSecondaryCloud) {
+                                OutlinedButton(
+                                    onClick = onSyncCloud,
+                                    modifier = Modifier.weight(1f),
+                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
+                                ) {
+                                    Text(
+                                        text = stringResource(ForkR.string.sync_verify_action_sync_cloud),
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                            }
+                            if (hasLoggedInTracker) {
+                                OutlinedButton(
+                                    onClick = onVerifyLive,
+                                    modifier = Modifier.weight(1f),
+                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
+                                ) {
+                                    Text(
+                                        text = stringResource(ForkR.string.sync_verify_action_check_live),
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                            }
                         }
                     }
                 }
@@ -980,10 +1144,41 @@ private fun MangaSyncVerificationDialog(
         },
         confirmButton = {
             TextButton(onClick = onDismiss) {
-                Text(stringResource(ForkR.string.sync_cancel))
+                Text(stringResource(ForkR.string.sync_verify_close))
             }
         },
     )
+}
+
+@Composable
+private fun SyncStatusKeyValueRow(
+    label: String,
+    value: String,
+    valueColor: Color,
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
+        )
+        Spacer(modifier = Modifier.width(12.dp))
+        Text(
+            text = value,
+            style = MaterialTheme.typography.bodyMedium,
+            fontWeight = FontWeight.Medium,
+            color = valueColor,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
 }
 
 @Composable
@@ -996,8 +1191,8 @@ private fun CloudStateBadge(item: MangaSyncAuditItem) {
         )
         CloudMangaSyncState.PENDING_UPLOAD -> VerificationPill(
             text = stringResource(ForkR.string.sync_verify_cloud_pending, item.pendingCloudOps),
-            containerColor = MaterialTheme.colorScheme.tertiaryContainer,
-            contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+            contentColor = MaterialTheme.colorScheme.primary,
         )
         CloudMangaSyncState.NOT_SYNCED -> VerificationPill(
             text = stringResource(ForkR.string.sync_verify_cloud_not_synced),
@@ -1018,8 +1213,8 @@ private fun TrackerStateBadge(tr: TrackerVerificationItem) {
     when (tr.state) {
         TrackerMatchState.MATCHED -> VerificationPill(
             text = stringResource(ForkR.string.sync_verify_tracker_matched, tr.trackerName, chText),
-            containerColor = MaterialTheme.colorScheme.primaryContainer,
-            contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+            contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         TrackerMatchState.TRACKER_BEHIND -> VerificationPill(
             text = stringResource(ForkR.string.sync_verify_tracker_behind, tr.trackerName, chText),
@@ -1028,13 +1223,13 @@ private fun TrackerStateBadge(tr: TrackerVerificationItem) {
         )
         TrackerMatchState.TRACKER_AHEAD -> VerificationPill(
             text = stringResource(ForkR.string.sync_verify_tracker_ahead, tr.trackerName, chText),
-            containerColor = MaterialTheme.colorScheme.tertiaryContainer,
-            contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
+            containerColor = MaterialTheme.colorScheme.primaryContainer,
+            contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
         )
         TrackerMatchState.PENDING_RETRY -> VerificationPill(
             text = stringResource(ForkR.string.sync_verify_tracker_pending, tr.trackerName, chText),
-            containerColor = MaterialTheme.colorScheme.tertiaryContainer,
-            contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+            contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         TrackerMatchState.NOT_LOGGED_IN -> VerificationPill(
             text = stringResource(ForkR.string.sync_verify_tracker_logged_out, tr.trackerName),
