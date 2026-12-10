@@ -417,4 +417,18 @@
     <string name="for_you_retry">Try again</string>
     <string name="for_you_empty_filtered">No recommendations left for this filter. Try another genre or restore hidden titles.</string>
     <string name="for_you_tap_hint">Tap any title to search installed sources</string>
+    <string name="tracker_bulk_autotrack_ready_count">%1$d untracked SFW titles ready on %2$s</string>
+    <string name="tracker_bulk_autotrack_all_tracked">All SFW library titles are already linked to %1$s.</string>
+    <string name="tracker_bulk_autotrack_scan_live">Scanning %1$d / %2$d · %3$d matched</string>
+    <string name="tracker_bulk_autotrack_binding">Linking %1$d / %2$d…</string>
+    <string name="tracker_bulk_autotrack_stop">Stop</string>
+    <string name="tracker_bulk_autotrack_cancel">Cancel</string>
+    <string name="tracker_bulk_autotrack_rescan">Re-scan</string>
+    <string name="tracker_bulk_autotrack_select_all">All (%1$d)</string>
+    <string name="tracker_bulk_autotrack_select_exact">High ≥88%% (%1$d)</string>
+    <string name="tracker_bulk_autotrack_select_none">Clear</string>
+    <string name="tracker_bulk_autotrack_badge_exact">%1$d%% · Exact</string>
+    <string name="tracker_bulk_autotrack_badge_review">%1$d%% · Review</string>
+    <string name="tracker_bulk_autotrack_stopped_notice">Scan stopped early — showing %1$d matches found so far.</string>
+    <string name="tracker_bulk_autotrack_rate_limited">Tracker rate-limited or timed out — showing %1$d matches found so far.</string>
 </resources>
