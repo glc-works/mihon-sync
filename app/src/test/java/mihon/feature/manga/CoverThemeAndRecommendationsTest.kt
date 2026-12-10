@@ -4,6 +4,7 @@ import io.kotest.matchers.collections.shouldHaveSize
 import io.kotest.matchers.nulls.shouldBeNull
 import io.kotest.matchers.nulls.shouldNotBeNull
 import io.kotest.matchers.shouldBe
+import mihon.feature.discovery.ReadingTasteEngine
 import org.junit.jupiter.api.Test
 
 class CoverThemeAndRecommendationsTest {
@@ -61,5 +62,76 @@ class CoverThemeAndRecommendationsTest {
         recs[0].meanScore shouldBe 93
         recs[1].title shouldBe "Vinland Saga"
         recs[1].coverUrl shouldBe "https://img/vinland.jpg"
+    }
+
+    @Test
+    fun `MangaRecommendationsService genre and trending payloads enforce SFW isAdult false`() {
+        val genrePayload = MangaRecommendationsService.buildGenreDiscoveryPayload(
+            genres = listOf("Action", "Fantasy"),
+            sort = "SCORE_DESC",
+            perPage = 15,
+        )
+        genrePayload.contains("isAdult: false") shouldBe true
+        genrePayload.contains("\"Action\"") shouldBe true
+        genrePayload.contains("\"Fantasy\"") shouldBe true
+
+        val trendingPayload = MangaRecommendationsService.buildTrendingDiscoveryPayload(perPage = 12)
+        trendingPayload.contains("isAdult: false") shouldBe true
+        trendingPayload.contains("TRENDING_DESC") shouldBe true
+    }
+
+    @Test
+    fun `MangaRecommendationsService parses Page media, skips adult items, and deduplicates library titles`() {
+        val sampleJson = """
+            {
+              "data": {
+                "Page": {
+                  "media": [
+                    {
+                      "id": 1001,
+                      "isAdult": false,
+                      "format": "MANGA",
+                      "genres": ["Action", "Fantasy"],
+                      "title": { "romaji": "Omniscient Reader's Viewpoint", "english": "Omniscient Reader" },
+                      "coverImage": { "large": "https://img/orv.jpg" },
+                      "meanScore": 87
+                    },
+                    {
+                      "id": 1002,
+                      "isAdult": true,
+                      "format": "MANGA",
+                      "genres": ["Romance", "Hentai"],
+                      "title": { "romaji": "Adult Blocked", "english": "Adult Blocked" },
+                      "coverImage": { "large": "https://img/adult.jpg" },
+                      "meanScore": 70
+                    },
+                    {
+                      "id": 1003,
+                      "isAdult": false,
+                      "format": "MANGA",
+                      "genres": ["Adventure", "Fantasy"],
+                      "title": { "romaji": "Frieren: Beyond Journey's End", "english": "Frieren: Beyond Journey's End" },
+                      "coverImage": { "large": "https://img/frieren.jpg" },
+                      "meanScore": 90
+                    }
+                  ]
+                }
+              }
+            }
+        """.trimIndent()
+
+        val alreadyInLibrary = setOf(
+            ReadingTasteEngine.normalizeTitleForDedup("Frieren - Beyond Journey's End!"),
+        )
+        val results = MangaRecommendationsService.parsePageMediaResponse(
+            responseBody = sampleJson,
+            excludeNormalizedTitles = alreadyInLibrary,
+        )
+
+        results shouldHaveSize 1
+        results[0].id shouldBe 1001L
+        results[0].title shouldBe "Omniscient Reader"
+        results[0].genres shouldBe listOf("Action", "Fantasy")
+        results[0].meanScore shouldBe 87
     }
 }
