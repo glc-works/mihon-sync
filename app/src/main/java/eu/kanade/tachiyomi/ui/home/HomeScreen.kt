@@ -39,6 +39,7 @@ import androidx.navigation3.runtime.result.ResultEffect
 import eu.kanade.presentation.util.rememberAnimatedVectorPainter
 import eu.kanade.tachiyomi.R
 import eu.kanade.tachiyomi.ui.browse.BrowseShowExtensionsEvent
+import eu.kanade.tachiyomi.ui.browse.BrowseShowForYouEvent
 import eu.kanade.tachiyomi.ui.browse.BrowseTab
 import eu.kanade.tachiyomi.ui.history.HistoryTab
 import eu.kanade.tachiyomi.ui.library.LibrarySearchEvent
@@ -225,6 +226,7 @@ fun HomeScreen() {
             TabEvent.History -> TopLevelRoute.History
             is TabEvent.Browse -> {
                 if (it.toExtensions) resultEventBus.sendResult(BrowseShowExtensionsEvent)
+                if (it.toForYou) resultEventBus.sendResult(BrowseShowForYouEvent(it.forYouGenreFilter))
                 TopLevelRoute.Browse
             }
             is TabEvent.More -> TopLevelRoute.More
@@ -337,7 +339,11 @@ sealed interface TabEvent {
     data class Library(val mangaIdToOpen: Long? = null, val query: String? = null) : TabEvent
     data object Updates : TabEvent
     data object History : TabEvent
-    data class Browse(val toExtensions: Boolean = false) : TabEvent
+    data class Browse(
+        val toExtensions: Boolean = false,
+        val toForYou: Boolean = false,
+        val forYouGenreFilter: String? = null,
+    ) : TabEvent
     data class More(val toDownloads: Boolean) : TabEvent
 }
 
