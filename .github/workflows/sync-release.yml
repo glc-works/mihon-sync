@@ -129,9 +129,21 @@ jobs:
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" dist/*.apk --clobber
           else
-            gh release create "$TAG" dist/*.apk \
-              "${FLAGS[@]}" \
-              --target "${{ github.sha }}" \
-              --title "Mihon Sync ${TAG}" \
-              --notes "Mihon Sync (${TAG}) — package \`id.glcode.mihonsync\` (side-by-side with Mihon). Embeds Rust \`msync-core v0.4.0\` (\`wasmi\` Aidoku \`.aix\` WebAssembly source runtime + portable non-APK BYOR repos unified inside Extension stores & Browse -> Extensions) alongside legacy APK extensions, Multi-Profile Vault, and Sync v1/GLC/WebDAV/S3. Includes No-GMS & Clean APKs for Huawei / HarmonyOS devices. Download via https://glc-works.github.io/mihon-sync/"
+            # Use multi-line annotated tag notes when provided; otherwise let GitHub generate
+            # the real PR/commit changelog since the previous release tag.
+            TAG_NOTES="$(git tag -l --format='%(contents)' "$TAG" || true)"
+            LINE_COUNT="$(printf '%s\n' "$TAG_NOTES" | sed '/^[[:space:]]*$/d' | wc -l | tr -d ' ')"
+            if [ "$LINE_COUNT" -gt 1 ]; then
+              gh release create "$TAG" dist/*.apk \
+                "${FLAGS[@]}" \
+                --target "${{ github.sha }}" \
+                --title "Mihon Sync ${TAG}" \
+                --notes "$TAG_NOTES"
+            else
+              gh release create "$TAG" dist/*.apk \
+                "${FLAGS[@]}" \
+                --target "${{ github.sha }}" \
+                --title "Mihon Sync ${TAG}" \
+                --generate-notes
+            fi
           fi
