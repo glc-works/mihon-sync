@@ -15,15 +15,53 @@ on:
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
 
 jobs:
-  build:
-    name: Build & Test App
+  changes:
+    name: Detect affected jobs
     runs-on: 'ubuntu-26.04'
+    timeout-minutes: 5
+    outputs:
+      run_android: ${{ steps.detect.outputs.run_android }}
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2
+
+      - name: Check changed files
+        id: detect
+        shell: bash
+        run: |
+          # Always run full Android suite on main pushes (fail-open).
+          if [ "${{ github.event_name }}" != "pull_request" ]; then
+            echo "run_android=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          CHANGED="$(git diff --name-only HEAD^1 HEAD || true)"
+          if [ -z "$CHANGED" ]; then
+            echo "run_android=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          # Skip heavy Android compilation when a PR only touches docs, meta configs, or unrelated workflows.
+          NON_META="$(printf '%s\n' "$CHANGED" | grep -Ev '^(\.coderabbit\.ya?ml|AGENTS\.md|README\.md|docs/|\.github/workflows/(sync-release|sync-nightly|release)\.yml)' || true)"
+          if [ -n "$NON_META" ]; then
+            echo "run_android=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "run_android=false" >> "$GITHUB_OUTPUT"
+          fi
+
+  checks:
+    name: Format, i18n, Tests & Migrations
+    needs: changes
+    if: needs.changes.outputs.run_android == 'true'
+    runs-on: 'ubuntu-26.04'
+    timeout-minutes: 20
 
     steps:
       - name: Checkout
@@ -43,26 +81,47 @@ jobs:
         uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
         with:
           cache-encryption-key: ${{ secrets.GRADLE_ENCRYPTION_KEY }}
+          cache-read-only: ${{ github.ref != 'refs/heads/main' }}
 
       - name: Fetch Rust msync-core native libraries
         run: bash scripts/fetch-rust-core.sh
 
-      - name: Check code format
-        run: ./gradlew spotlessCheck
-
-      - name: Run unit tests
-        id: unit_tests
-        run: ./gradlew testDebugUnitTest
-
-      - name: Verify SQLDelight migrations
-        run: ./gradlew verifySqlDelightMigration
+      - name: Run format, i18n parity, unit tests & SQLDelight checks
+        id: checks
+        run: ./gradlew spotlessCheck :i18n-fork:check testDebugUnitTest verifySqlDelightMigration
 
       - name: Upload test report
-        if: steps.unit_tests.outcome == 'failure'
+        if: steps.checks.outcome == 'failure'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: test-report-${{ github.sha }}
           path: app/build/reports/tests/testDebugUnitTest
+          retention-days: 7
+
+  build_apk:
+    name: Build Release APK
+    needs: changes
+    if: needs.changes.outputs.run_android == 'true'
+    runs-on: 'ubuntu-26.04'
+    timeout-minutes: 25
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up JDK
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          java-version-file: .github/.java-version
+          distribution: temurin
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+        with:
+          cache-encryption-key: ${{ secrets.GRADLE_ENCRYPTION_KEY }}
+
+      - name: Fetch Rust msync-core native libraries
+        run: bash scripts/fetch-rust-core.sh
 
       - name: Build app
         run: ./gradlew assembleRelease -Pdist=ci
@@ -72,9 +131,35 @@ jobs:
         with:
           name: arm64-v8a-${{ github.sha }}
           path: app/build/outputs/apk/release/app-arm64-v8a-release.apk
+          retention-days: 7
 
       - name: Upload mapping
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: mapping-${{ github.sha }}
           path: app/build/outputs/mapping/release
+          retention-days: 7
+
+  build:
+    name: Build & Test App
+    needs: [changes, checks, build_apk]
+    if: always()
+    runs-on: 'ubuntu-26.04'
+    timeout-minutes: 5
+
+    steps:
+      - name: Verify required jobs
+        shell: bash
+        run: |
+          if [ "${{ needs.changes.result }}" != "success" ]; then
+            echo "::error::Change detection failed"
+            exit 1
+          fi
+          if [ "${{ needs.changes.outputs.run_android }}" = "true" ]; then
+            if [ "${{ needs.checks.result }}" != "success" ] || [ "${{ needs.build_apk.result }}" != "success" ]; then
+              echo "::error::Android CI failed (checks=${{ needs.checks.result }}, build_apk=${{ needs.build_apk.result }})"
+              exit 1
+            fi
+          else
+            echo "Non-Android meta/workflow change: Android build skipped."
+          fi
