@@ -24,6 +24,7 @@ import tachiyomi.domain.source.service.SourceManager
 class GlobalSearchViewModel(
     @Assisted initialQuery: String,
     @Assisted initialExtensionFilter: String?,
+    @Assisted initialSearchAllSources: Boolean = false,
     sourcePreferences: SourcePreferences,
     sourceManager: SourceManager,
     extensionManager: ExtensionManager,
@@ -33,7 +34,14 @@ class GlobalSearchViewModel(
     override val tagCatalogService: TagCatalogService,
     override val searchHistoryStore: SearchHistoryStore,
 ) : SearchViewModel(
-    initialState = State(searchQuery = initialQuery),
+    initialState = State(
+        searchQuery = initialQuery,
+        sourceFilter = resolveInitialSourceFilter(
+            extensionFilter = initialExtensionFilter,
+            searchAllSources = initialSearchAllSources,
+            hasPinnedSources = sourcePreferences.pinnedSources.get().isNotEmpty(),
+        ),
+    ),
     sourcePreferences = sourcePreferences,
     sourceManager = sourceManager,
     extensionManager = extensionManager,
@@ -46,7 +54,11 @@ class GlobalSearchViewModel(
     @ManualViewModelAssistedFactoryKey
     @ContributesIntoMap(AppScope::class)
     interface Factory : ManualViewModelAssistedFactory {
-        fun create(initialQuery: String, initialExtensionFilter: String?): GlobalSearchViewModel
+        fun create(
+            initialQuery: String,
+            initialExtensionFilter: String?,
+            initialSearchAllSources: Boolean = false,
+        ): GlobalSearchViewModel
     }
 
     init {
@@ -57,13 +69,16 @@ class GlobalSearchViewModel(
             }
         }
         if (initialQuery.isNotBlank() || !initialExtensionFilter.isNullOrBlank()) {
-            if (extensionFilter != null) {
-                // we're going to use custom extension filter instead
-                setSourceFilter(SourceFilter.All)
-            } else {
-                refreshTagCatalog()
+            viewModelScope.launch {
+                // If user has pinned source IDs from uninstalled/disabled extensions, fall back to All so search actually runs.
+                if (state.value.sourceFilter == SourceFilter.PinnedOnly && getEnabledSources().isEmpty()) {
+                    updateState { it.copy(sourceFilter = SourceFilter.All) }
+                }
+                if (extensionFilter == null) {
+                    refreshTagCatalog()
+                }
+                search()
             }
-            search()
         } else {
             refreshTagCatalog()
         }
@@ -84,5 +99,19 @@ class GlobalSearchViewModel(
     override suspend fun getEnabledSources(): List<Source> {
         return super.getEnabledSources()
             .filter { state.value.sourceFilter != SourceFilter.PinnedOnly || "${it.id}" in pinnedSources }
+    }
+
+    companion object {
+        internal fun resolveInitialSourceFilter(
+            extensionFilter: String?,
+            searchAllSources: Boolean,
+            hasPinnedSources: Boolean,
+        ): SourceFilter {
+            return if (!extensionFilter.isNullOrEmpty() || searchAllSources || !hasPinnedSources) {
+                SourceFilter.All
+            } else {
+                SourceFilter.PinnedOnly
+            }
+        }
     }
 }

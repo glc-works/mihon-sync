@@ -72,13 +72,21 @@ fun GlobalSearchToolbar(
                 navigateUp = navigateUp,
                 scrollBehavior = scrollBehavior,
             )
-            if (progress in 1..<total) {
-                LinearProgressIndicator(
-                    progress = { progress / total.toFloat() },
-                    modifier = Modifier
-                        .align(Alignment.BottomStart)
-                        .fillMaxWidth(),
-                )
+            if (total > 0 && progress < total) {
+                if (progress == 0) {
+                    LinearProgressIndicator(
+                        modifier = Modifier
+                            .align(Alignment.BottomStart)
+                            .fillMaxWidth(),
+                    )
+                } else {
+                    LinearProgressIndicator(
+                        progress = { progress / total.toFloat() },
+                        modifier = Modifier
+                            .align(Alignment.BottomStart)
+                            .fillMaxWidth(),
+                    )
+                }
             }
         }
 

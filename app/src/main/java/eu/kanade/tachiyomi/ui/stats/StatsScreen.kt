@@ -55,7 +55,7 @@ fun StatsScreen() {
                     )
                     navigator.pop()
                 } else {
-                    navigator.push(GlobalSearchRoute(genre.displayName))
+                    navigator.push(GlobalSearchRoute(searchQuery = genre.displayName, searchAllSources = true))
                 }
             },
         )
