@@ -54,6 +54,11 @@ fun UpdatesTab() {
         onCalendarClicked = { navigator.push(UpcomingRoute) },
         onFilterClicked = viewModel::showFilterDialog,
         hasActiveFilters = state.hasActiveFilters,
+        onMigrateFailed = { failedIds ->
+            if (failedIds.isNotEmpty()) {
+                navigator.push(mihon.core.navigation.MigrationConfigRoute(failedIds))
+            }
+        },
     )
 
     val onDismissDialog = { viewModel.setDialog(null) }
