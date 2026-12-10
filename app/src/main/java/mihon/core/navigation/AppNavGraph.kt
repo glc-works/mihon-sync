@@ -204,6 +204,9 @@ fun EntryProviderScope<NavKey>.appEntries() {
     entry<mihon.feature.profile.ProfilesScreen> {
         mihon.feature.profile.ProfilesScreen.Content()
     }
+    entry<mihon.feature.migration.ApkToPortableMigrationScreen> {
+        mihon.feature.migration.ApkToPortableMigrationScreen.Content()
+    }
     // <-- FORK
     entry<SettingsDownloadScreen> {
         SettingsDownloadScreen.Content()

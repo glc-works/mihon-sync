@@ -42,6 +42,11 @@ fun migrateSourceTab(): TabContent {
                 },
                 onToggleSortingDirection = viewModel::toggleSortingDirection,
                 onToggleSortingMode = viewModel::toggleSortingMode,
+                onOpenApkToPortable = if (eu.kanade.tachiyomi.BuildConfig.ALLOW_APK_EXTENSIONS) {
+                    { navigator.push(mihon.feature.migration.ApkToPortableMigrationScreen) }
+                } else {
+                    null
+                },
             )
         },
     )

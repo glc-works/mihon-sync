@@ -318,4 +318,24 @@
     <string name="community_post_action">Post</string>
     <string name="community_mark_spoiler">Spoiler</string>
     <string name="community_signin_required">Sign in with GLC Cloud Sync to rate or comment</string>
+    <string name="apk_to_portable_title">Migrate APK to Non-APK</string>
+    <string name="apk_to_portable_banner_subtitle">Switch per-source APK extensions to Aidoku or Portable plugins without APK installs</string>
+    <string name="apk_to_portable_no_repo_title">Add a non-APK plugin repo first</string>
+    <string name="apk_to_portable_no_repo_summary">Paste an Aidoku (index.min.json) or MSync Portable (.msync-src.json) repository URL below to scan for replacements.</string>
+    <string name="apk_to_portable_repo_url_hint">https://…/index.min.json</string>
+    <string name="apk_to_portable_add_repo">Add repo</string>
+    <string name="apk_to_portable_open_repos">Open Extension repos</string>
+    <string name="apk_to_portable_summary">%1$d of %2$d APK sources have non-APK matches ready</string>
+    <string name="apk_to_portable_install_all">Install all matched (%1$d)</string>
+    <string name="apk_to_portable_install_all_done">Installed %1$d non-APK plugin(s)</string>
+    <string name="apk_to_portable_manga_count">%1$d titles</string>
+    <string name="apk_to_portable_matched_installed">Matches %1$s (Installed)</string>
+    <string name="apk_to_portable_matched_repo">Matches %1$s · %2$s</string>
+    <string name="apk_to_portable_unmatched">No exact match in current non-APK repos</string>
+    <string name="apk_to_portable_action_migrate">Migrate (%1$d)</string>
+    <string name="apk_to_portable_action_install_migrate">Install &amp; Migrate</string>
+    <string name="apk_to_portable_action_manual">Pick target</string>
+    <string name="apk_to_portable_all_done">All library sources are already non-APK or local!</string>
+    <string name="apk_to_portable_nsfw_note">Tip: NSFW plugins from Aidoku/Portable repos are isolated to Private Vault profiles.</string>
+    <string name="apk_to_portable_repo_added">Added repo: %1$s</string>
 </resources>
