@@ -317,6 +317,9 @@
     <string name="community_post_action">Kirim</string>
     <string name="community_mark_spoiler">Spoiler</string>
     <string name="community_signin_required">Masuk ke GLC Cloud Sync untuk memberi rating atau komentar</string>
+    <string name="community_reviews_title">Ulasan pembaca</string>
+    <string name="community_chapter_hint">No. Ch.</string>
+    <string name="community_chapter_filter_hint">Filter komentar berdasarkan nomor chapter (kosongkan untuk semua)</string>
     <string name="apk_to_portable_title">Migrasi APK ke Non-APK</string>
     <string name="apk_to_portable_banner_subtitle">Pindah dari ekstensi APK per sumber ke plugin Aidoku atau Portable tanpa install APK</string>
     <string name="apk_to_portable_no_repo_title">Tambahkan repo plugin non-APK dulu</string>
