@@ -49,7 +49,7 @@ jobs:
             exit 0
           fi
           # Skip heavy Android compilation when a PR only touches docs, meta configs, or unrelated workflows.
-          NON_META="$(printf '%s\n' "$CHANGED" | grep -Ev '^(\.coderabbit\.ya?ml|AGENTS\.md|README\.md|docs/|\.github/workflows/(sync-release|sync-nightly|release)\.yml)' || true)"
+          NON_META="$(printf '%s\n' "$CHANGED" | grep -Ev '^(\.coderabbit\.ya?ml|[^/]+\.md|docs/|\.github/workflows/(sync-release|sync-nightly|release)\.yml)' || true)"
           if [ -n "$NON_META" ]; then
             echo "run_android=true" >> "$GITHUB_OUTPUT"
           else

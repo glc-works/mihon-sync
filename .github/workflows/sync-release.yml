@@ -15,6 +15,7 @@ on:
 
 permissions:
   contents: write
+  pull-requests: read
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -196,6 +197,7 @@ jobs:
           else
             # Use multi-line annotated tag notes when provided; otherwise let GitHub generate
             # the real PR/commit changelog since the previous release tag.
+            git fetch --force origin "refs/tags/${TAG}:refs/tags/${TAG}" >/dev/null 2>&1 || true
             TAG_NOTES="$(git tag -l --format='%(contents)' "$TAG" || true)"
             LINE_COUNT="$(printf '%s\n' "$TAG_NOTES" | sed '/^[[:space:]]*$/d' | wc -l | tr -d ' ')"
             if [ "$LINE_COUNT" -gt 1 ]; then
