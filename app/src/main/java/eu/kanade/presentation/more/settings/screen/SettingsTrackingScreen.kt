@@ -21,7 +21,9 @@ import androidx.compose.material3.OutlinedSecureTextField
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.ReadOnlyComposable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -58,6 +60,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import mihon.app.di.appGraph
+import mihon.feature.tracking.BulkAutoTrackDialog
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.automirroredrounded.Help
 import mihon.icons.materialsymbols.rounded.Close
@@ -66,6 +69,7 @@ import mihon.icons.materialsymbols.roundedfilled.VisibilityOff
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.components.material.padding
 import tachiyomi.presentation.core.i18n.stringResource
+import mihon.i18n.fork.R as ForkR
 
 @Serializable
 data object SettingsTrackingScreen : SearchableSettings {
@@ -90,9 +94,22 @@ data object SettingsTrackingScreen : SearchableSettings {
     @Composable
     override fun getPreferences(): List<Preference> {
         val context = LocalContext.current
+        val scope = rememberCoroutineScope()
         val trackPreferences = remember { context.appGraph.trackPreferences }
         val trackerManager = remember { context.appGraph.trackerManager }
         val sourceManager = remember { context.appGraph.sourceManager }
+        val autoSyncService = remember { context.appGraph.trackerAutoSyncService }
+        val healthMap by autoSyncService.healthByTracker.collectAsState()
+        val isGlobalSyncing by autoSyncService.isGlobalSyncing.collectAsState()
+
+        LaunchedEffect(Unit) {
+            autoSyncService.refreshHealthSnapshots()
+        }
+
+        var showBulkAutoTrack by remember { mutableStateOf(false) }
+        if (showBulkAutoTrack) {
+            BulkAutoTrackDialog(onDismissRequest = { showBulkAutoTrack = false })
+        }
 
         var dialog by remember { mutableStateOf<Any?>(null) }
         dialog?.run {
@@ -129,6 +146,60 @@ data object SettingsTrackingScreen : SearchableSettings {
             enhancedTrackerInfo += "\n\n$missingSourcesInfo"
         }
 
+        val loggedInHealth = healthMap.values.filter { it.isLoggedIn }
+        val totalLinked = loggedInHealth.sumOf { it.linkedMangaCount }
+        val totalPending = loggedInHealth.sumOf { it.pendingOutboxCount }
+        val expiredNames = loggedInHealth.filter { it.authExpired }.map { it.trackerName }
+        val syncAllSubtitle = when {
+            isGlobalSyncing -> context.getString(ForkR.string.tracker_sync_in_progress)
+            expiredNames.isNotEmpty() -> context.getString(
+                ForkR.string.tracker_sync_auth_expired,
+                expiredNames.joinToString(", "),
+            )
+            loggedInHealth.isEmpty() -> context.getString(ForkR.string.tracker_sync_none_logged_in)
+            else -> context.getString(
+                ForkR.string.tracker_sync_overview_summary,
+                loggedInHealth.size,
+                totalLinked,
+                totalPending,
+            )
+        }
+        val perTrackerSyncItems = loggedInHealth.map { snap ->
+            val subtitle = when {
+                snap.isSyncing -> context.getString(ForkR.string.tracker_sync_in_progress)
+                snap.authExpired -> context.getString(ForkR.string.tracker_sync_single_expired)
+                else -> context.getString(
+                    ForkR.string.tracker_sync_single_summary,
+                    snap.linkedMangaCount,
+                    snap.pendingOutboxCount,
+                )
+            }
+            Preference.PreferenceItem.TextPreference(
+                title = context.getString(ForkR.string.tracker_sync_single_title, snap.trackerName),
+                subtitle = subtitle,
+                onClick = if (!snap.isSyncing && !isGlobalSyncing) {
+                    {
+                        scope.launch {
+                            val res = autoSyncService.syncTrackerNow(snap.trackerId, alignCrossTrackers = true)
+                            val msg = if (res.authExpired) {
+                                context.getString(ForkR.string.tracker_sync_auth_expired, snap.trackerName)
+                            } else {
+                                context.getString(
+                                    ForkR.string.tracker_sync_result_toast,
+                                    res.pushed,
+                                    res.pulledChapters,
+                                    res.alignedSiblingTrackers,
+                                )
+                            }
+                            context.toast(msg)
+                        }
+                    }
+                } else {
+                    null
+                },
+            )
+        }
+
         return listOf(
             Preference.PreferenceItem.SwitchPreference(
                 preference = trackPreferences.autoUpdateTrack,
@@ -140,6 +211,43 @@ data object SettingsTrackingScreen : SearchableSettings {
                     .associateWith { stringResource(it.titleRes) },
                 title = stringResource(MR.strings.pref_auto_update_manga_on_mark_read),
             ),
+            // FORK -->
+            Preference.PreferenceGroup(
+                title = context.getString(ForkR.string.tracker_sync_group_title),
+                preferenceItems = listOf(
+                    Preference.PreferenceItem.TextPreference(
+                        title = context.getString(ForkR.string.tracker_sync_all_title),
+                        subtitle = syncAllSubtitle,
+                        onClick = if (!isGlobalSyncing && loggedInHealth.isNotEmpty()) {
+                            {
+                                scope.launch {
+                                    val res = autoSyncService.syncAllLoggedInTrackers(alignCrossTrackers = true)
+                                    context.toast(
+                                        context.getString(
+                                            ForkR.string.tracker_sync_result_toast,
+                                            res.pushed,
+                                            res.pulledChapters,
+                                            res.alignedSiblingTrackers,
+                                        ),
+                                    )
+                                }
+                            }
+                        } else {
+                            null
+                        },
+                    ),
+                    Preference.PreferenceItem.TextPreference(
+                        title = context.getString(ForkR.string.tracker_bulk_autotrack_title),
+                        subtitle = context.getString(ForkR.string.tracker_bulk_autotrack_entry_summary),
+                        onClick = if (loggedInHealth.isNotEmpty()) {
+                            { showBulkAutoTrack = true }
+                        } else {
+                            null
+                        },
+                    ),
+                ) + perTrackerSyncItems,
+            ),
+            // <-- FORK
             Preference.PreferenceGroup(
                 title = stringResource(MR.strings.services),
                 preferenceItems = listOf(
@@ -316,6 +424,9 @@ data object SettingsTrackingScreen : SearchableSettings {
     ): Boolean {
         return try {
             tracker.login(username, password)
+            // FORK -->
+            context.appGraph.trackerAutoSyncService.onTrackerLoggedIn(tracker)
+            // <-- FORK
             withContext(Dispatchers.Main) { context.toast(MR.strings.login_success) }
             true
         } catch (e: Throwable) {
@@ -331,6 +442,7 @@ data object SettingsTrackingScreen : SearchableSettings {
         onDismissRequest: () -> Unit,
     ) {
         val context = LocalContext.current
+        val scope = rememberCoroutineScope()
         AlertDialog(
             onDismissRequest = onDismissRequest,
             title = {
@@ -352,6 +464,9 @@ data object SettingsTrackingScreen : SearchableSettings {
                         modifier = Modifier.weight(1f),
                         onClick = {
                             tracker.logout()
+                            scope.launch {
+                                context.appGraph.trackerAutoSyncService.refreshHealthSnapshots()
+                            }
                             onDismissRequest()
                             context.toast(MR.strings.logout_success)
                         },
