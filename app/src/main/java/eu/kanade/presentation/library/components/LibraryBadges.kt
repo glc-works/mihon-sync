@@ -47,6 +47,19 @@ internal fun LanguageBadge(
     }
 }
 
+@Composable
+internal fun SourceBadge(
+    sourceName: String,
+) {
+    if (sourceName.isNotBlank()) {
+        Badge(
+            text = sourceName.take(12),
+            color = MaterialTheme.colorScheme.secondaryContainer,
+            textColor = MaterialTheme.colorScheme.onSecondaryContainer,
+        )
+    }
+}
+
 @PreviewLightDark
 @Composable
 private fun BadgePreview() {

@@ -136,16 +136,21 @@ class LibraryViewModel(
             prefs.filterCompleted,
             prefs.filterIntervalCustom,
             prefs.filterCloudSync,
+            prefs.filterNsfw,
             *trackFilters.values.toTypedArray(),
         )
             .any { it != TriState.DISABLED }
     }
         .distinctUntilChanged()
 
-    // Tracks are only used by tracker filters and the tracker score sort, and loading every track is slow on
-    // large libraries
-    private val tracks = combine(getCategories.subscribe(), getTrackingFiltersFlow()) { categories, trackingFilters ->
+    // Tracks are only used by tracker filters, tracking grouping, and the tracker score sort
+    private val tracks = combine(
+        getCategories.subscribe(),
+        getTrackingFiltersFlow(),
+        libraryPreferences.groupBy.changes(),
+    ) { categories, trackingFilters, groupBy ->
         trackingFilters.values.any { it != TriState.DISABLED } ||
+            groupBy == mihon.feature.library.LibraryGroupMode.BY_TRACKING.prefValue ||
             categories.any { it.sort.type == LibrarySort.Type.TrackerMean }
     }
         .distinctUntilChanged()
@@ -221,6 +226,7 @@ class LibraryViewModel(
             tracksMap = tracksMap,
             loggedInTrackerIds = trackingFilters.keys,
             normalizedTagCatalog = normalizedTagCatalog,
+            groupMode = itemPreferences.groupMode,
         )
     }
         .distinctUntilChanged()
@@ -228,7 +234,7 @@ class LibraryViewModel(
             Library(
                 data = data,
                 groupedFavorites = data.favorites
-                    .applyGrouping(data.categories, data.showSystemCategory)
+                    .applyGrouping(data.categories, data.showSystemCategory, data.groupMode, data.tracksMap)
                     .applySort(data.favoritesById, data.tracksMap, data.loggedInTrackerIds),
             )
         }
@@ -332,6 +338,18 @@ class LibraryViewModel(
             }
         }
 
+        val filterFnNsfw: (LibraryItem) -> Boolean = { item ->
+            if (preferences.filterNsfw == TriState.DISABLED) {
+                true
+            } else {
+                val isNsfw = mihon.feature.library.NsfwClassifier.isNsfw(
+                    sourceIsNsfw = false,
+                    genres = item.libraryManga.manga.genre,
+                )
+                applyFilter(preferences.filterNsfw) { isNsfw }
+            }
+        }
+
         val filterFnTracking: (LibraryItem) -> Boolean = tracking@{ item ->
             if (isNotLoggedInAnyTrack || trackFiltersIsIgnored) return@tracking true
 
@@ -351,6 +369,7 @@ class LibraryViewModel(
                 filterFnCompleted(it) &&
                 filterFnIntervalCustom(it) &&
                 filterFnCloudSync(it) &&
+                filterFnNsfw(it) &&
                 filterFnTracking(it)
         }
     }
@@ -358,15 +377,17 @@ class LibraryViewModel(
     private fun List<LibraryItem>.applyGrouping(
         categories: List<Category>,
         showSystemCategory: Boolean,
+        groupMode: mihon.feature.library.LibraryGroupMode,
+        tracksMap: Map<Long, List<Track>>,
     ): Map<Category, List</* LibraryItem */ Long>> {
-        val groupCache = mutableMapOf</* Category */ Long, MutableList</* LibraryItem */ Long>>()
-        forEach { item ->
-            item.libraryManga.categories.forEach { categoryId ->
-                groupCache.getOrPut(categoryId) { mutableListOf() }.add(item.id)
-            }
-        }
-        return categories.filter { showSystemCategory || !it.isSystemCategory }
-            .associateWith { groupCache[it.id]?.toList().orEmpty() }
+        return mihon.feature.library.LibraryDynamicGrouper.group(
+            items = this,
+            mode = groupMode,
+            categories = categories,
+            showSystemCategory = showSystemCategory,
+            tracksMap = tracksMap,
+            defaultSortFlags = libraryPreferences.sortingMode.get().flag,
+        )
     }
 
     private fun Map<Category, List</* LibraryItem */ Long>>.applySort(
@@ -455,6 +476,7 @@ class LibraryViewModel(
             libraryPreferences.unreadBadge.changes(),
             libraryPreferences.localBadge.changes(),
             libraryPreferences.languageBadge.changes(),
+            libraryPreferences.sourceBadge.changes(),
             libraryPreferences.autoUpdateMangaRestrictions.changes(),
 
             preferences.downloadedOnly.changes(),
@@ -465,21 +487,26 @@ class LibraryViewModel(
             libraryPreferences.filterCompleted.changes(),
             libraryPreferences.filterIntervalCustom.changes(),
             libraryPreferences.filterCloudSync.changes(),
+            libraryPreferences.filterNsfw.changes(),
+            libraryPreferences.groupBy.changes(),
         ) {
             ItemPreferences(
                 downloadBadge = it[0] as Boolean,
                 unreadBadge = it[1] as Boolean,
                 localBadge = it[2] as Boolean,
                 languageBadge = it[3] as Boolean,
-                skipOutsideReleasePeriod = LibraryPreferences.MANGA_OUTSIDE_RELEASE_PERIOD in (it[4] as Set<*>),
-                globalFilterDownloaded = it[5] as Boolean,
-                filterDownloaded = it[6] as TriState,
-                filterUnread = it[7] as TriState,
-                filterStarted = it[8] as TriState,
-                filterBookmarked = it[9] as TriState,
-                filterCompleted = it[10] as TriState,
-                filterIntervalCustom = it[11] as TriState,
-                filterCloudSync = it[12] as TriState,
+                sourceBadge = it[4] as Boolean,
+                skipOutsideReleasePeriod = LibraryPreferences.MANGA_OUTSIDE_RELEASE_PERIOD in (it[5] as Set<*>),
+                globalFilterDownloaded = it[6] as Boolean,
+                filterDownloaded = it[7] as TriState,
+                filterUnread = it[8] as TriState,
+                filterStarted = it[9] as TriState,
+                filterBookmarked = it[10] as TriState,
+                filterCompleted = it[11] as TriState,
+                filterIntervalCustom = it[12] as TriState,
+                filterCloudSync = it[13] as TriState,
+                filterNsfw = it[14] as TriState,
+                groupMode = mihon.feature.library.LibraryGroupMode.fromPrefValue(it[15] as Int),
             )
         }
     }
@@ -522,6 +549,11 @@ class LibraryViewModel(
                         },
                         sourceLanguage = if (preferences.languageBadge) {
                             source.lang
+                        } else {
+                            ""
+                        },
+                        sourceName = if (preferences.sourceBadge) {
+                            source.name
                         } else {
                             ""
                         },
@@ -878,6 +910,7 @@ class LibraryViewModel(
         val unreadBadge: Boolean,
         val localBadge: Boolean,
         val languageBadge: Boolean,
+        val sourceBadge: Boolean,
         val skipOutsideReleasePeriod: Boolean,
 
         val globalFilterDownloaded: Boolean,
@@ -888,6 +921,8 @@ class LibraryViewModel(
         val filterCompleted: TriState,
         val filterIntervalCustom: TriState,
         val filterCloudSync: TriState,
+        val filterNsfw: TriState,
+        val groupMode: mihon.feature.library.LibraryGroupMode,
     )
 
     @Immutable
@@ -899,6 +934,7 @@ class LibraryViewModel(
         val tracksMap: Map</* Manga */ Long, List<Track>> = emptyMap(),
         val loggedInTrackerIds: Set<Long> = emptySet(),
         val normalizedTagCatalog: Map<String, CanonicalTag> = emptyMap(),
+        val groupMode: mihon.feature.library.LibraryGroupMode = mihon.feature.library.LibraryGroupMode.DEFAULT,
     ) {
         val favoritesById by lazy { favorites.associateBy { it.id } }
     }
