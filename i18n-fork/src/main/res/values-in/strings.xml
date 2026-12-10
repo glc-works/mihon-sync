@@ -317,4 +317,24 @@
     <string name="community_post_action">Kirim</string>
     <string name="community_mark_spoiler">Spoiler</string>
     <string name="community_signin_required">Masuk ke GLC Cloud Sync untuk memberi rating atau komentar</string>
+    <string name="apk_to_portable_title">Migrasi APK ke Non-APK</string>
+    <string name="apk_to_portable_banner_subtitle">Pindah dari ekstensi APK per sumber ke plugin Aidoku atau Portable tanpa install APK</string>
+    <string name="apk_to_portable_no_repo_title">Tambahkan repo plugin non-APK dulu</string>
+    <string name="apk_to_portable_no_repo_summary">Tempel URL repo Aidoku (index.min.json) atau MSync Portable (.msync-src.json) di bawah untuk memindai padanan sumber.</string>
+    <string name="apk_to_portable_repo_url_hint">https://…/index.min.json</string>
+    <string name="apk_to_portable_add_repo">Tambah repo</string>
+    <string name="apk_to_portable_open_repos">Buka Repo ekstensi</string>
+    <string name="apk_to_portable_summary">%1$d dari %2$d sumber APK memiliki padanan non-APK siap pakai</string>
+    <string name="apk_to_portable_install_all">Pasang semua padanan (%1$d)</string>
+    <string name="apk_to_portable_install_all_done">%1$d plugin non-APK terpasang</string>
+    <string name="apk_to_portable_manga_count">%1$d judul</string>
+    <string name="apk_to_portable_matched_installed">Cocok dengan %1$s (Terpasang)</string>
+    <string name="apk_to_portable_matched_repo">Cocok dengan %1$s · %2$s</string>
+    <string name="apk_to_portable_unmatched">Belum ada padanan persis di repo non-APK saat ini</string>
+    <string name="apk_to_portable_action_migrate">Migrasi (%1$d)</string>
+    <string name="apk_to_portable_action_install_migrate">Pasang &amp; Migrasi</string>
+    <string name="apk_to_portable_action_manual">Pilih tujuan</string>
+    <string name="apk_to_portable_all_done">Semua sumber di perpustakaan sudah non-APK atau lokal!</string>
+    <string name="apk_to_portable_nsfw_note">Tips: Plugin NSFW dari repo Aidoku/Portable terisolasi khusus di profil Private Vault.</string>
+    <string name="apk_to_portable_repo_added">Repo ditambahkan: %1$s</string>
 </resources>
