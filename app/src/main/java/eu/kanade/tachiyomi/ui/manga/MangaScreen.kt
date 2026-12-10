@@ -46,6 +46,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import logcat.LogPriority
+import mihon.app.di.appGraph
 import mihon.core.navigation.BrowseSourceRoute
 import mihon.core.navigation.CategoryRoute
 import mihon.core.navigation.GlobalSearchRoute
@@ -140,7 +141,8 @@ fun MangaScreen(
             )
         }.takeIf { isHttpSource },
         onTrackingClicked = {
-            if (!successState.hasLoggedInTrackers) {
+            val isCloudConnected = context.appGraph.syncCoordinator.status.value.isConnected
+            if (!successState.hasLoggedInTrackers && !isCloudConnected) {
                 navigator.openSettings(SettingsTrackingScreen, isTabletUi)
             } else {
                 navigator.push(

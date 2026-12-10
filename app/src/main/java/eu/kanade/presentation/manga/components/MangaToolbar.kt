@@ -38,6 +38,7 @@ fun MangaToolbar(
     onClickRefresh: () -> Unit,
     onClickMigrate: (() -> Unit)?,
     onClickEditNotes: () -> Unit,
+    syncAction: AppBar.Action? = null,
 
     // For action mode
     actionModeCounter: Int,
@@ -93,6 +94,9 @@ fun MangaToolbar(
                             ),
                         )
                         return@buildList
+                    }
+                    if (syncAction != null) {
+                        add(syncAction)
                     }
                     if (onClickDownload != null) {
                         add(
