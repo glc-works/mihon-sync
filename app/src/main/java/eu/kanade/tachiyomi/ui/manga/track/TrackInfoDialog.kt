@@ -53,6 +53,8 @@ import eu.kanade.domain.track.interactor.RefreshTracks
 import eu.kanade.domain.track.model.toDbTrack
 import eu.kanade.domain.ui.UiPreferences
 import eu.kanade.presentation.components.AdaptiveSheet
+import eu.kanade.presentation.more.settings.screen.SettingsTrackingScreen
+import eu.kanade.presentation.more.settings.screen.openSettings
 import eu.kanade.presentation.track.TrackChapterSelector
 import eu.kanade.presentation.track.TrackDateSelector
 import eu.kanade.presentation.track.TrackInfoDialogHome
@@ -119,6 +121,7 @@ fun TrackInfoDialogHomeScreen(
     mangaId: Long,
     mangaTitle: String,
     sourceId: Long,
+    onConnectExternalTrackers: (() -> Unit)? = null,
 ) {
     val navigator = LocalNavigator.current
     val context = LocalContext.current
@@ -209,6 +212,7 @@ fun TrackInfoDialogHomeScreen(
         headerContent = {
             mihon.feature.sync.CloudSyncTrackCard(mangaId = mangaId)
         },
+        onConnectExternalTrackers = onConnectExternalTrackers,
     )
 }
 
@@ -1005,6 +1009,8 @@ fun TrackInfoDialog(
     sourceId: Long,
     onDismissRequest: () -> Unit,
 ) {
+    val parentNavigator = LocalNavigator.current
+    val isTabletUi = mihon.presentation.core.util.isTabletUi()
     val sheetNavigator = rememberNavigator(TrackInfoDialogHomeRoute(mangaId, mangaTitle, sourceId))
 
     CompositionLocalProvider(LocalNavigator provides sheetNavigator) {
@@ -1040,7 +1046,18 @@ fun TrackInfoDialog(
                         TrackDateSelectorScreen(route.track, route.serviceId, route.start)
                     }
                     entry<TrackInfoDialogHomeRoute> { route ->
-                        TrackInfoDialogHomeScreen(route.mangaId, route.mangaTitle, route.sourceId)
+                        TrackInfoDialogHomeScreen(
+                            mangaId = route.mangaId,
+                            mangaTitle = route.mangaTitle,
+                            sourceId = route.sourceId,
+                            onConnectExternalTrackers = {
+                                onDismissRequest()
+                                parentNavigator.openSettings(
+                                    SettingsTrackingScreen,
+                                    isTabletUi,
+                                )
+                            },
+                        )
                     }
                     entry<TrackScoreSelectorRoute> { route ->
                         TrackScoreSelectorScreen(route.track, route.serviceId)
