@@ -377,7 +377,7 @@ private fun performSearch(
     global: Boolean,
 ) {
     if (global) {
-        navigator.push(GlobalSearchRoute(query))
+        navigator.push(GlobalSearchRoute(searchQuery = query, searchAllSources = true))
         return
     }
 

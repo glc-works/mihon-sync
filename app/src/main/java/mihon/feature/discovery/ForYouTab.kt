@@ -48,7 +48,7 @@ fun forYouTab(viewModel: ForYouViewModel): TabContent {
                 contentPadding = contentPadding,
                 onSelectGenre = viewModel::selectGenre,
                 onClickRecommendation = { rec ->
-                    navigator.push(GlobalSearchRoute(rec.title))
+                    navigator.push(GlobalSearchRoute(searchQuery = rec.title, searchAllSources = true))
                 },
                 onDismissRecommendation = { rec ->
                     viewModel.dismiss(rec.id)

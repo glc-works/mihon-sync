@@ -21,12 +21,17 @@ import tachiyomi.presentation.core.screens.LoadingScreen
 fun GlobalSearchScreen(
     searchQuery: String,
     extensionFilter: String?,
+    searchAllSources: Boolean = false,
 ) {
     val navigator = LocalNavigator.current
 
     val viewModel =
         assistedMetroViewModel<GlobalSearchViewModel, GlobalSearchViewModel.Factory> {
-            create(initialQuery = searchQuery, initialExtensionFilter = extensionFilter)
+            create(
+                initialQuery = searchQuery,
+                initialExtensionFilter = extensionFilter,
+                initialSearchAllSources = searchAllSources,
+            )
         }
     val state by viewModel.state.collectAsState()
     var showSingleLoadingScreen by remember {

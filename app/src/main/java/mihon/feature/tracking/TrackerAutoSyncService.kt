@@ -15,25 +15,35 @@ import eu.kanade.tachiyomi.data.track.model.TrackSearch
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
 import logcat.LogPriority
 import mihon.core.metro.AppCoroutineScope
 import mihon.feature.library.NsfwClassifier
 import mihon.feature.profile.ProfileManager
 import tachiyomi.core.common.util.system.logcat
-import tachiyomi.domain.category.repository.CategoryRepository
 import tachiyomi.domain.chapter.model.ChapterUpdate
 import tachiyomi.domain.chapter.repository.ChapterRepository
+import tachiyomi.domain.manga.interactor.GetLibraryManga
 import tachiyomi.domain.manga.model.Manga
 import tachiyomi.domain.manga.repository.MangaRepository
 import tachiyomi.domain.track.repository.TrackRepository
+import java.util.Collections
 import java.util.Locale
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
 
 data class TrackerHealthSnapshot(
     val trackerId: Long,
@@ -149,8 +159,8 @@ class TrackerAutoSyncService(
     private val trackerManager: TrackerManager,
     private val trackRepository: TrackRepository,
     private val mangaRepository: MangaRepository,
+    private val getLibraryManga: GetLibraryManga,
     private val chapterRepository: ChapterRepository,
-    private val categoryRepository: CategoryRepository,
     private val profileManager: ProfileManager,
     private val trackerSyncOutbox: TrackerSyncOutbox,
     private val addTracks: AddTracks,
@@ -414,87 +424,168 @@ class TrackerAutoSyncService(
     }
 
     /**
-     * Scans untracked SFW library manga in the active profile and searches [tracker] for the
-     * highest-scoring title match (pre-selecting matches with similarity >= 0.88).
+     * Returns the count of untracked SFW library manga in the active profile for [trackerId]
+     * using a single SQL query (no N+1 lookups).
+     */
+    suspend fun countUntrackedCandidates(trackerId: Long): Int = withContext(Dispatchers.IO) {
+        if (profileManager.state.value.activeProfile.isNsfwVault) return@withContext 0
+        collectUntrackedSfwManga(trackerId).size
+    }
+
+    /**
+     * Scans untracked SFW library manga in the active profile using bounded concurrency and strict
+     * per-title timeouts, streaming matches live via [onMatchFound] and stopping cleanly on
+     * cancellation, auth expiry, or sustained rate-limiting.
      */
     suspend fun scanUntrackedLibrary(
         tracker: Tracker,
         maxItems: Int = 60,
         onProgress: (scanned: Int, total: Int) -> Unit = { _, _ -> },
+        onMatchFound: (AutoTrackCandidate) -> Unit = {},
+        onRateLimited: () -> Unit = {},
     ): List<AutoTrackCandidate> = withContext(Dispatchers.IO) {
         if (!tracker.isLoggedIn || profileManager.state.value.activeProfile.isNsfwVault) {
             return@withContext emptyList()
         }
-        val visibleIds = collectVisibleMangaIds()
-        val alreadyTrackedIds = trackRepository.getTracks()
-            .asSequence()
-            .filter { it.trackerId == tracker.id }
-            .map { it.mangaId }
-            .toSet()
 
-        val candidatesToScan = mangaRepository.getFavorites()
-            .asSequence()
-            .filter { it.id in visibleIds && it.id !in alreadyTrackedIds }
-            .filterNot { NsfwClassifier.isNsfw(sourceIsNsfw = false, genres = it.genre) }
-            .take(maxItems)
-            .toList()
-
+        val candidatesToScan = collectUntrackedSfwManga(tracker.id).take(maxItems)
         val total = candidatesToScan.size
-        val results = mutableListOf<AutoTrackCandidate>()
+        if (total == 0) return@withContext emptyList()
 
-        candidatesToScan.forEachIndexed { idx, manga ->
-            onProgress(idx + 1, total)
-            val searchHits = try {
-                tracker.search(manga.title)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                if (TrackerSyncLogic.isAuthFailure(e)) {
-                    updateTrackerHealth(tracker.id, tracker.name) { it.copy(authExpired = true) }
-                    return@withContext results
+        val results = Collections.synchronizedList(mutableListOf<AutoTrackCandidate>())
+        val semaphore = Semaphore(SCAN_CONCURRENCY)
+        val scanned = AtomicInteger(0)
+        val consecutiveFailures = AtomicInteger(0)
+        val abortFlag = AtomicBoolean(false)
+        val rateLimitedNotified = AtomicBoolean(false)
+
+        coroutineScope {
+            candidatesToScan.map { manga ->
+                async {
+                    if (abortFlag.get()) return@async
+                    semaphore.withPermit {
+                        if (abortFlag.get()) return@withPermit
+                        val searchHits = try {
+                            withTimeout(SCAN_ITEM_TIMEOUT_MS) {
+                                tracker.search(manga.title)
+                            }.also {
+                                consecutiveFailures.set(0)
+                            }
+                        } catch (e: TimeoutCancellationException) {
+                            if (consecutiveFailures.incrementAndGet() >= MAX_CONSECUTIVE_FAILURES) {
+                                abortFlag.set(true)
+                                if (rateLimitedNotified.compareAndSet(false, true)) {
+                                    onRateLimited()
+                                }
+                            }
+                            emptyList()
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (e: Exception) {
+                            if (TrackerSyncLogic.isAuthFailure(e)) {
+                                updateTrackerHealth(tracker.id, tracker.name) { it.copy(authExpired = true) }
+                                abortFlag.set(true)
+                            } else if (consecutiveFailures.incrementAndGet() >= MAX_CONSECUTIVE_FAILURES) {
+                                abortFlag.set(true)
+                                if (rateLimitedNotified.compareAndSet(false, true)) {
+                                    onRateLimited()
+                                }
+                            }
+                            emptyList()
+                        }
+
+                        val best = searchHits
+                            .map { hit -> hit to TrackerSyncLogic.scoreAutoTrackCandidate(manga.title, hit.title) }
+                            .maxByOrNull { it.second }
+
+                        if (best != null && best.second >= MIN_REVIEW_CONFIDENCE) {
+                            val candidate = AutoTrackCandidate(
+                                manga = manga,
+                                bestMatch = best.first,
+                                confidence = best.second,
+                                preSelected = best.second >= AUTO_SELECT_CONFIDENCE,
+                            )
+                            results.add(candidate)
+                            onMatchFound(candidate)
+                        }
+
+                        onProgress(scanned.incrementAndGet(), total)
+                        if (!abortFlag.get()) {
+                            delay(SCAN_PACING_MS)
+                        }
+                    }
                 }
-                emptyList()
-            }
-
-            val best = searchHits
-                .map { hit -> hit to TrackerSyncLogic.scoreAutoTrackCandidate(manga.title, hit.title) }
-                .maxByOrNull { it.second }
-
-            if (best != null && best.second >= MIN_REVIEW_CONFIDENCE) {
-                results.add(
-                    AutoTrackCandidate(
-                        manga = manga,
-                        bestMatch = best.first,
-                        confidence = best.second,
-                        preSelected = best.second >= AUTO_SELECT_CONFIDENCE,
-                    ),
-                )
-            }
-            if (idx + 1 < total) {
-                delay(350L)
-            }
+            }.awaitAll()
         }
+
         results.sortedByDescending { it.confidence }
     }
 
     suspend fun applyBulkBindings(
         tracker: Tracker,
         selected: List<AutoTrackCandidate>,
+        onProgress: (done: Int, total: Int) -> Unit = { _, _ -> },
     ): Int = withContext(Dispatchers.IO) {
         if (!tracker.isLoggedIn || profileManager.state.value.activeProfile.isNsfwVault) return@withContext 0
-        var boundCount = 0
-        for (item in selected) {
-            runCatching {
-                item.bestMatch.manga_id = item.manga.id
-                addTracks.bind(tracker, item.bestMatch, item.manga.id)
-                boundCount++
-            }.onFailure { e ->
-                logcat(LogPriority.WARN, e) { "Bulk auto-track bind failed for ${item.manga.title}" }
+        val total = selected.size
+        if (total == 0) return@withContext 0
+
+        val boundCount = AtomicInteger(0)
+        val processedCount = AtomicInteger(0)
+        val semaphore = Semaphore(BIND_CONCURRENCY)
+
+        try {
+            coroutineScope {
+                selected.map { item ->
+                    async {
+                        semaphore.withPermit {
+                            try {
+                                withTimeout(BIND_ITEM_TIMEOUT_MS) {
+                                    item.bestMatch.manga_id = item.manga.id
+                                    addTracks.bind(tracker, item.bestMatch, item.manga.id)
+                                    boundCount.incrementAndGet()
+                                }
+                            } catch (e: TimeoutCancellationException) {
+                                logcat(LogPriority.WARN, e) { "Bulk auto-track bind timed out for ${item.manga.title}" }
+                            } catch (e: CancellationException) {
+                                throw e
+                            } catch (e: Exception) {
+                                logcat(LogPriority.WARN, e) { "Bulk auto-track bind failed for ${item.manga.title}" }
+                            } finally {
+                                onProgress(processedCount.incrementAndGet(), total)
+                            }
+                            delay(BIND_PACING_MS)
+                        }
+                    }
+                }.awaitAll()
             }
-            delay(200L)
+        } finally {
+            if (boundCount.get() > 0) {
+                scope.launch(Dispatchers.IO) {
+                    refreshHealthSnapshots()
+                }
+            }
         }
-        refreshHealthSnapshots()
-        boundCount
+        boundCount.get()
+    }
+
+    private suspend fun collectUntrackedSfwManga(trackerId: Long): List<Manga> {
+        val profileState = profileManager.state.value
+        val alreadyTrackedIds = trackRepository.getTracks()
+            .asSequence()
+            .filter { it.trackerId == trackerId }
+            .map { it.mangaId }
+            .toHashSet()
+
+        return getLibraryManga.await()
+            .asSequence()
+            .filter { profileState.isMangaVisible(it.categories) }
+            .distinctBy { it.id }
+            .map { it.manga }
+            .filter { it.id !in alreadyTrackedIds }
+            .filterNot { NsfwClassifier.isNsfw(sourceIsNsfw = false, genres = it.genre) }
+            .sortedBy { it.title.lowercase(Locale.ROOT) }
+            .toList()
     }
 
     private enum class PushOutcome { SUCCESS, FAILED, AUTH_EXPIRED }
@@ -544,17 +635,11 @@ class TrackerAutoSyncService(
 
     private suspend fun collectVisibleMangaIds(): Set<Long> {
         val profileState = profileManager.state.value
-        val favorites = mangaRepository.getFavorites()
-        val visible = HashSet<Long>(favorites.size)
-        for (manga in favorites) {
-            val catIds = categoryRepository.getCategoriesByMangaId(manga.id)
-                .filterNot { it.isSystemCategory }
-                .map { it.id }
-            if (profileState.isMangaVisible(catIds)) {
-                visible.add(manga.id)
-            }
-        }
-        return visible
+        return getLibraryManga.await()
+            .asSequence()
+            .filter { profileState.isMangaVisible(it.categories) }
+            .map { it.id }
+            .toHashSet()
     }
 
     private fun updateTrackerHealth(
@@ -575,5 +660,12 @@ class TrackerAutoSyncService(
     companion object {
         const val AUTO_SELECT_CONFIDENCE = 0.88
         const val MIN_REVIEW_CONFIDENCE = 0.65
+        private const val SCAN_CONCURRENCY = 3
+        private const val BIND_CONCURRENCY = 2
+        private const val SCAN_ITEM_TIMEOUT_MS = 8_000L
+        private const val BIND_ITEM_TIMEOUT_MS = 10_000L
+        private const val SCAN_PACING_MS = 120L
+        private const val BIND_PACING_MS = 100L
+        private const val MAX_CONSECUTIVE_FAILURES = 4
     }
 }

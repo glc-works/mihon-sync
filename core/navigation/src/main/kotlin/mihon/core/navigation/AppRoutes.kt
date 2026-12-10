@@ -36,6 +36,7 @@ data class TrackInfoDialogRoute(
 data class GlobalSearchRoute(
     val searchQuery: String = "",
     val extensionFilter: String? = null,
+    val searchAllSources: Boolean = false,
 ) : NavKey
 
 @Serializable
