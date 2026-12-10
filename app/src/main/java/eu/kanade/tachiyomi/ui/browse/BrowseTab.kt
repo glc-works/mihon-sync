@@ -17,6 +17,8 @@ import eu.kanade.tachiyomi.ui.home.TopLevelRoute
 import eu.kanade.tachiyomi.ui.main.MainActivity
 import mihon.core.navigation.GlobalSearchRoute
 import mihon.core.navigation.LocalNavigator
+import mihon.feature.discovery.ForYouViewModel
+import mihon.feature.discovery.forYouTab
 import tachiyomi.i18n.MR
 
 @Composable
@@ -27,11 +29,13 @@ fun BrowseTab() {
     // Hoisted for extensions tab's search bar
     val extensionsViewModel = metroViewModel<ExtensionsViewModel>()
     val extensionsSearchQuery by extensionsViewModel.searchQuery.collectAsStateWithLifecycle()
+    val forYouViewModel = metroViewModel<ForYouViewModel>()
 
     val tabs = listOf(
         sourcesTab(),
         extensionsTab(extensionsViewModel),
         migrateSourceTab(),
+        forYouTab(forYouViewModel),
     )
 
     val state = rememberPagerState { tabs.size }
@@ -52,9 +56,18 @@ fun BrowseTab() {
         state.scrollToPage(1)
     }
 
+    ResultEffect<BrowseShowForYouEvent> { event ->
+        if (event.genreFilter != null) {
+            forYouViewModel.selectGenre(event.genreFilter)
+        }
+        state.scrollToPage(3)
+    }
+
     ResultEffect<Unit>(resultKey = TopLevelRoute.Browse.reselectEventKey) {
         navigator.push(GlobalSearchRoute())
     }
 }
 
 data object BrowseShowExtensionsEvent
+
+data class BrowseShowForYouEvent(val genreFilter: String? = null)

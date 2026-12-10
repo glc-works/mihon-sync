@@ -2,6 +2,7 @@ package eu.kanade.presentation.more.stats
 
 import androidx.compose.runtime.Immutable
 import eu.kanade.presentation.more.stats.data.StatsData
+import mihon.feature.discovery.ReadingInsights
 
 sealed interface StatsScreenState {
     @Immutable
@@ -13,5 +14,8 @@ sealed interface StatsScreenState {
         val titles: StatsData.Titles,
         val chapters: StatsData.Chapters,
         val trackers: StatsData.Trackers,
+        val insights: ReadingInsights = ReadingInsights(),
+        val activeProfileName: String? = null,
+        val isNsfwVault: Boolean = false,
     ) : StatsScreenState
 }

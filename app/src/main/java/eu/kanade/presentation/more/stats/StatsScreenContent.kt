@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyItemScope
@@ -12,10 +13,19 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
+import eu.kanade.presentation.more.stats.components.DiscoverForYouShortcutCard
+import eu.kanade.presentation.more.stats.components.GenreBreakdownCard
+import eu.kanade.presentation.more.stats.components.LibraryStatusDonutCard
+import eu.kanade.presentation.more.stats.components.ReadingActivityChartCard
+import eu.kanade.presentation.more.stats.components.ScoreDistributionCard
 import eu.kanade.presentation.more.stats.components.StatsItem
 import eu.kanade.presentation.more.stats.components.StatsOverviewItem
+import eu.kanade.presentation.more.stats.components.TastePersonaHeroCard
+import eu.kanade.presentation.more.stats.components.TopSourcesCard
 import eu.kanade.presentation.more.stats.data.StatsData
 import eu.kanade.presentation.util.toDurationString
+import mihon.feature.discovery.GenreAffinity
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.rounded.CollectionsBookmark
 import mihon.icons.materialsymbols.rounded.LocalLibrary
@@ -32,22 +42,69 @@ import kotlin.time.toDuration
 fun StatsScreenContent(
     state: StatsScreenState.Success,
     paddingValues: PaddingValues,
+    onOpenForYou: (String?) -> Unit = {},
+    onGenreClick: (GenreAffinity) -> Unit = {},
 ) {
     LazyColumn(
         contentPadding = paddingValues,
         verticalArrangement = Arrangement.spacedBy(MaterialTheme.padding.small),
     ) {
-        item {
+        item(key = "taste_hero") {
+            TastePersonaHeroCard(
+                insights = state.insights,
+                activeProfileName = state.activeProfileName,
+            )
+        }
+        item(key = "overview") {
             OverviewSection(state.overview)
         }
-        item {
+        if (state.insights.topGenres.isNotEmpty()) {
+            item(key = "top_genres") {
+                GenreBreakdownCard(
+                    genres = state.insights.topGenres,
+                    onGenreClick = onGenreClick,
+                )
+            }
+        }
+        item(key = "reading_activity") {
+            ReadingActivityChartCard(activity = state.insights.activity)
+        }
+        if (state.insights.statusBreakdown.isNotEmpty()) {
+            item(key = "library_breakdown") {
+                LibraryStatusDonutCard(
+                    slices = state.insights.statusBreakdown,
+                    totalCount = state.overview.libraryMangaCount,
+                )
+            }
+        }
+        item(key = "titles") {
             TitlesStats(state.titles)
         }
-        item {
+        item(key = "chapters") {
             ChapterStats(state.chapters)
         }
-        item {
+        if (state.insights.topSources.isNotEmpty()) {
+            item(key = "top_sources") {
+                TopSourcesCard(sources = state.insights.topSources)
+            }
+        }
+        item(key = "trackers") {
             TrackerStats(state.trackers)
+        }
+        if (state.insights.scoreDistribution.isNotEmpty()) {
+            item(key = "score_distribution") {
+                ScoreDistributionCard(buckets = state.insights.scoreDistribution)
+            }
+        }
+        item(key = "discover_for_you_cta") {
+            DiscoverForYouShortcutCard(
+                personaTags = state.insights.personaTags,
+                isNsfwVault = state.isNsfwVault,
+                onOpenForYou = { onOpenForYou(null) },
+            )
+        }
+        item(key = "bottom_spacer") {
+            Spacer(modifier = Modifier.height(16.dp))
         }
     }
 }
