@@ -8,23 +8,24 @@ reviews:
   path_instructions:
     - path: "app/src/main/java/mihon/feature/portable/**"
       instructions: >
-        Enforce strict BYOR and sandbox security: never hardcode third-party copyrighted/pirate
-        site URLs, enforce HTTPS-only and SSRF/private-IP blocking via PortablePluginSecurity,
-        preserve Ed25519 signature verification and key pinning, bound image/body sizes before
-        allocation, and isolate NSFW plugins to Private Vault profiles.
+        Hold changes to SECURITY.md and docs/internals/01_portable_sandbox.md: never hardcode
+        third-party copyrighted/pirate site URLs, enforce HTTPS-only and SSRF/private-IP blocking
+        via PortablePluginSecurity, preserve Ed25519 signature verification and key pinning, bound
+        image/body sizes before allocation, and isolate NSFW plugins to Private Vault profiles.
     - path: "sync/**"
       instructions: >
-        Keep cloud sync offline-first and compatible with existing OIDC/PKCE, E2EE vault
-        encryption, and multi-profile isolation. Never expose tokens, keys, or passphrases in
-        logs or UI state.
+        Hold changes to SECURITY.md: keep cloud sync offline-first and compatible with existing
+        OIDC/PKCE, E2EE vault encryption, and multi-profile isolation. Never expose tokens, keys,
+        or passphrases in logs or UI state.
     - path: "i18n-fork/**"
       instructions: >
         Ensure 100% key parity between values/strings.xml (English) and values-in/strings.xml
         (Indonesian).
     - path: ".github/workflows/**"
       instructions: >
-        Keep all GitHub Actions pinned to full commit SHAs, set explicit timeout-minutes on jobs,
-        and never cancel in-progress release publish jobs.
+        Hold workflow changes to docs/operations/03_release.md: keep all GitHub Actions pinned to
+        full commit SHAs, set explicit timeout-minutes on jobs, keep fetch-rust-core.sh in APK
+        build jobs, and never cancel in-progress release publish jobs.
     - path: "{source-api,data,gradle}/**"
       instructions: >
         Upstream-sensitive area: flag any unnecessary modifications to :source-api, :data core

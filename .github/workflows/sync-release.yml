@@ -212,3 +212,26 @@ jobs:
                 --generate-notes
             fi
           fi
+
+          # Publish static stable.json feed so clients & landing pages bypass GitHub API rate limits.
+          if [ "$PRERELEASE" != "true" ]; then
+            gh release view "$TAG" --json tagName,name,publishedAt,body,url,assets \
+              --jq '{
+                channel: "stable",
+                tag_name: .tagName,
+                name: .name,
+                published_at: .publishedAt,
+                body: .body,
+                html_url: .url,
+                assets: [.assets[] | { name: .name, size: .size, browser_download_url: .url }]
+              }' > dist/stable.json
+
+            if ! gh release view update-feed >/dev/null 2>&1; then
+              gh release create update-feed \
+                --prerelease \
+                --target main \
+                --title "Mihon Sync Update Feed" \
+                --notes "Static JSON release metadata feed (\`stable.json\` & \`nightly.json\`) for in-app updater and landing page."
+            fi
+            gh release upload update-feed dist/stable.json --clobber
+          fi
