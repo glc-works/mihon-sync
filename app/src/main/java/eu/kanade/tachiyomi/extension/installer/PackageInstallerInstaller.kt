@@ -57,7 +57,7 @@ class PackageInstallerInstaller(private val service: Service) : Installer(servic
                             "The system installer asked for an action it didn't provide: $intent"
                         }
                         activeSession?.let { (_, sessionId) ->
-                            val _ = runCatching { packageInstaller.abandonSession(sessionId) }
+                            runCatching { packageInstaller.abandonSession(sessionId) }
                         }
                         continueQueue(InstallStep.Error)
                         return
