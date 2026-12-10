@@ -255,4 +255,5 @@
     <string name="sync_huawei_bg_dismiss">Dismiss</string>
     <string name="sync_save">Save</string>
     <string name="profile_link_existing_id_toggle">Advanced: Link existing profile ID</string>
+    <string name="sync_connect_external_trackers">Connect external trackers (MAL, AniList…)</string>
 </resources>

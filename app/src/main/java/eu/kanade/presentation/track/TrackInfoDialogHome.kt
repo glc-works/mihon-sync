@@ -79,6 +79,7 @@ fun TrackInfoDialogHome(
     onCopyLink: (TrackItem) -> Unit,
     onTogglePrivate: (TrackItem) -> Unit,
     headerContent: (@Composable () -> Unit)? = null,
+    onConnectExternalTrackers: (() -> Unit)? = null,
 ) {
     Column(
         modifier = Modifier
@@ -90,6 +91,18 @@ fun TrackInfoDialogHome(
         verticalArrangement = Arrangement.spacedBy(24.dp),
     ) {
         headerContent?.invoke()
+        if (trackItems.isEmpty() && onConnectExternalTrackers != null) {
+            TextButton(
+                onClick = onConnectExternalTrackers,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text(
+                    text = androidx.compose.ui.res.stringResource(
+                        mihon.i18n.fork.R.string.sync_connect_external_trackers,
+                    ),
+                )
+            }
+        }
         trackItems.forEach { item ->
             if (item.track != null) {
                 val supportsScoring = item.tracker.getScoreList().isNotEmpty()
