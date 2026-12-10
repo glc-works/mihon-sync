@@ -337,4 +337,8 @@
     <string name="apk_to_portable_all_done">Semua sumber di perpustakaan sudah non-APK atau lokal!</string>
     <string name="apk_to_portable_nsfw_note">Tips: Plugin NSFW dari repo Aidoku/Portable terisolasi khusus di profil Private Vault.</string>
     <string name="apk_to_portable_repo_added">Repo ditambahkan: %1$s</string>
+    <string name="portable_pref_mirror_url_title">URL mirror khusus</string>
+    <string name="portable_pref_mirror_url_summary">Ganti domain situs bawaan (https://…). Kosongkan untuk memakai bawaan (%1$s).</string>
+    <string name="portable_pref_hide_locked_title">Sembunyikan chapter terkunci / premium</string>
+    <string name="portable_pref_hide_locked_summary">Saring chapter yang bertanda terkunci, premium, atau berbayar koin</string>
 </resources>

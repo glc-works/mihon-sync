@@ -4,8 +4,8 @@ set -euo pipefail
 # Reproducibly fetches prebuilt Rust msync-core UniFFI Android shared libraries (arm64-v8a & armeabi-v7a)
 # from official glc-works/msync-core GitHub Releases with strict SHA-256 verification.
 
-TAG="v0.4.0"
-EXPECTED_SHA256="ee1caeec1547db2a08083e1761a040bdfde239dfaf4c2002d75410cfd03a3966"
+TAG="v0.5.0"
+EXPECTED_SHA256="29c1c7fcbb5ab325081f32764f518b9d8f89989d8c252ab65b5cf3822da480b8"
 URL="https://github.com/glc-works/msync-core/releases/download/${TAG}/msync-android-jniLibs.tar.gz"
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
