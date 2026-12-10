@@ -38,6 +38,8 @@ import eu.kanade.presentation.util.relativeTimeSpanString
 import eu.kanade.tachiyomi.data.download.model.Download
 import eu.kanade.tachiyomi.ui.updates.UpdatesItem
 import mihon.icons.materialsymbols.MaterialSymbols
+import mihon.icons.materialsymbols.rounded.KeyboardArrowDown
+import mihon.icons.materialsymbols.rounded.KeyboardArrowUp
 import mihon.icons.materialsymbols.roundedfilled.Bookmark
 import mihon.icons.materialsymbols.roundedfilled.Circle
 import tachiyomi.domain.updates.model.UpdatesWithRelations
@@ -82,18 +84,22 @@ internal fun LazyListScope.updatesUiItems(
     onClickCover: (UpdatesItem) -> Unit,
     onClickUpdate: (UpdatesItem) -> Unit,
     onDownloadChapter: (List<UpdatesItem>, ChapterDownloadAction) -> Unit,
+    onToggleGroup: (String) -> Unit = {},
+    onGroupLongClick: (List<UpdatesItem>) -> Unit = {},
 ) {
     items(
         items = uiModels,
         contentType = {
             when (it) {
                 is UpdatesUiModel.Header -> "header"
+                is UpdatesUiModel.Group -> "group"
                 is UpdatesUiModel.Item -> "item"
             }
         },
         key = {
             when (it) {
                 is UpdatesUiModel.Header -> "updatesHeader-${it.hashCode()}"
+                is UpdatesUiModel.Group -> "updatesGroup-${it.key}"
                 is UpdatesUiModel.Item -> "updates-${it.item.update.mangaId}-${it.item.update.chapterId}"
             }
         },
@@ -105,10 +111,29 @@ internal fun LazyListScope.updatesUiItems(
                     text = relativeDateText(item.date),
                 )
             }
+            is UpdatesUiModel.Group -> {
+                val lead = item.items.first()
+                UpdatesGroupUiItem(
+                    modifier = Modifier.animateItem(),
+                    group = item,
+                    selected = item.items.all { it.selected },
+                    onClick = {
+                        if (selectionMode) {
+                            onGroupLongClick(item.items)
+                        } else {
+                            onToggleGroup(item.key)
+                        }
+                    },
+                    onLongClick = { onGroupLongClick(item.items) },
+                    onClickCover = { onClickCover(lead) }.takeIf { !selectionMode },
+                )
+            }
             is UpdatesUiModel.Item -> {
                 val updatesItem = item.item
                 UpdatesUiItem(
-                    modifier = Modifier.animateItem(),
+                    modifier = Modifier
+                        .animateItem()
+                        .padding(start = if (item.isChild) 16.dp else 0.dp),
                     update = updatesItem.update,
                     selected = updatesItem.selected,
                     readProgress = updatesItem.update.lastPageRead
@@ -137,6 +162,94 @@ internal fun LazyListScope.updatesUiItems(
                 )
             }
         }
+    }
+}
+
+@Composable
+private fun UpdatesGroupUiItem(
+    group: UpdatesUiModel.Group,
+    selected: Boolean,
+    onClick: () -> Unit,
+    onLongClick: () -> Unit,
+    onClickCover: (() -> Unit)?,
+    modifier: Modifier = Modifier,
+) {
+    val haptic = LocalHapticFeedback.current
+    val lead = group.items.first().update
+    val hasUnread = group.items.any { !it.update.read }
+    val textAlpha = if (!hasUnread) DISABLED_ALPHA else 1f
+    val summary = remember(group.items) { mihon.feature.updates.UpdatesGrouper.chapterRangeSummary(group.items) }
+
+    Row(
+        modifier = modifier
+            .selectedBackground(selected)
+            .combinedClickable(
+                onClick = onClick,
+                onLongClick = {
+                    onLongClick()
+                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                },
+            )
+            .height(56.dp)
+            .padding(horizontal = MaterialTheme.padding.medium),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        MangaCover.Square(
+            modifier = Modifier
+                .padding(vertical = 6.dp)
+                .fillMaxHeight(),
+            data = lead.coverData,
+            onClick = onClickCover,
+        )
+
+        Column(
+            modifier = Modifier
+                .padding(horizontal = MaterialTheme.padding.medium)
+                .weight(1f),
+        ) {
+            Text(
+                text = lead.mangaTitle,
+                maxLines = 1,
+                style = MaterialTheme.typography.bodyMedium,
+                color = LocalContentColor.current.copy(alpha = textAlpha),
+                overflow = TextOverflow.Ellipsis,
+            )
+
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (hasUnread) {
+                    Icon(
+                        imageVector = MaterialSymbols.RoundedFilled.Circle,
+                        contentDescription = stringResource(MR.strings.unread),
+                        modifier = Modifier
+                            .height(8.dp)
+                            .padding(end = 4.dp),
+                        tint = MaterialTheme.colorScheme.primary,
+                    )
+                }
+                Text(
+                    text = androidx.compose.ui.res.stringResource(
+                        mihon.i18n.fork.R.string.updates_group_chapters_count,
+                        group.items.size,
+                        summary,
+                    ),
+                    maxLines = 1,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = LocalContentColor.current.copy(alpha = textAlpha),
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+
+        Icon(
+            imageVector = if (group.expanded) {
+                mihon.icons.materialsymbols.MaterialSymbols.Rounded.KeyboardArrowUp
+            } else {
+                mihon.icons.materialsymbols.MaterialSymbols.Rounded.KeyboardArrowDown
+            },
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(start = 4.dp),
+        )
     }
 }
 

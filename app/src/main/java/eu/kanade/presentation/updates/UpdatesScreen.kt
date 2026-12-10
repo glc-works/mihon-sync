@@ -131,18 +131,35 @@ fun UpdateScreen(
                             )
                         }
                     } else {
+                        var expandedGroups by remember { mutableStateOf(emptySet<String>()) }
+                        val uiModels = remember(state.items, state.groupByManga, expandedGroups) {
+                            state.getUiModel(expandedGroups)
+                        }
                         FastScrollLazyColumn(
                             contentPadding = contentPadding,
                         ) {
                             updatesLastUpdatedItem(lastUpdated)
 
                             updatesUiItems(
-                                uiModels = state.getUiModel(),
+                                uiModels = uiModels,
                                 selectionMode = state.selectionMode,
                                 onUpdateSelected = onUpdateSelected,
                                 onClickCover = onClickCover,
                                 onClickUpdate = onOpenChapter,
                                 onDownloadChapter = onDownloadChapter,
+                                onToggleGroup = { key ->
+                                    expandedGroups = if (key in expandedGroups) {
+                                        expandedGroups - key
+                                    } else {
+                                        expandedGroups + key
+                                    }
+                                },
+                                onGroupLongClick = { groupItems ->
+                                    val allSelected = groupItems.all { it.selected }
+                                    groupItems.forEach { item ->
+                                        onUpdateSelected(item, !allSelected, false)
+                                    }
+                                },
                             )
                         }
                     }
@@ -249,5 +266,14 @@ private fun UpdatesBottomBar(
 
 sealed interface UpdatesUiModel {
     data class Header(val date: LocalDate) : UpdatesUiModel
-    data class Item(val item: UpdatesItem) : UpdatesUiModel
+    data class Group(
+        val key: String,
+        val date: LocalDate,
+        val items: List<UpdatesItem>,
+        val expanded: Boolean,
+    ) : UpdatesUiModel
+    data class Item(
+        val item: UpdatesItem,
+        val isChild: Boolean = false,
+    ) : UpdatesUiModel
 }

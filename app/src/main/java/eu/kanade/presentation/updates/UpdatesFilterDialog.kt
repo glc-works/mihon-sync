@@ -119,6 +119,29 @@ private fun ColumnScope.FilterSheet(
             onCheckedChange = { toggleScanlatorFilter() },
         )
     }
+
+    val groupByManga by viewModel.updatesPreferences.groupUpdatesByManga.collectAsState()
+    fun toggleGroupByManga() = viewModel.updatesPreferences.groupUpdatesByManga.getAndSet { !it }
+
+    Row(
+        modifier = Modifier
+            .clickable { toggleGroupByManga() }
+            .fillMaxWidth()
+            .padding(horizontal = SettingsItemsPaddings.Horizontal),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
+    ) {
+        Text(
+            text = androidx.compose.ui.res.stringResource(mihon.i18n.fork.R.string.updates_group_by_manga),
+            color = MaterialTheme.colorScheme.onSurface,
+            style = MaterialTheme.typography.bodyMedium,
+        )
+
+        Switch(
+            checked = groupByManga,
+            onCheckedChange = { toggleGroupByManga() },
+        )
+    }
 }
 
 @Composable
