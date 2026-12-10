@@ -20,7 +20,6 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.Response
-import java.net.URI
 import java.security.MessageDigest
 import mihon.i18n.fork.R as ForkR
 
@@ -53,12 +52,8 @@ class PortableHttpSource(
             if (!explicit.isNullOrBlank()) {
                 explicit
             } else {
-                val uri = URI(
-                    b.searchUrlTemplate
-                        .replace("{query}", "test")
-                        .replace("{page}", "1"),
-                )
-                "${uri.scheme}://${uri.authority}"
+                PortablePluginParser.inferOrigin(b.searchUrlTemplate)
+                    ?: "https://${b.manifest.allowedHosts.first().trim()}"
             }
         }
         is PluginBundle.WasmSandbox -> "https://${b.manifest.allowedHosts.first().trim()}"
@@ -178,11 +173,35 @@ class PortableHttpSource(
         return CheckedResponse(url = url, status = status, body = body)
     }
 
-    override fun getFilterList(): FilterList = FilterList(
-        PortableSortFilter(),
-        PortableStatusFilter(),
-        PortableGenreFilter(),
-    )
+    override fun getFilterList(): FilterList {
+        val filters = buildList<Filter<*>> {
+            when (val b = bundle) {
+                is PluginBundle.DeclarativeHtml -> {
+                    val hasSort = b.searchUrlTemplate.contains("{sort}") ||
+                        !b.latestUrlTemplate.isNullOrBlank() ||
+                        !b.popularUrlTemplate.isNullOrBlank()
+                    if (hasSort) add(PortableSortFilter())
+                    if (b.searchUrlTemplate.contains("{status}")) add(PortableStatusFilter())
+                    if (b.searchUrlTemplate.contains("{genre}")) add(PortableGenreFilter())
+                }
+                is PluginBundle.DeclarativeJson -> {
+                    val hasSort = b.searchUrlTemplate.contains("{sort}") ||
+                        !b.latestUrlTemplate.isNullOrBlank() ||
+                        !b.popularUrlTemplate.isNullOrBlank()
+                    if (hasSort) add(PortableSortFilter())
+                    if (b.searchUrlTemplate.contains("{status}")) add(PortableStatusFilter())
+                    if (b.searchUrlTemplate.contains("{genre}")) add(PortableGenreFilter())
+                }
+                is PluginBundle.WasmSandbox -> {
+                    add(PortableSortFilter())
+                    add(PortableStatusFilter())
+                    add(PortableGenreFilter())
+                }
+                is PluginBundle.AidokuAix -> Unit
+            }
+        }
+        return FilterList(filters)
+    }
 
     private fun extractSearchFilters(filters: FilterList): PortableSearchFilters {
         var sort: String? = null
@@ -265,7 +284,14 @@ class PortableHttpSource(
     @Deprecated("Overrides HttpSource template method")
     override fun mangaDetailsRequest(manga: SManga): Request {
         val active = effectiveBundle()
-        return toOkHttpRequest(PortablePluginParser.buildChaptersRequest(active, manga.url, allowNsfwProvider()))
+        return toOkHttpRequest(
+            PortablePluginParser.buildChaptersRequest(
+                bundle = active,
+                mangaIdOrUrl = manga.url,
+                allowNsfw = allowNsfwProvider(),
+                originalBaseUrl = defaultBaseUrl,
+            ),
+        )
     }
 
     @Deprecated("Overrides HttpSource template method")
@@ -279,7 +305,14 @@ class PortableHttpSource(
     @Deprecated("Overrides HttpSource template method")
     override fun chapterListRequest(manga: SManga): Request {
         val active = effectiveBundle()
-        return toOkHttpRequest(PortablePluginParser.buildChaptersRequest(active, manga.url, allowNsfwProvider()))
+        return toOkHttpRequest(
+            PortablePluginParser.buildChaptersRequest(
+                bundle = active,
+                mangaIdOrUrl = manga.url,
+                allowNsfw = allowNsfwProvider(),
+                originalBaseUrl = defaultBaseUrl,
+            ),
+        )
     }
 
     @Deprecated("Overrides HttpSource template method")
@@ -308,7 +341,14 @@ class PortableHttpSource(
     @Deprecated("Overrides HttpSource template method")
     override fun pageListRequest(chapter: SChapter): Request {
         val active = effectiveBundle()
-        return toOkHttpRequest(PortablePluginParser.buildPagesRequest(active, chapter.url, allowNsfwProvider()))
+        return toOkHttpRequest(
+            PortablePluginParser.buildPagesRequest(
+                bundle = active,
+                chapterIdOrUrl = chapter.url,
+                allowNsfw = allowNsfwProvider(),
+                originalBaseUrl = defaultBaseUrl,
+            ),
+        )
     }
 
     @Deprecated("Overrides HttpSource template method")
@@ -333,26 +373,28 @@ class PortableHttpSource(
         val active = effectiveBundle()
         val cleanForValidation = PortableTileDescrambler.stripTileFragment(imgUrl)
         PortablePluginSecurity.validateSandboxedUrl(cleanForValidation, active.manifest.allowedHosts)
-        return GET(imgUrl, headers)
+        return GET(imgUrl, headersBuilder().build())
     }
 
     override fun setupPreferenceScreen(screen: PreferenceScreen) {
         val context = screen.context
-        EditTextPreference(context).apply {
-            key = PREF_MIRROR_BASE_URL
-            title = context.getString(ForkR.string.portable_pref_mirror_url_title)
-            summary = context.getString(ForkR.string.portable_pref_mirror_url_summary, defaultBaseUrl)
-            dialogTitle = title
-            setDefaultValue("")
-            setOnPreferenceChangeListener { _, newValue ->
-                val raw = (newValue as? String)?.trim().orEmpty()
-                if (raw.isEmpty()) {
-                    true
-                } else {
-                    runCatching { PortablePluginSecurity.extractHttpsHost(raw) }.isSuccess
+        if (bundle !is PluginBundle.WasmSandbox) {
+            EditTextPreference(context).apply {
+                key = PREF_MIRROR_BASE_URL
+                title = context.getString(ForkR.string.portable_pref_mirror_url_title)
+                summary = context.getString(ForkR.string.portable_pref_mirror_url_summary, defaultBaseUrl)
+                dialogTitle = title
+                setDefaultValue("")
+                setOnPreferenceChangeListener { _, newValue ->
+                    val raw = (newValue as? String)?.trim().orEmpty()
+                    if (raw.isEmpty()) {
+                        true
+                    } else {
+                        runCatching { PortablePluginSecurity.extractHttpsHost(raw) }.isSuccess
+                    }
                 }
-            }
-        }.let(screen::addPreference)
+            }.let(screen::addPreference)
+        }
 
         SwitchPreferenceCompat(context).apply {
             key = PREF_HIDE_LOCKED_CHAPTERS

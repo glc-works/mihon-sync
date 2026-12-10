@@ -29,11 +29,49 @@ object PortablePluginParser {
         """(?i)(?:ch(?:apter|\.)?|bab|ep(?:isode|\.)?|#)\s*(\d+(?:\.\d+)?)""",
     )
     private val FALLBACK_NUMBER_RE = Regex("""(\d+(?:\.\d+)?)""")
-    private val LOCKED_CHAPTER_RE = Regex("""(?i)(🔒|\[locked]|locked|premium|coin\s*only|early\s*access)""")
+    private val LOCKED_CHAPTER_RE = Regex(
+        """(?i)(🔒|\[(?:locked|premium|paid|vip)]|\b(?:coin\s*only|early\s*access|pass\s*only|paid\s*chapter)\b)""",
+    )
 
     fun isLockedChapter(name: String, scanlator: String?): Boolean {
         return LOCKED_CHAPTER_RE.containsMatchIn(name) ||
             (!scanlator.isNullOrBlank() && LOCKED_CHAPTER_RE.containsMatchIn(scanlator))
+    }
+
+    internal fun inferOrigin(template: String?): String? {
+        if (template.isNullOrBlank()) return null
+        val expanded = template
+            .replace("{query}", "q")
+            .replace("{page}", "1")
+            .replace("{sort}", "popular")
+            .replace("{status}", "ongoing")
+            .replace("{genre}", "action")
+            .replace("{mangaId}", "m")
+            .replace("{chapterId}", "c")
+            .replace("{mangaUrl}", "https://example.invalid/m")
+        return runCatching {
+            val uri = URI(expanded)
+            val scheme = uri.scheme?.lowercase()
+            val authority = uri.authority
+            if ((scheme == "https" || scheme == "http") && !authority.isNullOrBlank()) {
+                "$scheme://$authority"
+            } else {
+                null
+            }
+        }.getOrNull()
+    }
+
+    internal fun rewriteUrlOrigin(raw: String?, oldBase: String?, newBase: String): String? {
+        if (raw.isNullOrBlank()) return raw
+        val oldClean = oldBase?.trim()?.trimEnd('/').orEmpty()
+        if (oldClean.isEmpty()) return raw
+        val newClean = newBase.trim().trimEnd('/')
+        if (!raw.startsWith(oldClean, ignoreCase = true)) return raw
+        val boundaryOk = raw.length == oldClean.length ||
+            raw[oldClean.length] == '/' ||
+            raw[oldClean.length] == '?' ||
+            raw[oldClean.length] == '#'
+        return if (boundaryOk) newClean + raw.substring(oldClean.length) else raw
     }
 
     /**
@@ -47,15 +85,8 @@ object PortablePluginParser {
         val mergedHosts = (bundle.manifest.allowedHosts + mirrorHost).distinct()
         val updatedManifest = bundle.manifest.copy(allowedHosts = mergedHosts)
 
-        fun rewrite(raw: String?, oldBase: String?): String? {
-            if (raw.isNullOrBlank()) return raw
-            val oldClean = oldBase?.trim()?.trimEnd('/').orEmpty()
-            return if (oldClean.isNotEmpty() && raw.startsWith(oldClean)) {
-                cleanMirror + raw.removePrefix(oldClean)
-            } else {
-                raw
-            }
-        }
+        fun rewrite(raw: String?, oldBase: String?): String? =
+            rewriteUrlOrigin(raw, oldBase, cleanMirror)
 
         return when (bundle) {
             is PluginBundle.DeclarativeHtml -> bundle.copy(
@@ -74,22 +105,26 @@ object PortablePluginParser {
                     }
                 },
             )
-            is PluginBundle.DeclarativeJson -> bundle.copy(
-                manifest = updatedManifest,
-                baseUrl = cleanMirror,
-                searchUrlTemplate = rewrite(bundle.searchUrlTemplate, bundle.baseUrl) ?: bundle.searchUrlTemplate,
-                popularUrlTemplate = rewrite(bundle.popularUrlTemplate, bundle.baseUrl),
-                latestUrlTemplate = rewrite(bundle.latestUrlTemplate, bundle.baseUrl),
-                chaptersUrlTemplate = rewrite(bundle.chaptersUrlTemplate, bundle.baseUrl) ?: bundle.chaptersUrlTemplate,
-                pagesUrlTemplate = rewrite(bundle.pagesUrlTemplate, bundle.baseUrl) ?: bundle.pagesUrlTemplate,
-                headers = bundle.headers.mapValues { (k, v) ->
-                    if (k.equals("Referer", ignoreCase = true) || k.equals("Origin", ignoreCase = true)) {
-                        rewrite(v, bundle.baseUrl) ?: v
-                    } else {
-                        v
-                    }
-                },
-            )
+            is PluginBundle.DeclarativeJson -> {
+                val oldBase = bundle.baseUrl?.trim()?.takeIf { it.isNotEmpty() }
+                    ?: inferOrigin(bundle.searchUrlTemplate)
+                bundle.copy(
+                    manifest = updatedManifest,
+                    baseUrl = cleanMirror,
+                    searchUrlTemplate = rewrite(bundle.searchUrlTemplate, oldBase) ?: bundle.searchUrlTemplate,
+                    popularUrlTemplate = rewrite(bundle.popularUrlTemplate, oldBase),
+                    latestUrlTemplate = rewrite(bundle.latestUrlTemplate, oldBase),
+                    chaptersUrlTemplate = rewrite(bundle.chaptersUrlTemplate, oldBase) ?: bundle.chaptersUrlTemplate,
+                    pagesUrlTemplate = rewrite(bundle.pagesUrlTemplate, oldBase) ?: bundle.pagesUrlTemplate,
+                    headers = bundle.headers.mapValues { (k, v) ->
+                        if (k.equals("Referer", ignoreCase = true) || k.equals("Origin", ignoreCase = true)) {
+                            rewrite(v, oldBase) ?: v
+                        } else {
+                            v
+                        }
+                    },
+                )
+            }
             is PluginBundle.WasmSandbox -> bundle.copy(manifest = updatedManifest)
             is PluginBundle.AidokuAix -> bundle.copy(manifest = updatedManifest, baseUrl = cleanMirror)
         }
@@ -135,7 +170,7 @@ object PortablePluginParser {
         return "$cleanBase/$cleanSuffix"
     }
 
-    private fun applyFilterPlaceholders(
+    internal fun applyFilterPlaceholders(
         template: String,
         query: String,
         page: Int,
@@ -195,12 +230,15 @@ object PortablePluginParser {
         filters: PortableSearchFilters = PortableSearchFilters(),
     ): PortableHttpRequestSpec {
         val safePage = page.coerceAtLeast(1)
+        val hasExtraFilters = !filters.status.isNullOrBlank() || !filters.genre.isNullOrBlank()
+        val isPopularOnly = !hasExtraFilters && (filters.sort.isNullOrBlank() || filters.sort == "popular")
+        val isLatestOnly = !hasExtraFilters && filters.sort == "latest"
         return when (bundle) {
             is PluginBundle.DeclarativeJson -> {
                 val tpl = when {
-                    query.isBlank() && filters.sort == "latest" && !bundle.latestUrlTemplate.isNullOrBlank() ->
+                    query.isBlank() && isLatestOnly && !bundle.latestUrlTemplate.isNullOrBlank() ->
                         bundle.latestUrlTemplate
-                    query.isBlank() && !bundle.popularUrlTemplate.isNullOrBlank() ->
+                    query.isBlank() && isPopularOnly && !bundle.popularUrlTemplate.isNullOrBlank() ->
                         bundle.popularUrlTemplate
                     else -> bundle.searchUrlTemplate
                 }
@@ -213,9 +251,9 @@ object PortablePluginParser {
             }
             is PluginBundle.DeclarativeHtml -> {
                 val tpl = when {
-                    query.isBlank() && filters.sort == "latest" && !bundle.latestUrlTemplate.isNullOrBlank() ->
+                    query.isBlank() && isLatestOnly && !bundle.latestUrlTemplate.isNullOrBlank() ->
                         bundle.latestUrlTemplate
-                    query.isBlank() && !bundle.popularUrlTemplate.isNullOrBlank() ->
+                    query.isBlank() && isPopularOnly && !bundle.popularUrlTemplate.isNullOrBlank() ->
                         bundle.popularUrlTemplate
                     else -> bundle.searchUrlTemplate
                 }
@@ -248,6 +286,7 @@ object PortablePluginParser {
         bundle: PluginBundle,
         mangaIdOrUrl: String,
         allowNsfw: Boolean = true,
+        originalBaseUrl: String? = null,
     ): PortableHttpRequestSpec {
         return when (bundle) {
             is PluginBundle.DeclarativeJson -> {
@@ -260,7 +299,8 @@ object PortablePluginParser {
             }
             is PluginBundle.DeclarativeHtml -> {
                 val baseMangaUrl = when {
-                    mangaIdOrUrl.startsWith("https://") -> mangaIdOrUrl
+                    mangaIdOrUrl.startsWith("https://") ->
+                        rewriteUrlOrigin(mangaIdOrUrl, originalBaseUrl, bundle.baseUrl) ?: mangaIdOrUrl
                     !bundle.chaptersUrlTemplate.isNullOrBlank() &&
                         !bundle.chaptersUrlTemplate.contains("{mangaUrl}") ->
                         bundle.chaptersUrlTemplate.replace("{mangaId}", urlEncode(mangaIdOrUrl))
@@ -306,6 +346,7 @@ object PortablePluginParser {
         bundle: PluginBundle,
         chapterIdOrUrl: String,
         allowNsfw: Boolean = true,
+        originalBaseUrl: String? = null,
     ): PortableHttpRequestSpec {
         return when (bundle) {
             is PluginBundle.DeclarativeJson -> {
@@ -323,7 +364,7 @@ object PortablePluginParser {
             }
             is PluginBundle.DeclarativeHtml -> {
                 val url = if (chapterIdOrUrl.startsWith("https://")) {
-                    chapterIdOrUrl
+                    rewriteUrlOrigin(chapterIdOrUrl, originalBaseUrl, bundle.baseUrl) ?: chapterIdOrUrl
                 } else if (!bundle.pagesUrlTemplate.isNullOrBlank()) {
                     bundle.pagesUrlTemplate.replace("{chapterId}", urlEncode(chapterIdOrUrl))
                 } else {
@@ -437,7 +478,7 @@ object PortablePluginParser {
                     parsed
                 }
             }
-            is PluginBundle.DeclarativeHtml -> parsePagesHtml(bundle, chapterId, body)
+            is PluginBundle.DeclarativeHtml -> parsePagesHtml(bundle, chapterId, body, requestUrl)
             is PluginBundle.WasmSandbox -> {
                 val action = buildJsonObject {
                     put("action", "pages")
@@ -543,24 +584,33 @@ object PortablePluginParser {
         cfg: PluginBundle.DeclarativeHtml,
         chapterId: String,
         html: String,
+        requestUrl: String = "",
     ): PortablePageList {
+        val resolveBase = requestUrl.trim().takeIf { it.startsWith("https://") } ?: cfg.baseUrl
         val urls = mutableListOf<String>()
         if (cfg.pages.scriptJsonExtractor.equals("ts_reader", ignoreCase = true)) {
-            for (raw in extractTsReaderImages(html)) {
-                val resolved = resolveRelativeUrl(cfg.baseUrl, raw)
-                if (runCatching {
-                        PortablePluginSecurity.validateSandboxedUrl(resolved, cfg.manifest.allowedHosts)
-                    }.isSuccess && resolved !in urls
-                ) {
-                    urls.add(resolved)
+            for (sourceImages in extractTsReaderSources(html)) {
+                val validated = mutableListOf<String>()
+                for (raw in sourceImages) {
+                    val resolved = resolveRelativeUrl(resolveBase, raw)
+                    if (runCatching {
+                            PortablePluginSecurity.validateSandboxedUrl(resolved, cfg.manifest.allowedHosts)
+                        }.isSuccess && resolved !in validated
+                    ) {
+                        validated.add(resolved)
+                    }
+                }
+                if (validated.isNotEmpty()) {
+                    urls.addAll(validated)
+                    break
                 }
             }
         }
         if (urls.isEmpty()) {
-            val doc = Jsoup.parse(html, cfg.baseUrl)
+            val doc = Jsoup.parse(html, resolveBase)
             for (img in doc.select(cfg.pages.image)) {
                 val raw = extractImageAttr(img, cfg.pages.imageAttr) ?: continue
-                val resolved = resolveRelativeUrl(cfg.baseUrl, raw)
+                val resolved = resolveRelativeUrl(resolveBase, raw)
                 PortablePluginSecurity.validateSandboxedUrl(resolved, cfg.manifest.allowedHosts)
                 if (resolved !in urls) {
                     urls.add(resolved)
@@ -570,7 +620,7 @@ object PortablePluginParser {
         return PortablePageList(chapterId = chapterId, pageUrls = urls)
     }
 
-    internal fun extractTsReaderImages(html: String): List<String> {
+    internal fun extractTsReaderSources(html: String): List<List<String>> {
         val marker = "ts_reader.run"
         val startIdx = html.indexOf(marker)
         if (startIdx < 0) return emptyList()
@@ -581,14 +631,18 @@ object PortablePluginParser {
             PortablePluginSecurity.json.parseToJsonElement(objStr).jsonObject
         }.getOrNull() ?: return emptyList()
         val sources = root["sources"] as? JsonArray ?: return emptyList()
-        for (src in sources) {
-            val images = (src as? JsonObject)?.get("images") as? JsonArray ?: continue
-            val urls = images.mapNotNull { (it as? JsonPrimitive)?.contentOrNull?.trim() }
-                .filter { it.isNotEmpty() }
-            if (urls.isNotEmpty()) return urls
+        return buildList {
+            for (src in sources) {
+                val images = (src as? JsonObject)?.get("images") as? JsonArray ?: continue
+                val urls = images.mapNotNull { (it as? JsonPrimitive)?.contentOrNull?.trim() }
+                    .filter { it.isNotEmpty() }
+                if (urls.isNotEmpty()) add(urls)
+            }
         }
-        return emptyList()
     }
+
+    internal fun extractTsReaderImages(html: String): List<String> =
+        extractTsReaderSources(html).firstOrNull().orEmpty()
 
     private fun extractBalancedJsonObject(input: String, startIndex: Int): String? {
         var depth = 0
@@ -634,16 +688,19 @@ object PortablePluginParser {
         }
     }
 
+    private fun JsonElement?.stringOrNull(): String? =
+        (this as? JsonPrimitive)?.contentOrNull?.trim()?.takeIf { it.isNotEmpty() }
+
     private fun parseHeanCmsSearch(
         bundle: PluginBundle.DeclarativeJson,
         body: String,
     ): PortableSearchPage {
         val root = PortablePluginSecurity.json.parseToJsonElement(body).jsonObject
-        val arr = (root["data"] ?: root["posts"]) as? JsonArray ?: JsonArray(emptyList())
+        val arr = (root["data"] as? JsonArray) ?: (root["posts"] as? JsonArray) ?: JsonArray(emptyList())
         val meta = root["meta"] as? JsonObject
         val hasNextPage = if (meta != null) {
-            val cur = meta["current_page"]?.jsonPrimitive?.intOrNull ?: 1
-            val last = meta["last_page"]?.jsonPrimitive?.intOrNull ?: 1
+            val cur = (meta["current_page"] as? JsonPrimitive)?.intOrNull ?: 1
+            val last = (meta["last_page"] as? JsonPrimitive)?.intOrNull ?: 1
             cur < last
         } else {
             false
@@ -652,18 +709,17 @@ object PortablePluginParser {
         val items = buildList {
             for (elem in arr) {
                 val obj = elem as? JsonObject ?: continue
-                val slug = (obj["series_slug"] ?: obj["slug"])?.jsonPrimitive?.contentOrNull?.trim().orEmpty()
-                val title = (obj["title"] ?: obj["postTitle"])?.jsonPrimitive?.contentOrNull?.trim().orEmpty()
-                if (slug.isEmpty() || title.isEmpty()) continue
+                val slug = obj["series_slug"].stringOrNull() ?: obj["slug"].stringOrNull() ?: continue
+                val title = obj["title"].stringOrNull() ?: obj["postTitle"].stringOrNull() ?: continue
                 val thumb = resolveSafeJsonUrl(
                     bundle,
-                    (obj["thumbnail"] ?: obj["featuredImage"])?.jsonPrimitive?.contentOrNull,
+                    obj["thumbnail"].stringOrNull() ?: obj["featuredImage"].stringOrNull(),
                 )
-                val author = obj["author"]?.jsonPrimitive?.contentOrNull?.trim()?.takeIf { it.isNotEmpty() }
-                val rawTags = ((obj["tags"] ?: obj["genres"]) as? JsonArray)?.mapNotNull { tagEl ->
+                val author = obj["author"].stringOrNull()
+                val rawTags = ((obj["tags"] as? JsonArray) ?: (obj["genres"] as? JsonArray))?.mapNotNull { tagEl ->
                     when (tagEl) {
                         is JsonPrimitive -> tagEl.contentOrNull?.trim()
-                        is JsonObject -> tagEl["name"]?.jsonPrimitive?.contentOrNull?.trim()
+                        is JsonObject -> tagEl["name"].stringOrNull()
                         else -> null
                     }?.takeIf { it.isNotEmpty() }
                 }.orEmpty()
@@ -685,7 +741,7 @@ object PortablePluginParser {
 
     private fun parseHeanCmsChapters(body: String): List<PortableChapterItem> {
         val root = PortablePluginSecurity.json.parseToJsonElement(body).jsonObject
-        val seriesSlug = (root["series_slug"] ?: root["slug"])?.jsonPrimitive?.contentOrNull?.trim().orEmpty()
+        val seriesSlug = root["series_slug"].stringOrNull() ?: root["slug"].stringOrNull().orEmpty()
         val rawChapters = buildList<JsonElement> {
             val seasons = root["seasons"] as? JsonArray
             if (seasons != null) {
@@ -694,18 +750,19 @@ object PortablePluginParser {
                     addAll(chs)
                 }
             } else {
-                val direct = (root["chapters"] ?: root["data"]) as? JsonArray
+                val direct = (root["chapters"] as? JsonArray) ?: (root["data"] as? JsonArray)
                 if (direct != null) addAll(direct)
             }
         }
         return buildList {
             for (elem in rawChapters) {
                 val obj = elem as? JsonObject ?: continue
-                val slug = (obj["chapter_slug"] ?: obj["slug"])?.jsonPrimitive?.contentOrNull?.trim().orEmpty()
-                val name = (obj["chapter_name"] ?: obj["name"] ?: obj["title"])
-                    ?.jsonPrimitive?.contentOrNull?.trim().orEmpty()
-                if (slug.isEmpty() || name.isEmpty()) continue
-                val extra = obj["chapter_title"]?.jsonPrimitive?.contentOrNull?.trim()?.takeIf { it.isNotEmpty() }
+                val slug = obj["chapter_slug"].stringOrNull() ?: obj["slug"].stringOrNull() ?: continue
+                val name = obj["chapter_name"].stringOrNull()
+                    ?: obj["name"].stringOrNull()
+                    ?: obj["title"].stringOrNull()
+                    ?: continue
+                val extra = obj["chapter_title"].stringOrNull()
                 val fullName = if (extra != null && !name.contains(extra)) "$name - $extra" else name
                 val id = if (seriesSlug.isNotEmpty() && !slug.contains("/")) "$seriesSlug/$slug" else slug
                 add(
@@ -728,24 +785,23 @@ object PortablePluginParser {
     ): PortablePageList {
         val root = PortablePluginSecurity.json.parseToJsonElement(body).jsonObject
         val chapterObj = root["chapter"] as? JsonObject
-        val imagesArr = (
-            (chapterObj?.get("chapter_data") as? JsonObject)?.get("images")
-                ?: (root["chapter_data"] as? JsonObject)?.get("images")
-                ?: root["data"]
-                ?: root["images"]
-            ) as? JsonArray ?: JsonArray(emptyList())
+        val imagesArr = ((chapterObj?.get("chapter_data") as? JsonObject)?.get("images") as? JsonArray)
+            ?: ((root["chapter_data"] as? JsonObject)?.get("images") as? JsonArray)
+            ?: (root["data"] as? JsonArray)
+            ?: (root["images"] as? JsonArray)
+            ?: JsonArray(emptyList())
         val urls = buildList {
             for (img in imagesArr) {
                 val raw = when (img) {
                     is JsonPrimitive -> img.contentOrNull
-                    is JsonObject -> img["url"]?.jsonPrimitive?.contentOrNull
+                    is JsonObject -> img["url"].stringOrNull()
                     else -> null
                 }
                 val resolved = resolveSafeJsonUrl(bundle, raw) ?: continue
                 if (resolved !in this) add(resolved)
             }
         }
-        val resolvedId = chapterObj?.get("chapter_slug")?.jsonPrimitive?.contentOrNull ?: chapterId
+        val resolvedId = chapterObj?.get("chapter_slug").stringOrNull() ?: chapterId
         return PortablePageList(chapterId = resolvedId, pageUrls = urls)
     }
 

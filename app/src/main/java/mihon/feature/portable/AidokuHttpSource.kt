@@ -98,6 +98,7 @@ class AidokuHttpSource(
                 aixBase64 = loadAixBase64(),
                 query = null,
                 page = page,
+                listingId = "latest",
                 allowNsfw = allowNsfwProvider(),
                 http = bridge(),
             )

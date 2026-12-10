@@ -728,7 +728,26 @@ class PortablePluginEngineTest {
         shouldThrow<PortablePluginException.PrivateIpBlocked> {
             PortablePluginParser.applyMirrorBaseUrl(original, "https://127.0.0.1")
         }
+        val savedMangaChReq = PortablePluginParser.buildChaptersRequest(
+            bundle = mirrored,
+            mangaIdOrUrl = "https://old-site.example/manga/solo/",
+            originalBaseUrl = original.baseUrl,
+        )
+        assertEquals("https://new-mirror.example/manga/solo/", savedMangaChReq.url)
+
+        val filteredReq = PortablePluginParser.buildSearchRequest(
+            bundle = mirrored.copy(
+                searchUrlTemplate = "https://new-mirror.example/?s={query}&status={status}&page={page}",
+            ),
+            query = "",
+            page = 1,
+            filters = PortableSearchFilters(status = "ongoing"),
+        )
+        assertEquals("https://new-mirror.example/?s=&status=ongoing&page=1", filteredReq.url)
+
         assertTrue(PortablePluginParser.isLockedChapter("Chapter 55 🔒 Premium", null))
+        assertTrue(PortablePluginParser.isLockedChapter("Chapter 56 [Locked]", null))
+        assertEquals(false, PortablePluginParser.isLockedChapter("Chapter 10 - Locked in a Dungeon", "ScanGroup"))
         assertEquals(false, PortablePluginParser.isLockedChapter("Chapter 55", "ScanGroup"))
     }
 
@@ -745,6 +764,11 @@ class PortablePluginEngineTest {
         // dst 0 (top-left) gets src 3 (bottom-right)
         assertEquals(TileCopyOp(100, 200, 200, 400, 0, 0, 100, 200), gridOps[0])
 
+        // Uneven grid dimensions keep uniform tile sizes and preserve edge remainders untouched
+        val unevenOps = PortableTileDescrambler.computeCopyOps(201, 401, gridSpec)
+        assertEquals(6, unevenOps.size)
+        assertEquals(TileCopyOp(100, 200, 200, 400, 0, 0, 100, 200), unevenOps[0])
+
         val stripUrl = "https://cdn.example.org/p2.jpg#msync-tile=vstrips:100:1,0"
         val stripSpec = PortableTileDescrambler.parseFragment(stripUrl) as TileDescrambleSpec.VerticalStrips
         val stripOps = PortableTileDescrambler.computeCopyOps(300, 250, stripSpec)
@@ -753,10 +777,18 @@ class PortablePluginEngineTest {
         // Trailing remainder strip preserved in place
         assertEquals(TileCopyOp(0, 200, 300, 250, 0, 200, 300, 250), stripOps[2])
 
-        // Reject invalid/duplicate permutations
+        // Reject invalid/duplicate permutations, non-numeric tokens, and overflowing dimensions
         assertEquals(
             null,
             PortableTileDescrambler.parseFragment("https://cdn.example.org/x.jpg#msync-tile=grid:2x2:0,0,1,2"),
+        )
+        assertEquals(
+            null,
+            PortableTileDescrambler.parseFragment("https://cdn.example.org/x.jpg#msync-tile=grid:2x2:0,bad,1,2"),
+        )
+        assertEquals(
+            null,
+            PortableTileDescrambler.parseFragment("https://cdn.example.org/x.jpg#msync-tile=grid:65536x65536:0"),
         )
     }
 }

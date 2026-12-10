@@ -43,6 +43,9 @@ object PortableTileDescrambler {
 
     private const val FRAGMENT_PREFIX = "msync-tile="
     private const val MAX_TILES = 256
+    private const val MAX_ENCODED_BYTES = 25 * 1024 * 1024 // 25 MiB
+    private const val MAX_DIMENSION = 16_384
+    private const val MAX_PIXELS = 40_000_000L
 
     fun parseFragment(rawUrl: String): TileDescrambleSpec? {
         val hashIdx = rawUrl.indexOf('#')
@@ -54,8 +57,13 @@ object PortableTileDescrambler {
         if (parts.size != 3) return null
 
         val mode = parts[0].lowercase()
-        val order = parts[2].split(',').mapNotNull { it.trim().toIntOrNull() }
-        if (order.isEmpty() || order.size > MAX_TILES) return null
+        val rawTokens = parts[2].split(',')
+        if (rawTokens.isEmpty() || rawTokens.size > MAX_TILES) return null
+        val order = ArrayList<Int>(rawTokens.size)
+        for (token in rawTokens) {
+            val parsed = token.trim().toIntOrNull() ?: return null
+            order.add(parsed)
+        }
 
         return when (mode) {
             "grid" -> {
@@ -63,8 +71,10 @@ object PortableTileDescrambler {
                 if (dims.size != 2) return null
                 val cols = dims[0].toIntOrNull() ?: return null
                 val rows = dims[1].toIntOrNull() ?: return null
-                val expected = cols * rows
-                if (cols <= 0 || rows <= 0 || expected != order.size) return null
+                if (cols <= 0 || rows <= 0 || cols > MAX_TILES || rows > MAX_TILES) return null
+                val expectedLong = cols.toLong() * rows.toLong()
+                if (expectedLong > MAX_TILES || expectedLong != order.size.toLong()) return null
+                val expected = expectedLong.toInt()
                 if (order.any { it < 0 || it >= expected } || order.distinct().size != expected) return null
                 TileDescrambleSpec.Grid(cols = cols, rows = rows, order = order)
             }
@@ -92,47 +102,87 @@ object PortableTileDescrambler {
                 val tileW = width / spec.cols
                 val tileH = height / spec.rows
                 if (tileW <= 0 || tileH <= 0) return emptyList()
-                spec.order.mapIndexed { dstIdx, srcIdx ->
+                val coveredW = tileW * spec.cols
+                val coveredH = tileH * spec.rows
+                val ops = ArrayList<TileCopyOp>(spec.order.size + 2)
+                spec.order.forEachIndexed { dstIdx, srcIdx ->
                     val srcCol = srcIdx % spec.cols
                     val srcRow = srcIdx / spec.cols
                     val dstCol = dstIdx % spec.cols
                     val dstRow = dstIdx / spec.cols
-                    TileCopyOp(
-                        srcLeft = srcCol * tileW,
-                        srcTop = srcRow * tileH,
-                        srcRight = if (srcCol == spec.cols - 1) width else (srcCol + 1) * tileW,
-                        srcBottom = if (srcRow == spec.rows - 1) height else (srcRow + 1) * tileH,
-                        dstLeft = dstCol * tileW,
-                        dstTop = dstRow * tileH,
-                        dstRight = if (dstCol == spec.cols - 1) width else (dstCol + 1) * tileW,
-                        dstBottom = if (dstRow == spec.rows - 1) height else (dstRow + 1) * tileH,
+                    val srcLeft = srcCol * tileW
+                    val srcTop = srcRow * tileH
+                    val dstLeft = dstCol * tileW
+                    val dstTop = dstRow * tileH
+                    ops.add(
+                        TileCopyOp(
+                            srcLeft = srcLeft,
+                            srcTop = srcTop,
+                            srcRight = srcLeft + tileW,
+                            srcBottom = srcTop + tileH,
+                            dstLeft = dstLeft,
+                            dstTop = dstTop,
+                            dstRight = dstLeft + tileW,
+                            dstBottom = dstTop + tileH,
+                        ),
                     )
                 }
+                if (coveredW < width) {
+                    ops.add(
+                        TileCopyOp(
+                            srcLeft = coveredW,
+                            srcTop = 0,
+                            srcRight = width,
+                            srcBottom = height,
+                            dstLeft = coveredW,
+                            dstTop = 0,
+                            dstRight = width,
+                            dstBottom = height,
+                        ),
+                    )
+                }
+                if (coveredH < height) {
+                    ops.add(
+                        TileCopyOp(
+                            srcLeft = 0,
+                            srcTop = coveredH,
+                            srcRight = coveredW,
+                            srcBottom = height,
+                            dstLeft = 0,
+                            dstTop = coveredH,
+                            dstRight = coveredW,
+                            dstBottom = height,
+                        ),
+                    )
+                }
+                ops
             }
             is TileDescrambleSpec.VerticalStrips -> {
                 val ops = mutableListOf<TileCopyOp>()
-                val stripCount = spec.order.size
-                val h = spec.stripHeight
-                spec.order.forEachIndexed { dstIdx, srcIdx ->
-                    val srcTop = srcIdx * h
-                    val dstTop = dstIdx * h
-                    val sliceH = minOf(h, height - srcTop, height - dstTop)
-                    if (sliceH > 0) {
-                        ops.add(
-                            TileCopyOp(
-                                srcLeft = 0,
-                                srcTop = srcTop,
-                                srcRight = width,
-                                srcBottom = srcTop + sliceH,
-                                dstLeft = 0,
-                                dstTop = dstTop,
-                                dstRight = width,
-                                dstBottom = dstTop + sliceH,
-                            ),
-                        )
-                    }
+                val stripCount = spec.order.size.toLong()
+                val h = spec.stripHeight.toLong()
+                val coveredHeightLong = stripCount * h
+                if (coveredHeightLong <= 0L || coveredHeightLong > height.toLong()) {
+                    return emptyList()
                 }
-                val coveredHeight = stripCount * h
+                spec.order.forEachIndexed { dstIdx, srcIdx ->
+                    val srcTop = (srcIdx.toLong() * h).toInt()
+                    val dstTop = (dstIdx.toLong() * h).toInt()
+                    val sliceH = spec.stripHeight
+                    ops.add(
+                        TileCopyOp(
+                            srcLeft = 0,
+                            srcTop = srcTop,
+                            srcRight = width,
+                            srcBottom = srcTop + sliceH,
+                            dstLeft = 0,
+                            dstTop = dstTop,
+                            dstRight = width,
+                            dstBottom = dstTop + sliceH,
+                        ),
+                    )
+                }
+                val coveredHeight = coveredHeightLong.toInt()
                 if (coveredHeight < height) {
                     ops.add(
                         TileCopyOp(
@@ -153,6 +203,14 @@ object PortableTileDescrambler {
     }
 
     fun descrambleBytes(encodedImage: ByteArray, spec: TileDescrambleSpec): ByteArray? {
+        if (encodedImage.isEmpty() || encodedImage.size > MAX_ENCODED_BYTES) return null
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeByteArray(encodedImage, 0, encodedImage.size, bounds)
+        val outW = bounds.outWidth
+        val outH = bounds.outHeight
+        if (outW <= 0 || outH <= 0 || outW > MAX_DIMENSION || outH > MAX_DIMENSION) return null
+        if (outW.toLong() * outH.toLong() > MAX_PIXELS) return null
+
         val srcBitmap = BitmapFactory.decodeByteArray(encodedImage, 0, encodedImage.size) ?: return null
         return try {
             val width = srcBitmap.width
@@ -172,14 +230,34 @@ object PortableTileDescrambler {
                     )
                 }
                 val baos = ByteArrayOutputStream()
-                outBitmap.compress(Bitmap.CompressFormat.JPEG, 92, baos)
-                baos.toByteArray()
+                val ok = outBitmap.compress(Bitmap.CompressFormat.JPEG, 92, baos)
+                if (!ok) null else baos.toByteArray()
             } finally {
                 outBitmap.recycle()
             }
         } finally {
             srcBitmap.recycle()
         }
+    }
+
+    private fun readCappedBytes(response: Response): ByteArray? {
+        val body = response.body
+        val contentLength = body.contentLength()
+        if (contentLength > MAX_ENCODED_BYTES) return null
+        val source = body.source()
+        val out = ByteArrayOutputStream()
+        val buf = ByteArray(8192)
+        var total = 0
+        source.inputStream().use { input ->
+            while (true) {
+                val n = input.read(buf)
+                if (n < 0) break
+                total += n
+                if (total > MAX_ENCODED_BYTES) return null
+                out.write(buf, 0, n)
+            }
+        }
+        return out.toByteArray()
     }
 
     class TileDescrambleInterceptor : Interceptor {
@@ -189,15 +267,30 @@ object PortableTileDescrambler {
             val spec = parseFragment(rawUrl) ?: return chain.proceed(req)
 
             val cleanUrl = stripTileFragment(rawUrl)
-            val cleanReq = req.newBuilder().url(cleanUrl).build()
-            val response = chain.proceed(cleanReq)
-            if (!response.isSuccessful) return response
-
-            val rawBytes = response.body.bytes()
-            val descrambled = descrambleBytes(rawBytes, spec) ?: rawBytes
-            return response.newBuilder()
-                .body(descrambled.toResponseBody("image/jpeg".toMediaType()))
+            // Tile descrambling requires the full image; never ask for partial byte ranges.
+            val cleanReq = req.newBuilder()
+                .url(cleanUrl)
+                .removeHeader("Range")
                 .build()
+            val response = chain.proceed(cleanReq)
+            if (!response.isSuccessful || response.code == 206) return response
+
+            val originalMediaType = response.body.contentType()
+            val rawBytes = readCappedBytes(response) ?: return response
+            val descrambled = descrambleBytes(rawBytes, spec)
+            return if (descrambled != null) {
+                response.newBuilder()
+                    .removeHeader("Content-Encoding")
+                    .header("Content-Type", "image/jpeg")
+                    .header("Content-Length", descrambled.size.toString())
+                    .body(descrambled.toResponseBody("image/jpeg".toMediaType()))
+                    .build()
+            } else {
+                response.newBuilder()
+                    .header("Content-Length", rawBytes.size.toString())
+                    .body(rawBytes.toResponseBody(originalMediaType))
+                    .build()
+            }
         }
     }
 }
