@@ -251,6 +251,140 @@ const COPY = {
     priv_1: "Tanpa telemetri & pelacak: Build No-GMS & Clean menghilangkan GMS/Firebase sepenuhnya, dan aplikasi tidak pernah mengumpulkan riwayat bacaanmu.",
     priv_2: "Kredensial terenkripsi di perangkat: Token OIDC, password WebDAV, dan secret key S3 disimpan menggunakan AndroidKeyStore AES-256-GCM.",
     priv_3: "Pencabutan token & kontrol penuh: Putuskan koneksi sync kapan saja untuk mencabut refresh token dan menghapus data remote langsung dari storage milikmu sendiri.",
+    nav_faq: "FAQ",
+    docs_full_faq_btn: "Buka Halaman FAQ Lengkap (33 Pertanyaan) →",
+    faq_g_core: "Mihon Sync",
+    faq_g_reader: "Fitur Reader & Pustaka",
+    faq_g_sys: "Sistem & Bantuan",
+    faq_c_general: "Umum",
+    faq_c_sync: "Cloud Sync & Multi-Device",
+    faq_c_vaults: "Multi-Profile & Vault",
+    faq_c_library: "Library & Smart Updates",
+    faq_c_browse: "Browse, Ekstensi & Lokal",
+    faq_c_downloads: "Downloads",
+    faq_c_reader: "Reader",
+    faq_c_settings: "Settings, Storage & Masalah",
+    faq_kicker: "FREQUENTLY ASKED QUESTIONS",
+    faq_h1: "FAQ Mihon Sync",
+    faq_lead:
+      "Jawaban lengkap untuk pertanyaan yang paling sering ditanyakan—mulai dari hal umum Mihon, Cloud Sync tanpa server, Multi-Profile Vault, ekstensi, unduhan, sampai Scoped Storage.",
+    faq_count_all: "33 Pertanyaan · 8 Kategori",
+    faq_expand_all: "Buka Semua",
+    faq_collapse_all: "Tutup Semua",
+    faq_to_docs: "Lihat Panduan Setup →",
+    faq_empty_t: "Tidak ada pertanyaan yang cocok",
+    faq_empty_b:
+      "Coba kata kunci lain (misal: iOS, WebDAV, Cloudflare, .nomedia, Shizuku, atau Vault) atau kosongkan kolom pencarian.",
+    faq_more_t: "Masih ada kendala lain?",
+    faq_more_b:
+      "Cek panduan langkah demi langkah di halaman Panduan, atau laporkan bug beserta log diagnosis di GitHub Issues glc-works/mihon-sync.",
+    fq_s1_h2: "1. Umum (General)",
+    fq_g1_q: "Kenapa Mihon Sync tidak ada di Google Play Store?",
+    fq_g1_a:
+      "Ekstensi berbasis APK bertentangan dengan kebijakan konten Google Play, sehingga aplikasi berisiko diturunkan sewaktu-waktu. Karena itu build Standard & No-GMS didistribusikan resmi lewat GitHub Releases (serta Obtainium & in-app updater). Untuk ekosistem toko aplikasi ketat (seperti Huawei AppGallery), kami menyediakan varian Clean (BYOR) tanpa izin install APK eksternal.",
+    fq_g2_q: "Apakah Mihon Sync tersedia untuk iPhone (iOS / iPadOS) & Desktop?",
+    fq_g2_a:
+      'Berbeda dari Mihon resmi yang hanya Android, ekosistem Mihon Sync menyediakan MSync Web PWA (glc-works.github.io/msync) yang bisa dipasang langsung lewat Safari iOS/iPadOS ("Add to Home Screen") serta MSync Desktop native (Tauri v2) untuk Linux, macOS, dan Windows. Semuanya menjalankan inti Rust msync-core yang sama dan sinkron 2 arah dengan Android.',
+    fq_g3_q: "Apa itu Mihon Sync Nightly?",
+    fq_g3_a:
+      "Nightly adalah build pengembangan harian untuk mencoba fitur terbaru lebih awal. Aplikasi ini memakai package ID terpisah (id.glcode.mihonsync.debug) sehingga bisa dipasang berdampingan dengan versi Stable. Karena masih tahap pengembangan, selalu aktifkan Cloud Sync atau auto-backup .tachibk agar pustakamu tetap aman.",
+    fq_g4_q: "Apakah bisa membaca Light Novel atau streaming Anime?",
+    fq_g4_a:
+      "Saat ini Mihon Sync berfokus menjadi pembaca manga, webtoon, dan komik berbasis gambar yang solid—tidak untuk streaming anime. Dukungan Novel Reader (EPUB/teks) sudah tercatat sebagai backlog RFC jangka panjang (#72) dan akan dipertimbangkan setelah ekosistem manga benar-benar matang.",
+    fq_g5_q: "Apa bedanya Mihon Sync dengan Mihon resmi, dan aman dipasang bareng?",
+    fq_g5_a:
+      "Mihon Sync adalah fork open-source independen dari Mihon yang menambahkan Zero-Server Cloud Sync, Multi-Profile Encrypted Vaults, Batch Source Migration, Duplicate Detector, Bulk Auto-Track, varian Huawei No-GMS/Clean, serta Portable/Aidoku WASM plugins. Package ID-nya terpisah (id.glcode.mihonsync) dengan database sendiri sehingga 100% aman dipasang berdampingan dengan Mihon resmi (app.mihon).",
+    fq_s2_h2: "2. Cloud Sync & Multi-Device",
+    fq_c1_q: "Apakah data baca saya dikirim ke server milik developer?",
+    fq_c1_a:
+      "Tidak. Mihon Sync dirancang tanpa server sync perantara (zero-server). Perangkatmu menulis delta Gzipped JSONL (< 2 KB) langsung ke storage cloud milikmu sendiri (GLC Drive, WebDAV pribadi seperti Nextcloud/Synology/Koofr, atau S3/Cloudflare R2).",
+    fq_c2_q: "Apa yang terjadi jika saya baca judul yang sama di 2 perangkat secara offline?",
+    fq_c2_a:
+      "Setiap perangkat hanya menulis ke foldernya sendiri (devices/<device_id>/) sehingga tidak pernah saling menimpa file di cloud. Saat kembali online, inti Rust msync-core menggabungkan perubahan secara deterministik (Last-Write-Wins + anti-zombie tombstones) sehingga progres halaman terbaru selalu terjaga.",
+    fq_c3_q: "Bagaimana cara migrasi dari Mihon resmi tanpa kehilangan riwayat baca?",
+    fq_c3_a:
+      "Di Mihon resmi, buat backup .tachibk lewat More → Data and storage → Create backup. Lalu buka Mihon Sync → saat onboarding atau di Settings → Cloud Sync pilih Migrasi dari Mihon (.tachibk). Setelah selesai restore, aktifkan Cloud Sync agar seluruh pustaka langsung muncul di perangkat lain.",
+    fq_c4_q: "Pilih GLC Drive, Custom WebDAV, atau S3 / Cloudflare R2?",
+    fq_c4_a:
+      "Pilih GLC Drive jika ingin login 1-klik paling praktis via OIDC PKCE. Pilih WebDAV jika sudah punya Nextcloud, Koofr, atau NAS Synology di rumah (gunakan App Password khusus). Pilih S3/R2 jika ingin bucket sendiri yang super cepat dan murah dengan AWS SigV4 langsung dari perangkat.",
+    fq_s3_h2: "3. Multi-Profile & Stealth Vault",
+    fq_v1_q: "Bagaimana cara kerja Stealth PIN Routing?",
+    fq_v1_a:
+      "Kamu bisa mengatur PIN unik untuk profil privat di More → Profiles. Saat layar kunci muncul, cukup masukkan PIN profil privat tersebut untuk langsung masuk ke vault tanpa menampilkan daftar profil rahasia di layar.",
+    fq_v2_q: "Apakah isi Vault benar-benar terenkripsi di cloud storage?",
+    fq_v2_a:
+      "Ya. Seluruh data profil privat diturunkan kuncinya di perangkat memakai Argon2id dan dienkripsi end-to-end dengan XChaCha20-Poly1305 ke format .mse2 sebelum diunggah. Kategori, riwayat, dan outbox tracker vault juga terisolasi secara fail-closed dari profil utama.",
+    fq_v3_q: "Bagaimana menyinkronkan Vault yang sama ke Desktop atau Web PWA?",
+    fq_v3_a:
+      "Tetapkan Sync Namespace ID kustom yang sama pada profil privat di Android dan di MSync Desktop/Web PWA, hubungkan ke cloud storage yang sama, lalu buka dengan passphrase/PIN vault tersebut.",
+    fq_v4_q: "Bagaimana jika saya lupa PIN atau passphrase Vault?",
+    fq_v4_a:
+      "Karena enkripsi bersifat end-to-end zero-knowledge di perangkatmu sendiri, tidak ada server atau developer yang bisa mereset kunci vault .mse2. Pastikan kamu menyimpan passphrase cadangan di password manager sebelum menyimpan koleksi penting.",
+    fq_s4_h2: "4. Library & Smart Updates",
+    fq_l1_q: "Kenapa sebagian judul tidak dicek saat Global Update (Smart Updates)?",
+    fq_l1_a:
+      "Smart Updates mengurangi beban ke server sumber dengan hanya memperbarui judul yang memenuhi syarat: (1) sudah mulai dibaca minimal 1 bab, (2) berstatus Ongoing / belum Completed di sumber, (3) tidak punya bab belum dibaca, dan (4) sudah melewati jeda prediksi rilis bab berikutnya (ikon jam pasir). Kamu bisa menyesuaikan aturan ini di Settings → Library.",
+    fq_l2_q: "Kenapa muncul peringatan saat bulk library update / error HTTP 429?",
+    fq_l2_a:
+      'Memperbarui ratusan judul sekaligus dapat memicu rate limit (HTTP 429) atau blokir IP sementara dari situs sumber. Batasi kategori yang ikut pembaruan otomatis di Settings → Library (misal hanya kategori "Reading"). Mihon Sync juga memiliki circuit breaker bawaan agar sumber yang sedang down tidak menghambat sumber sehat.',
+    fq_l3_q: "Bagaimana cara membereskan judul duplikat atau migrasi banyak judul sekaligus?",
+    fq_l3_a:
+      "Gunakan Library Duplicate Detector bawaan Mihon Sync untuk menemukan judul ganda lintas bahasa/sumber lalu gabungkan dengan 1-tap Smart Merge (otomatis mempertahankan progres tertinggi). Jika sebuah sumber bermasalah, pakai 1-Tap Batch Source Migration untuk memindahkan banyak judul sekaligus tanpa kehilangan riwayat baca maupun bookmark.",
+    fq_l4_q: "Apakah bisa mengimpor daftar bacaan dari AniList atau MyAnimeList?",
+    fq_l4_a:
+      "Bisa! Gunakan fitur Import from Tracker untuk menarik daftar manga dari AniList atau MyAnimeList langsung ke pustakamu, lalu gunakan Bulk Auto-Track untuk mencocokkan banyak judul sekaligus dengan preview kandidat dan switcher manual.",
+    fq_s5_h2: "5. Browse, Ekstensi & Local Source",
+    fq_b1_q: "Kenapa ekstensi / sumber yang sudah dipasang tidak muncul di daftar?",
+    fq_b1_a:
+      'Ada tiga penyebab paling umum: (1) Bahasa sumber berbeda dari bahasa HP—buka Browse → Sources → ketuk ikon Filter lalu aktifkan bahasa sumber tersebut; (2) Sumber bersifat NSFW—aktifkan "Show in sources and extensions list" di More → Settings → Browse; (3) Di Mihon Sync, profil non-NSFW memblokir sumber dewasa secara ketat, jadi pindah ke profil yang mengizinkan NSFW.',
+    fq_b2_q: "Apa beda Ekstensi APK Mihon, Portable Plugins, dan Aidoku (.aix)?",
+    fq_b2_a:
+      "Ekstensi APK Mihon (mis. repo komunitas) bekerja 100% normal di build Standard & No-GMS tanpa perubahan :source-api. Portable Plugins (.msync-src.json bertanda tangan Ed25519) dan paket Aidoku (.aix) berjalan aman di dalam sandbox Rust wasmi sehingga bisa dipakai di build Clean (BYOR), Desktop, maupun Web PWA.",
+    fq_b3_q: "Halaman sumber terkena Cloudflare atau gagal termuat?",
+    fq_b3_a:
+      "Buka halaman detail manga → ketuk ikon WebView (globe) di kanan atas untuk menyelesaikan verifikasi browser secara normal, lalu kembali dan muat ulang daftar bab. Mihon Sync tidak pernah melakukan bypass CAPTCHA atau anti-bot secara otomatis.",
+    fq_b4_q: "Cara impor komik lokal (Local Source) dan mengatasi cover lokal yang kosong?",
+    fq_b4_a:
+      "Letakkan folder komik di <Storage Location>/local/<Judul Manga>/<Bab>.cbz (atau folder gambar). Jika folder tidak terlihat, buat manual lewat File Manager. Bila cover lokal tampil kosong: pastikan bab bisa dibuka, keluarkan dulu judul dari Library, jalankan More → Settings → Advanced → Clear database (hanya membersihkan judul non-library), lalu buka lagi di Browse → Local source dan tambahkan kembali.",
+    fq_s6_h2: "6. Downloads (Unduhan)",
+    fq_d1_q: "Kenapa tidak bisa mengunduh banyak bab secara paralel dari satu sumber yang sama?",
+    fq_d1_a:
+      "Unduhan paralel ke satu sumber yang sama sengaja dibatasi untuk mencegah IP ban akibat terlalu banyak request bersamaan. Meski begitu, aplikasi tetap dapat mengunduh secara paralel dari hingga 5 sumber berbeda sekaligus.",
+    fq_d2_q: "Kenapa unduhan berhenti di tengah jalan atau file unduhan tidak terdeteksi?",
+    fq_d2_a:
+      "Unduhan terhenti biasanya karena koneksi terputus atau sumber sedang bermasalah (cek notifikasi error). Jika unduhan lama tidak terdeteksi, pastikan lokasi penyimpanan/SD card terbaca, cek apakah nama sumber atau judul berubah di situs asal, lalu jalankan More → Settings → Advanced → Reindex downloads.",
+    fq_d3_q: "Bagaimana mengelola antrean unduhan & bisakah pakai Internal + SD Card sekaligus?",
+    fq_d3_a:
+      "Buka More → Download queue untuk membatalkan atau mengatur ulang antrean (tekan tahan dan seret ikon = di samping item). Aplikasi hanya memakai satu lokasi penyimpanan aktif; penyimpanan internal sangat disarankan dibanding SD card karena jauh lebih cepat dan stabil di Android modern.",
+    fq_d4_q: "Kenapa halaman komik yang diunduh muncul di Galeri foto HP?",
+    fq_d4_a:
+      "Secara default aplikasi membuat file .nomedia agar galeri mengabaikan folder unduhan. Jika galeri masih memindai gambar, buat file kosong bernama tepat .nomedia di dalam folder downloads (atau folder local untuk Local Source), lalu muat ulang aplikasi Galeri.",
+    fq_d5_q: "Bagaimana struktur penamaan file unduhan di penyimpanan?",
+    fq_d5_a:
+      'Bab disimpan sebagai downloads/<Nama Sumber>/<Judul Manga>/<Nama Bab> (<6-digit hash>).cbz (atau dengan awalan nama scanlator). Karakter khusus seperti * : < > ? \\ | / otomatis diganti garis bawah (_) agar kompatibel lintas OS. Jika memakai filesystem yang bermasalah dengan huruf non-ASCII, aktifkan "Disallow non-English filenames" di Settings → Advanced.',
+    fq_s7_h2: "7. Reader (Pembaca)",
+    fq_r1_q: "Kenapa halaman manga tidak mau termuat di Reader?",
+    fq_r1_a:
+      "Selain kendala jaringan, kadang gambar tertentu gagal didekode sementara atau token sesi sumber kadaluarsa. Coba keluar lalu masuk kembali ke Reader; jika masih gagal, buka lewat ikon WebView untuk mengecek apakah situs sumber sedang error atau meminta verifikasi Cloudflare.",
+    fq_r2_q: "Apakah bisa menampilkan 2 halaman sekaligus (Dual-Page)?",
+    fq_r2_a:
+      'Mode dual-page otomatis belum tersedia di Reader Android karena inkonsistensi dimensi halaman dari berbagai scanlator. Untuk halaman lebar (double spread), kamu bisa mengatur "Split wide pages", "Rotate wide pages to fit", dan "Automatically zoom into wide images" di Settings → Reader.',
+    fq_r3_q: "Apakah posisi halaman terakhir ikut tersinkron ke perangkat lain?",
+    fq_r3_a:
+      "Ya. Setiap perubahan bab selesai dibaca maupun nomor halaman terakhir dicatat sebagai operasi delta CHAPTER_PROGRESS, lalu disinkronkan ke Android lain, MSync Desktop, maupun Web PWA.",
+    fq_s8_h2: "8. Settings, Storage & Troubleshooting",
+    fq_t1_q: "Kenapa tidak bisa mengambil screenshot di dalam aplikasi?",
+    fq_t1_a:
+      "Fitur perlindungan layar sedang aktif. Matikan opsi Secure Screen di More → Settings → Security and privacy jika kamu ingin mengizinkan screenshot (atau setel ke Incognito only).",
+    fq_t2_q: "Apa itu DNS over HTTPS (DoH) dan perbedaan Installer (Legacy / PackageInstaller / Shizuku)?",
+    fq_t2_a:
+      "DNS over HTTPS (More → Settings → Advanced) mengenkripsi permintaan DNS lewat HTTPS untuk privasi lebih baik dan membantu melewati pemblokiran DNS sederhana dari ISP. Untuk installer ekstensi: PackageInstaller adalah pilihan utama (tanpa prompt berulang di Android 12+); Legacy adalah fallback jika PackageInstaller bermasalah (default di MIUI/Xiaomi); Shizuku memungkinkan pemasangan/pembaruan otomatis tanpa root.",
+    fq_t3_q: "Kenapa tidak boleh memilih folder Downloads/Documents sebagai Storage Location & apa itu Scoped Storage?",
+    fq_t3_a:
+      "Sejak Android 11, sistem memberlakukan Scoped Storage yang membatasi akses aplikasi ke root penyimpanan dan folder sistem seperti Downloads atau Documents. Buat folder khusus di tingkat teratas (mis. /Internal Storage/MihonSync/) lalu pilih folder tersebut—di dalamnya aplikasi otomatis membuat subfolder autobackup/, downloads/, dan local/. Untuk performa terbaik di bawah Scoped Storage, gunakan penyimpanan internal daripada SD card.",
+    fq_t4_q: "Gagal install pembaruan dari v0.21.3-sync.1 atau sync.2?",
+    fq_t4_a:
+      "Kunci tanda tangan rilis resmi berubah setelah sync.2 sehingga Android menolak upgrade langsung. Pastikan pustakamu sudah tersinkron ke Cloud Sync (atau buat backup .tachibk terlebih dahulu), copot versi lama, lalu pasang APK rilis terbaru.",
   },
   en: {
     nav_home: "Home",
@@ -487,6 +621,140 @@ const COPY = {
     priv_1: "Zero telemetry & trackers: No-GMS & Clean builds omit GMS/Firebase completely, and the app never collects your reading history.",
     priv_2: "On-device credential encryption: OIDC tokens, WebDAV passwords, and S3 secret keys are protected with AndroidKeyStore AES-256-GCM.",
     priv_3: "Token revocation & full ownership: Disconnect sync anytime to revoke refresh tokens and delete remote files directly from your own storage.",
+    nav_faq: "FAQ",
+    docs_full_faq_btn: "Open Full FAQ Center (33 Questions) →",
+    faq_g_core: "Mihon Sync",
+    faq_g_reader: "Reader & Library",
+    faq_g_sys: "System & Help",
+    faq_c_general: "General",
+    faq_c_sync: "Cloud Sync & Multi-Device",
+    faq_c_vaults: "Multi-Profile & Vaults",
+    faq_c_library: "Library & Smart Updates",
+    faq_c_browse: "Browse, Extensions & Local",
+    faq_c_downloads: "Downloads",
+    faq_c_reader: "Reader",
+    faq_c_settings: "Settings, Storage & Issues",
+    faq_kicker: "FREQUENTLY ASKED QUESTIONS",
+    faq_h1: "Mihon Sync FAQ",
+    faq_lead:
+      "Complete answers to the most common questions—covering Mihon essentials, zero-server Cloud Sync, Multi-Profile Vaults, extensions, downloads, reader behavior, and Scoped Storage.",
+    faq_count_all: "33 Questions · 8 Categories",
+    faq_expand_all: "Expand All",
+    faq_collapse_all: "Collapse All",
+    faq_to_docs: "View Setup Guides →",
+    faq_empty_t: "No matching questions",
+    faq_empty_b:
+      "Try another keyword (such as iOS, WebDAV, Cloudflare, .nomedia, Shizuku, or Vault) or clear the search box.",
+    faq_more_t: "Still running into an issue?",
+    faq_more_b:
+      "Check the step-by-step setup guides on the Docs page, or file a bug report with diagnosis logs on glc-works/mihon-sync GitHub Issues.",
+    fq_s1_h2: "1. General",
+    fq_g1_q: "Why isn't Mihon Sync on the Google Play Store?",
+    fq_g1_a:
+      "APK-based extensions conflict with Google Play's content policies, creating constant takedown risk. Standard & No-GMS builds are distributed officially via GitHub Releases (plus Obtainium & our in-app updater). For strict store environments (such as Huawei AppGallery), we provide the Clean (BYOR) variant with zero external APK installer permissions.",
+    fq_g2_q: "Is Mihon Sync available for iPhone (iOS / iPadOS) & Desktop?",
+    fq_g2_a:
+      'Unlike official Mihon which is Android-only, the Mihon Sync ecosystem includes MSync Web PWA (glc-works.github.io/msync) installable directly from iOS/iPadOS Safari ("Add to Home Screen") plus native MSync Desktop (Tauri v2) for Linux, macOS, and Windows. All clients share the same Rust msync-core engine and sync 2-way with Android.',
+    fq_g3_q: "What is Mihon Sync Nightly?",
+    fq_g3_a:
+      "Nightly is the latest daily development build for trying upcoming features early. It uses a separate package ID (id.glcode.mihonsync.debug) so it installs safely alongside Stable. Because it is pre-release software, always keep Cloud Sync or .tachibk auto-backups enabled.",
+    fq_g4_q: "Can I read Light Novels or stream Anime?",
+    fq_g4_a:
+      "Mihon Sync currently focuses on being a rock-solid image-based manga, webtoon, and comic reader—not an anime streamer. Native Novel Reader (EPUB/text) support is tracked as a long-term backlog RFC (#72) once the manga ecosystem is fully mature.",
+    fq_g5_q: "How is Mihon Sync different from official Mihon, and can both be installed together?",
+    fq_g5_a:
+      "Mihon Sync is an independent open-source fork of Mihon adding Zero-Server Cloud Sync, Multi-Profile Encrypted Vaults, Batch Source Migration, Duplicate Detector, Bulk Auto-Track, Huawei No-GMS/Clean builds, and Portable/Aidoku WASM plugins. It uses a separate package ID (id.glcode.mihonsync) and database, so it installs safely side-by-side with official Mihon (app.mihon).",
+    fq_s2_h2: "2. Cloud Sync & Multi-Device",
+    fq_c1_q: "Is my reading data sent to a developer-hosted server?",
+    fq_c1_a:
+      "No. Mihon Sync is strictly zero-server. Your devices write tiny Gzipped JSONL deltas (< 2 KB) directly to cloud storage you control (GLC Drive, your own WebDAV like Nextcloud/Synology/Koofr, or S3/Cloudflare R2).",
+    fq_c2_q: "What happens if I read the same series offline on 2 devices and sync later?",
+    fq_c2_a:
+      "Each device writes exclusively to its own remote folder (devices/<device_id>/) so devices never overwrite each other. When back online, the Rust msync-core engine merges operations deterministically (Last-Write-Wins + anti-zombie tombstones) so your latest page progress is preserved.",
+    fq_c3_q: "How do I migrate from official Mihon without losing reading history?",
+    fq_c3_a:
+      "In official Mihon, create a .tachibk backup via More → Data and storage → Create backup. Open Mihon Sync → during onboarding or under Settings → Cloud Sync pick Migrate from Mihon (.tachibk). Once restored, turn on Cloud Sync so your library propagates automatically to your other devices.",
+    fq_c4_q: "Should I choose GLC Drive, Custom WebDAV, or S3 / Cloudflare R2?",
+    fq_c4_a:
+      "Choose GLC Drive for the easiest 1-click OIDC PKCE setup. Choose WebDAV if you already host Nextcloud, Koofr, or a Synology NAS (always use a dedicated App Password). Choose S3/R2 for fast, low-cost personal buckets signed directly on-device with AWS SigV4.",
+    fq_s3_h2: "3. Multi-Profile & Stealth Vaults",
+    fq_v1_q: "How does Stealth PIN Routing work?",
+    fq_v1_a:
+      "Assign a dedicated PIN to any private profile under More → Profiles. On the lock screen, typing that private profile's PIN jumps straight into the vault without ever exposing hidden profile names.",
+    fq_v2_q: "Is Vault data actually encrypted in cloud storage?",
+    fq_v2_a:
+      "Yes. Private profile keys are derived on-device with Argon2id and encrypted end-to-end using XChaCha20-Poly1305 into .mse2 bundles before uploading. Categories, history, and tracker outboxes are fail-closed isolated from your main profile.",
+    fq_v3_q: "How do I sync the same Vault to Desktop or Web PWA?",
+    fq_v3_a:
+      "Configure the same custom Sync Namespace ID on your Android private profile and in MSync Desktop/Web PWA, point both to the same cloud backend, and unlock with your vault passphrase/PIN.",
+    fq_v4_q: "What if I forget my Vault PIN or passphrase?",
+    fq_v4_a:
+      "Because .mse2 vaults use zero-knowledge end-to-end encryption on your device, neither any server nor the developers can recover or reset your vault key. Always keep a backup copy of your passphrase in a password manager.",
+    fq_s4_h2: "4. Library & Smart Updates",
+    fq_l1_q: "Why are some series skipped during Global Update (Smart Updates)?",
+    fq_l1_a:
+      "Smart Updates reduces load on manga sources by checking only series that meet its criteria: (1) already started with at least 1 chapter read, (2) Ongoing (not Completed), (3) no unread chapters remaining, and (4) enough time elapsed since the last release (hourglass prediction). You can adjust these rules under Settings → Library.",
+    fq_l2_q: "Why do I get a warning on bulk library updates or HTTP 429 errors?",
+    fq_l2_a:
+      'Updating hundreds of titles at once can trigger source rate limits (HTTP 429) or temporary IP bans. Restrict auto-updated categories under Settings → Library (e.g., only your "Reading" category). Mihon Sync also runs a built-in circuit breaker so failing sources never stall healthy ones.',
+    fq_l3_q: "How do I clean up duplicate series or migrate many titles at once?",
+    fq_l3_a:
+      "Use Mihon Sync's built-in Library Duplicate Detector to find cross-language/cross-source duplicates and combine them with 1-tap Smart Merge (keeping highest progress). When a source breaks, use 1-Tap Batch Source Migration to move multiple series at once without losing history or bookmarks.",
+    fq_l4_q: "Can I import my reading list from AniList or MyAnimeList?",
+    fq_l4_a:
+      "Yes! Use Import from Tracker to pull your AniList or MyAnimeList manga list into your library, then use Bulk Auto-Track to link multiple titles in one go with candidate previews and manual override switching.",
+    fq_s5_h2: "5. Browse, Extensions & Local Source",
+    fq_b1_q: "Why can't I see sources I already installed?",
+    fq_b1_a:
+      'Three common causes: (1) The source language differs from your phone language—go to Browse → Sources → tap Filter and enable that language; (2) It is an NSFW source—enable "Show in sources and extensions list" under More → Settings → Browse; (3) In Mihon Sync, non-NSFW profiles strictly hide adult sources, so switch to a profile that allows NSFW.',
+    fq_b2_q: "What is the difference between Mihon APK extensions, Portable Plugins, and Aidoku (.aix)?",
+    fq_b2_a:
+      "Mihon APK extensions (e.g. community repos) work 100% natively on Standard & No-GMS builds with zero :source-api changes. Portable Plugins (Ed25519-signed .msync-src.json) and Aidoku (.aix) packages run inside a sandboxed Rust wasmi runtime so they work across Clean (BYOR), Desktop, and Web PWA.",
+    fq_b3_q: "Source pages stuck on Cloudflare or failing to load?",
+    fq_b3_a:
+      "Open the manga details screen → tap the WebView (globe) icon in the top-right to complete the normal browser check, then go back and refresh chapters. Mihon Sync never attempts automated CAPTCHA or anti-bot bypasses.",
+    fq_b4_q: "How do I import Local Source comics and fix blank local covers?",
+    fq_b4_a:
+      "Place archives in <Storage Location>/local/<Series Title>/<Chapter>.cbz (or image folders). If the folder is missing, create it with a file manager. If a local cover shows blank: verify chapters open normally, remove the series from Library, run More → Settings → Advanced → Clear database (only affects non-library items), then open Browse → Local source and re-add it.",
+    fq_s6_h2: "6. Downloads",
+    fq_d1_q: "Why can't I download multiple chapters in parallel from the same source?",
+    fq_d1_a:
+      "Parallel downloads from a single source are intentionally disabled to prevent IP bans caused by burst requests. However, the app downloads in parallel from up to 5 different sources simultaneously.",
+    fq_d2_q: "Why did my downloads stop midway or disappear from the app?",
+    fq_d2_a:
+      "Midway stops are usually caused by network drops or source errors (check the notification). If existing downloads aren't detected, verify your storage/SD card is mounted, check if the source or series title changed on the website, and run More → Settings → Advanced → Reindex downloads.",
+    fq_d3_q: "How do I manage the download queue, and can I use Internal + SD Card together?",
+    fq_d3_a:
+      "Open More → Download queue to cancel items or long-press and drag the = handle to reorder. You must choose a single active storage location; internal storage is strongly recommended over SD cards for speed and reliability on modern Android.",
+    fq_d4_q: "Why do downloaded manga pages show up in my phone's Photo Gallery?",
+    fq_d4_a:
+      "The app places a .nomedia file in your downloads directory by default so galleries skip it. If your gallery still indexed images, manually create an empty file named .nomedia inside downloads (or local for Local Source) and refresh your Gallery app.",
+    fq_d5_q: "How are downloaded files organized on the filesystem?",
+    fq_d5_a:
+      'Chapters are stored as downloads/<Source Name>/<Manga Name>/<Chapter Name> (<6-char hash>).cbz (or prefixed with Scanlator Name). Special characters (* : < > ? \\ | /) are replaced with underscores (_) for OS compatibility. On filesystems with Unicode bugs, enable "Disallow non-English filenames" under Settings → Advanced.',
+    fq_s7_h2: "7. Reader",
+    fq_r1_q: "Why didn't a page load in the Reader?",
+    fq_r1_a:
+      "Besides network hiccups, individual images can occasionally fail decoding or expire session tokens. Exit and re-enter the Reader first; if it persists, open the WebView icon to see whether the source site is down or requesting a Cloudflare check.",
+    fq_r2_q: "Can I view two pages side-by-side (Dual-Page)?",
+    fq_r2_a:
+      'Automatic dual-page mode is not yet built into the Android Reader due to inconsistent scanlator page dimensions. For wide double-page spreads, configure "Split wide pages", "Rotate wide pages to fit", and "Automatically zoom into wide images" under Settings → Reader.',
+    fq_r3_q: "Does my exact last page sync to other devices?",
+    fq_r3_a:
+      "Yes. Both read chapters and your exact page position are recorded as CHAPTER_PROGRESS delta operations and synced across Android, MSync Desktop, and Web PWA.",
+    fq_s8_h2: "8. Settings, Storage & Troubleshooting",
+    fq_t1_q: "Why is taking screenshots blocked inside the app?",
+    fq_t1_a:
+      "Screen protection is enabled. Turn off Secure Screen under More → Settings → Security and privacy if you want to take screenshots (or set it to Incognito only).",
+    fq_t2_q: "What is DNS over HTTPS (DoH) and what are the different Installers?",
+    fq_t2_a:
+      "DNS over HTTPS (More → Settings → Advanced) encrypts DNS lookups over HTTPS for better privacy and can help with basic ISP DNS blocks. For extension installers: PackageInstaller is primary (bypasses repeated prompts on Android 12+); Legacy is the fallback when PackageInstaller fails (default on MIUI/Xiaomi); Shizuku enables automatic rootless installation.",
+    fq_t3_q: "Why shouldn't I pick Downloads/Documents as Storage Location, and what is Scoped Storage?",
+    fq_t3_a:
+      "Android 11+ enforces Scoped Storage, restricting access to storage roots and system folders like Downloads or Documents. Create a dedicated top-level folder (e.g. /Internal Storage/MihonSync/) and select it—the app automatically creates autobackup/, downloads/, and local/ inside. Because Scoped Storage adds file-access latency, internal storage performs much better than SD cards.",
+    fq_t4_q: "Update fails when upgrading from v0.21.3-sync.1 or sync.2?",
+    fq_t4_a:
+      "The official release signing key changed after sync.2 so Android rejects in-place upgrades. Make sure your library is synced to Cloud Sync (or export a .tachibk backup first), uninstall the old build, and install the latest APK.",
   },
 };
 
@@ -549,6 +817,12 @@ function applyCopy(lang) {
   const searchInput = document.getElementById("docs-search");
   if (searchInput) {
     searchInput.placeholder = lang === "id" ? "Cari panduan / FAQ… (/)" : "Filter guides / FAQ… (/)";
+  }
+
+  const faqSearch = document.getElementById("faq-search");
+  if (faqSearch) {
+    faqSearch.placeholder = lang === "id" ? "Cari pertanyaan FAQ… (/)" : "Search FAQ questions… (/)";
+    faqSearch.dispatchEvent(new Event("input"));
   }
 
   renderAndroidDownload(pickAndroidRelease(currentChannel));
@@ -1106,6 +1380,81 @@ function initDocsTools() {
   }
 }
 
+/** Dedicated FAQ page per-question search + expand/collapse all. */
+function initFaqTools() {
+  const search = document.getElementById("faq-search");
+  const content = document.getElementById("faq-content");
+  if (!search || !content) return;
+
+  const sections = Array.from(content.querySelectorAll(".doc-section"));
+  const items = Array.from(content.querySelectorAll(".faq-item"));
+  const countEl = document.getElementById("faq-count");
+  const emptyEl = document.getElementById("faq-empty");
+  const expandBtn = document.getElementById("faq-expand-all");
+
+  const updateExpandLabel = () => {
+    if (!expandBtn) return;
+    const dict = COPY[currentLang] || COPY.id;
+    const visible = items.filter((it) => !it.hidden);
+    const allOpen = visible.length > 0 && visible.every((it) => it.open);
+    expandBtn.textContent = allOpen ? dict.faq_collapse_all : dict.faq_expand_all;
+  };
+
+  const applyFilter = () => {
+    const q = search.value.trim().toLowerCase();
+    let matched = 0;
+    sections.forEach((sec) => {
+      const secItems = Array.from(sec.querySelectorAll(".faq-item"));
+      let secHits = 0;
+      secItems.forEach((it) => {
+        const hit = !q || it.textContent.toLowerCase().includes(q);
+        it.hidden = !hit;
+        if (hit) {
+          secHits += 1;
+          matched += 1;
+          if (q) it.open = true;
+        }
+      });
+      sec.hidden = secHits === 0;
+    });
+
+    if (emptyEl) emptyEl.hidden = matched > 0;
+    if (countEl) {
+      if (!q) {
+        countEl.textContent =
+          currentLang === "id"
+            ? `${items.length} Pertanyaan · ${sections.length} Kategori`
+            : `${items.length} Questions · ${sections.length} Categories`;
+      } else {
+        countEl.textContent =
+          currentLang === "id"
+            ? `${matched} cocok dari ${items.length}`
+            : `${matched} of ${items.length} matching`;
+      }
+    }
+    updateExpandLabel();
+  };
+
+  search.addEventListener("input", applyFilter);
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "/" && document.activeElement?.tagName !== "INPUT") {
+      e.preventDefault();
+      search.focus();
+    }
+  });
+
+  expandBtn?.addEventListener("click", () => {
+    const visible = items.filter((it) => !it.hidden);
+    const shouldOpen = !visible.every((it) => it.open);
+    visible.forEach((it) => {
+      it.open = shouldOpen;
+    });
+    updateExpandLabel();
+  });
+
+  items.forEach((it) => it.addEventListener("toggle", updateExpandLabel));
+}
+
 function initThemeAndNav() {
   const saved = localStorage.getItem("mihon_sync_theme") || "light";
   document.documentElement.setAttribute("data-theme", saved === "dark" ? "dark" : "light");
@@ -1138,6 +1487,7 @@ document.addEventListener("DOMContentLoaded", () => {
   initSyncSimulator();
   initVaultSwitcher();
   initDocsTools();
+  initFaqTools();
   applyCopy(currentLang);
   fetchAllReleases();
 

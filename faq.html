@@ -1,0 +1,423 @@
+<!doctype html>
+<html lang="id" data-theme="light">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>FAQ — Mihon Sync &amp; MSync</title>
+    <meta
+      name="description"
+      content="Pertanyaan yang sering diajukan (FAQ) seputar Mihon Sync: Umum, Cloud Sync Zero-Server, Multi-Profile Stealth Vault, Library & Smart Updates, Browse & Ekstensi, Local Source, Downloads, Reader, Settings, dan Storage."
+    />
+    <meta property="og:title" content="FAQ — Mihon Sync &amp; MSync" />
+    <meta
+      property="og:description"
+      content="Jawaban lengkap untuk pertanyaan seputar Mihon Sync Android, MSync Desktop/Web PWA, Cloud Sync, Vault terenkripsi, Ekstensi, Downloads, Reader, dan Scoped Storage."
+    />
+    <meta property="og:type" content="website" />
+    <meta property="og:url" content="https://glc-works.github.io/mihon-sync/faq.html" />
+    <link rel="canonical" href="https://glc-works.github.io/mihon-sync/faq.html" />
+    <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Space+Grotesk:wght@600;700&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="./styles.css" />
+  </head>
+  <body data-page="faq">
+    <header class="site-header">
+      <div class="wrap header-inner">
+        <div class="brand-group">
+          <a class="brand" href="./">
+            <img src="./favicon.svg" alt="Mihon Sync" width="30" height="30" />
+            <span>Mihon Sync</span>
+          </a>
+          <a class="version-chip" href="./changelogs.html" data-live-version>v0.21.3-sync.45</a>
+        </div>
+
+        <nav class="nav-links" aria-label="Main navigation">
+          <a class="nav-link" href="./" data-i18n="nav_home">Beranda</a>
+          <a class="nav-link" href="./download.html" data-i18n="nav_download">Unduh</a>
+          <a class="nav-link" href="./docs.html" data-i18n="nav_docs">Panduan</a>
+          <a class="nav-link" href="./faq.html" aria-current="page" data-i18n="nav_faq">FAQ</a>
+          <a class="nav-link" href="./changelogs.html" data-i18n="nav_changelogs">Changelog</a>
+          <a class="nav-link" href="https://glc-works.github.io/msync/" target="_blank" rel="noopener">Web PWA ↗</a>
+          <a class="nav-link" href="https://github.com/glc-works/mihon-sync" target="_blank" rel="noopener">GitHub ↗</a>
+        </nav>
+
+        <div class="header-controls">
+          <button id="lang-toggle" class="ctrl-btn" type="button" aria-label="Switch language">EN</button>
+          <button id="theme-toggle" class="ctrl-btn" type="button" aria-label="Switch theme">Dark</button>
+          <button id="menu-toggle" class="ctrl-btn menu-toggle" type="button" aria-expanded="false" aria-controls="mobile-drawer" aria-label="Toggle menu">☰</button>
+        </div>
+      </div>
+    </header>
+
+    <div id="mobile-drawer" class="mobile-drawer">
+      <nav aria-label="Mobile navigation">
+        <a class="nav-link" href="./" data-i18n="nav_home">Beranda</a>
+        <a class="nav-link" href="./download.html" data-i18n="nav_download">Unduh</a>
+        <a class="nav-link" href="./docs.html" data-i18n="nav_docs">Panduan</a>
+        <a class="nav-link" href="./faq.html" aria-current="page" data-i18n="nav_faq">FAQ</a>
+        <a class="nav-link" href="./changelogs.html" data-i18n="nav_changelogs">Changelog</a>
+        <a class="nav-link" href="https://glc-works.github.io/msync/" target="_blank" rel="noopener">Web PWA (iOS/Browser) ↗</a>
+        <a class="nav-link" href="https://github.com/glc-works/mihon-sync" target="_blank" rel="noopener">GitHub ↗</a>
+      </nav>
+    </div>
+
+    <main class="wrap docs-shell">
+      <aside class="docs-sidebar" aria-label="FAQ categories">
+        <label for="faq-search" class="sr-only">Filter FAQ</label>
+        <input id="faq-search" class="docs-search" type="search" placeholder="Cari pertanyaan FAQ… (/)" autocomplete="off" />
+
+        <div class="docs-group-title" data-i18n="faq_g_core">Mihon Sync</div>
+        <nav class="docs-nav">
+          <a href="#general" class="active" data-i18n="faq_c_general">Umum</a>
+          <a href="#cloud-sync" data-i18n="faq_c_sync">Cloud Sync &amp; Multi-Device</a>
+          <a href="#vaults" data-i18n="faq_c_vaults">Multi-Profile &amp; Vault</a>
+        </nav>
+
+        <div class="docs-group-title" data-i18n="faq_g_reader">Fitur Reader &amp; Pustaka</div>
+        <nav class="docs-nav">
+          <a href="#library-updates" data-i18n="faq_c_library">Library &amp; Smart Updates</a>
+          <a href="#browse-extensions" data-i18n="faq_c_browse">Browse, Ekstensi &amp; Lokal</a>
+          <a href="#downloads" data-i18n="faq_c_downloads">Downloads</a>
+          <a href="#reader" data-i18n="faq_c_reader">Reader</a>
+        </nav>
+
+        <div class="docs-group-title" data-i18n="faq_g_sys">Sistem &amp; Bantuan</div>
+        <nav class="docs-nav">
+          <a href="#settings-storage" data-i18n="faq_c_settings">Settings, Storage &amp; Masalah</a>
+        </nav>
+      </aside>
+
+      <article class="docs-content" id="faq-content">
+        <header style="margin-bottom: 30px;">
+          <p class="kicker">
+            <span class="jp-tag" aria-hidden="true">よくある質問</span>
+            <span data-i18n="faq_kicker">FREQUENTLY ASKED QUESTIONS</span>
+          </p>
+          <h1 style="font-size: clamp(30px, 4vw, 44px);" data-i18n="faq_h1">FAQ Mihon Sync</h1>
+          <p class="lead" data-i18n="faq_lead">
+            Jawaban lengkap untuk pertanyaan yang paling sering ditanyakan—mulai dari hal umum Mihon, Cloud Sync tanpa server, Multi-Profile Vault, ekstensi, unduhan, sampai Scoped Storage.
+          </p>
+
+          <div class="faq-toolbar">
+            <span id="faq-count" class="comic-sticker gold" data-i18n="faq_count_all">33 Pertanyaan · 8 Kategori</span>
+            <div class="faq-toolbar-actions">
+              <button id="faq-expand-all" class="btn btn-ghost btn-sm" type="button" data-i18n="faq_expand_all">Buka Semua</button>
+              <a class="btn btn-secondary btn-sm" href="./docs.html" data-i18n="faq_to_docs">Lihat Panduan Setup →</a>
+            </div>
+          </div>
+        </header>
+
+        <div id="faq-empty" class="callout warn" hidden>
+          <strong data-i18n="faq_empty_t">Tidak ada pertanyaan yang cocok</strong>
+          <span data-i18n="faq_empty_b">Coba kata kunci lain (misal: iOS, WebDAV, Cloudflare, .nomedia, Shizuku, atau Vault) atau kosongkan kolom pencarian.</span>
+        </div>
+
+        <!-- 1. GENERAL -->
+        <section class="doc-section" id="general">
+          <h2 data-i18n="fq_s1_h2">1. Umum (General)</h2>
+          <div class="faq-list">
+            <details class="faq-item" open>
+              <summary data-i18n="fq_g1_q">Kenapa Mihon Sync tidak ada di Google Play Store?</summary>
+              <div class="faq-answer" data-i18n="fq_g1_a">
+                Ekstensi berbasis APK bertentangan dengan kebijakan konten Google Play, sehingga aplikasi berisiko diturunkan sewaktu-waktu. Karena itu build Standard &amp; No-GMS didistribusikan resmi lewat GitHub Releases (serta Obtainium &amp; in-app updater). Untuk ekosistem toko aplikasi ketat (seperti Huawei AppGallery), kami menyediakan varian Clean (BYOR) tanpa izin install APK eksternal.
+              </div>
+            </details>
+
+            <details class="faq-item">
+              <summary data-i18n="fq_g2_q">Apakah Mihon Sync tersedia untuk iPhone (iOS / iPadOS) &amp; Desktop?</summary>
+              <div class="faq-answer" data-i18n="fq_g2_a">
+                Berbeda dari Mihon resmi yang hanya Android, ekosistem Mihon Sync menyediakan MSync Web PWA (glc-works.github.io/msync) yang bisa dipasang langsung lewat Safari iOS/iPadOS ("Add to Home Screen") serta MSync Desktop native (Tauri v2) untuk Linux, macOS, dan Windows. Semuanya menjalankan inti Rust msync-core yang sama dan sinkron 2 arah dengan Android.
+              </div>
+            </details>
+
+            <details class="faq-item">
+              <summary data-i18n="fq_g3_q">Apa itu Mihon Sync Nightly?</summary>
+              <div class="faq-answer" data-i18n="fq_g3_a">
+                Nightly adalah build pengembangan harian untuk mencoba fitur terbaru lebih awal. Aplikasi ini memakai package ID terpisah (id.glcode.mihonsync.debug) sehingga bisa dipasang berdampingan dengan versi Stable. Karena masih tahap pengembangan, selalu aktifkan Cloud Sync atau auto-backup .tachibk agar pustakamu tetap aman.
+              </div>
+            </details>
+
+            <details class="faq-item">
+              <summary data-i18n="fq_g4_q">Apakah bisa membaca Light Novel atau streaming Anime?</summary>
+              <div class="faq-answer" data-i18n="fq_g4_a">
+                Saat ini Mihon Sync berfokus menjadi pembaca manga, webtoon, dan komik berbasis gambar yang solid—tidak untuk streaming anime. Dukungan Novel Reader (EPUB/teks) sudah tercatat sebagai backlog RFC jangka panjang (#72) dan akan dipertimbangkan setelah ekosistem manga benar-benar matang.
+              </div>
+            </details>
+
+            <details class="faq-item">
+              <summary data-i18n="fq_g5_q">Apa bedanya Mihon Sync dengan Mihon resmi, dan aman dipasang bareng?</summary>
+              <div class="faq-answer" data-i18n="fq_g5_a">
+                Mihon Sync adalah fork open-source independen dari Mihon yang menambahkan Zero-Server Cloud Sync, Multi-Profile Encrypted Vaults, Batch Source Migration, Duplicate Detector, Bulk Auto-Track, varian Huawei No-GMS/Clean, serta Portable/Aidoku WASM plugins. Package ID-nya terpisah (id.glcode.mihonsync) dengan database sendiri sehingga 100% aman dipasang berdampingan dengan Mihon resmi (app.mihon).
+              </div>
+            </details>
+          </div>
+        </section>
+
+        <!-- 2. CLOUD SYNC & MULTI-DEVICE -->
+        <section class="doc-section" id="cloud-sync">
+          <h2 data-i18n="fq_s2_h2">2. Cloud Sync &amp; Multi-Device</h2>
+          <div class="faq-list">
+            <details class="faq-item">
+              <summary data-i18n="fq_c1_q">Apakah data baca saya dikirim ke server milik developer?</summary>
+              <div class="faq-answer" data-i18n="fq_c1_a">
+                Tidak. Mihon Sync dirancang tanpa server sync perantara (zero-server). Perangkatmu menulis delta Gzipped JSONL (&lt; 2 KB) langsung ke storage cloud milikmu sendiri (GLC Drive, WebDAV pribadi seperti Nextcloud/Synology/Koofr, atau S3/Cloudflare R2).
+              </div>
+            </details>
+
+            <details class="faq-item">
+              <summary data-i18n="fq_c2_q">Apa yang terjadi jika saya baca judul yang sama di 2 perangkat secara offline?</summary>
+              <div class="faq-answer" data-i18n="fq_c2_a">
+                Setiap perangkat hanya menulis ke foldernya sendiri (devices/&lt;device_id&gt;/) sehingga tidak pernah saling menimpa file di cloud. Saat kembali online, inti Rust msync-core menggabungkan perubahan secara deterministik (Last-Write-Wins + anti-zombie tombstones) sehingga progres halaman terbaru selalu terjaga.
+              </div>
+            </details>
+
+            <details class="faq-item">
+              <summary data-i18n="fq_c3_q">Bagaimana cara migrasi dari Mihon resmi tanpa kehilangan riwayat baca?</summary>
+              <div class="faq-answer" data-i18n="fq_c3_a">
+                Di Mihon resmi, buat backup .tachibk lewat More → Data and storage → Create backup. Lalu buka Mihon Sync → saat onboarding atau di Settings → Cloud Sync pilih Migrasi dari Mihon (.tachibk). Setelah selesai restore, aktifkan Cloud Sync agar seluruh pustaka langsung muncul di perangkat lain.
+              </div>
+            </details>
+
+            <details class="faq-item">
+              <summary data-i18n="fq_c4_q">Pilih GLC Drive, Custom WebDAV, atau S3 / Cloudflare R2?</summary>
+              <div class="faq-answer" data-i18n="fq_c4_a">
+                Pilih GLC Drive jika ingin login 1-klik paling praktis via OIDC PKCE. Pilih WebDAV jika sudah punya Nextcloud, Koofr, atau NAS Synology di rumah (gunakan App Password khusus). Pilih S3/R2 jika ingin bucket sendiri yang super cepat dan murah dengan AWS SigV4 langsung dari perangkat.
+              </div>
+            </details>
+          </div>
+        </section>
+
+        <!-- 3. MULTI-PROFILE & STEALTH VAULT -->
+        <section class="doc-section" id="vaults">
+          <h2 data-i18n="fq_s3_h2">3. Multi-Profile &amp; Stealth Vault</h2>
+          <div class="faq-list">
+            <details class="faq-item">
+              <summary data-i18n="fq_v1_q">Bagaimana cara kerja Stealth PIN Routing?</summary>
+              <div class="faq-answer" data-i18n="fq_v1_a">
+                Kamu bisa mengatur PIN unik untuk profil privat di More → Profiles. Saat layar kunci muncul, cukup masukkan PIN profil privat tersebut untuk langsung masuk ke vault tanpa menampilkan daftar profil rahasia di layar.
+              </div>
+            </details>
+
+            <details class="faq-item">
+              <summary data-i18n="fq_v2_q">Apakah isi Vault benar-benar terenkripsi di cloud storage?</summary>
+              <div class="faq-answer" data-i18n="fq_v2_a">
+                Ya. Seluruh data profil privat diturunkan kuncinya di perangkat memakai Argon2id dan dienkripsi end-to-end dengan XChaCha20-Poly1305 ke format .mse2 sebelum diunggah. Kategori, riwayat, dan outbox tracker vault juga terisolasi secara fail-closed dari profil utama.
+              </div>
+            </details>
+
+            <details class="faq-item">
+              <summary data-i18n="fq_v3_q">Bagaimana menyinkronkan Vault yang sama ke Desktop atau Web PWA?</summary>
+              <div class="faq-answer" data-i18n="fq_v3_a">
+                Tetapkan Sync Namespace ID kustom yang sama pada profil privat di Android dan di MSync Desktop/Web PWA, hubungkan ke cloud storage yang sama, lalu buka dengan passphrase/PIN vault tersebut.
+              </div>
+            </details>
+
+            <details class="faq-item">
+              <summary data-i18n="fq_v4_q">Bagaimana jika saya lupa PIN atau passphrase Vault?</summary>
+              <div class="faq-answer" data-i18n="fq_v4_a">
+                Karena enkripsi bersifat end-to-end zero-knowledge di perangkatmu sendiri, tidak ada server atau developer yang bisa mereset kunci vault .mse2. Pastikan kamu menyimpan passphrase cadangan di password manager sebelum menyimpan koleksi penting.
+              </div>
+            </details>
+          </div>
+        </section>
+
+        <!-- 4. LIBRARY & SMART UPDATES -->
+        <section class="doc-section" id="library-updates">
+          <h2 data-i18n="fq_s4_h2">4. Library &amp; Smart Updates</h2>
+          <div class="faq-list">
+            <details class="faq-item">
+              <summary data-i18n="fq_l1_q">Kenapa sebagian judul tidak dicek saat Global Update (Smart Updates)?</summary>
+              <div class="faq-answer" data-i18n="fq_l1_a">
+                Smart Updates mengurangi beban ke server sumber dengan hanya memperbarui judul yang memenuhi syarat: (1) sudah mulai dibaca minimal 1 bab, (2) berstatus Ongoing / belum Completed di sumber, (3) tidak punya bab belum dibaca, dan (4) sudah melewati jeda prediksi rilis bab berikutnya (ikon jam pasir). Kamu bisa menyesuaikan aturan ini di Settings → Library.
+              </div>
+            </details>
+
+            <details class="faq-item">
+              <summary data-i18n="fq_l2_q">Kenapa muncul peringatan saat bulk library update / error HTTP 429?</summary>
+              <div class="faq-answer" data-i18n="fq_l2_a">
+                Memperbarui ratusan judul sekaligus dapat memicu rate limit (HTTP 429) atau blokir IP sementara dari situs sumber. Batasi kategori yang ikut pembaruan otomatis di Settings → Library (misal hanya kategori "Reading"). Mihon Sync juga memiliki circuit breaker bawaan agar sumber yang sedang down tidak menghambat sumber sehat.
+              </div>
+            </details>
+
+            <details class="faq-item">
+              <summary data-i18n="fq_l3_q">Bagaimana cara membereskan judul duplikat atau migrasi banyak judul sekaligus?</summary>
+              <div class="faq-answer" data-i18n="fq_l3_a">
+                Gunakan Library Duplicate Detector bawaan Mihon Sync untuk menemukan judul ganda lintas bahasa/sumber lalu gabungkan dengan 1-tap Smart Merge (otomatis mempertahankan progres tertinggi). Jika sebuah sumber bermasalah, pakai 1-Tap Batch Source Migration untuk memindahkan banyak judul sekaligus tanpa kehilangan riwayat baca maupun bookmark.
+              </div>
+            </details>
+
+            <details class="faq-item">
+              <summary data-i18n="fq_l4_q">Apakah bisa mengimpor daftar bacaan dari AniList atau MyAnimeList?</summary>
+              <div class="faq-answer" data-i18n="fq_l4_a">
+                Bisa! Gunakan fitur Import from Tracker untuk menarik daftar manga dari AniList atau MyAnimeList langsung ke pustakamu, lalu gunakan Bulk Auto-Track untuk mencocokkan banyak judul sekaligus dengan preview kandidat dan switcher manual.
+              </div>
+            </details>
+          </div>
+        </section>
+
+        <!-- 5. BROWSE, EXTENSIONS & LOCAL SOURCE -->
+        <section class="doc-section" id="browse-extensions">
+          <h2 data-i18n="fq_s5_h2">5. Browse, Ekstensi &amp; Local Source</h2>
+          <div class="faq-list">
+            <details class="faq-item">
+              <summary data-i18n="fq_b1_q">Kenapa ekstensi / sumber yang sudah dipasang tidak muncul di daftar?</summary>
+              <div class="faq-answer" data-i18n="fq_b1_a">
+                Ada tiga penyebab paling umum: (1) Bahasa sumber berbeda dari bahasa HP—buka Browse → Sources → ketuk ikon Filter lalu aktifkan bahasa sumber tersebut; (2) Sumber bersifat NSFW—aktifkan "Show in sources and extensions list" di More → Settings → Browse; (3) Di Mihon Sync, profil non-NSFW memblokir sumber dewasa secara ketat, jadi pindah ke profil yang mengizinkan NSFW.
+              </div>
+            </details>
+
+            <details class="faq-item">
+              <summary data-i18n="fq_b2_q">Apa beda Ekstensi APK Mihon, Portable Plugins, dan Aidoku (.aix)?</summary>
+              <div class="faq-answer" data-i18n="fq_b2_a">
+                Ekstensi APK Mihon (mis. repo komunitas) bekerja 100% normal di build Standard &amp; No-GMS tanpa perubahan :source-api. Portable Plugins (.msync-src.json bertanda tangan Ed25519) dan paket Aidoku (.aix) berjalan aman di dalam sandbox Rust wasmi sehingga bisa dipakai di build Clean (BYOR), Desktop, maupun Web PWA.
+              </div>
+            </details>
+
+            <details class="faq-item">
+              <summary data-i18n="fq_b3_q">Halaman sumber terkena Cloudflare atau gagal termuat?</summary>
+              <div class="faq-answer" data-i18n="fq_b3_a">
+                Buka halaman detail manga → ketuk ikon WebView (globe) di kanan atas untuk menyelesaikan verifikasi browser secara normal, lalu kembali dan muat ulang daftar bab. Mihon Sync tidak pernah melakukan bypass CAPTCHA atau anti-bot secara otomatis.
+              </div>
+            </details>
+
+            <details class="faq-item">
+              <summary data-i18n="fq_b4_q">Cara impor komik lokal (Local Source) dan mengatasi cover lokal yang kosong?</summary>
+              <div class="faq-answer" data-i18n="fq_b4_a">
+                Letakkan folder komik di &lt;Storage Location&gt;/local/&lt;Judul Manga&gt;/&lt;Bab&gt;.cbz (atau folder gambar). Jika folder tidak terlihat, buat manual lewat File Manager. Bila cover lokal tampil kosong: pastikan bab bisa dibuka, keluarkan dulu judul dari Library, jalankan More → Settings → Advanced → Clear database (hanya membersihkan judul non-library), lalu buka lagi di Browse → Local source dan tambahkan kembali.
+              </div>
+            </details>
+          </div>
+        </section>
+
+        <!-- 6. DOWNLOADS -->
+        <section class="doc-section" id="downloads">
+          <h2 data-i18n="fq_s6_h2">6. Downloads (Unduhan)</h2>
+          <div class="faq-list">
+            <details class="faq-item">
+              <summary data-i18n="fq_d1_q">Kenapa tidak bisa mengunduh banyak bab secara paralel dari satu sumber yang sama?</summary>
+              <div class="faq-answer" data-i18n="fq_d1_a">
+                Unduhan paralel ke satu sumber yang sama sengaja dibatasi untuk mencegah IP ban akibat terlalu banyak request bersamaan. Meski begitu, aplikasi tetap dapat mengunduh secara paralel dari hingga 5 sumber berbeda sekaligus.
+              </div>
+            </details>
+
+            <details class="faq-item">
+              <summary data-i18n="fq_d2_q">Kenapa unduhan berhenti di tengah jalan atau file unduhan tidak terdeteksi?</summary>
+              <div class="faq-answer" data-i18n="fq_d2_a">
+                Unduhan terhenti biasanya karena koneksi terputus atau sumber sedang bermasalah (cek notifikasi error). Jika unduhan lama tidak terdeteksi, pastikan lokasi penyimpanan/SD card terbaca, cek apakah nama sumber atau judul berubah di situs asal, lalu jalankan More → Settings → Advanced → Reindex downloads.
+              </div>
+            </details>
+
+            <details class="faq-item">
+              <summary data-i18n="fq_d3_q">Bagaimana mengelola antrean unduhan &amp; bisakah pakai Internal + SD Card sekaligus?</summary>
+              <div class="faq-answer" data-i18n="fq_d3_a">
+                Buka More → Download queue untuk membatalkan atau mengatur ulang antrean (tekan tahan dan seret ikon = di samping item). Aplikasi hanya memakai satu lokasi penyimpanan aktif; penyimpanan internal sangat disarankan dibanding SD card karena jauh lebih cepat dan stabil di Android modern.
+              </div>
+            </details>
+
+            <details class="faq-item">
+              <summary data-i18n="fq_d4_q">Kenapa halaman komik yang diunduh muncul di Galeri foto HP?</summary>
+              <div class="faq-answer" data-i18n="fq_d4_a">
+                Secara default aplikasi membuat file .nomedia agar galeri mengabaikan folder unduhan. Jika galeri masih memindai gambar, buat file kosong bernama tepat .nomedia di dalam folder downloads (atau folder local untuk Local Source), lalu muat ulang aplikasi Galeri.
+              </div>
+            </details>
+
+            <details class="faq-item">
+              <summary data-i18n="fq_d5_q">Bagaimana struktur penamaan file unduhan di penyimpanan?</summary>
+              <div class="faq-answer" data-i18n="fq_d5_a">
+                Bab disimpan sebagai downloads/&lt;Nama Sumber&gt;/&lt;Judul Manga&gt;/&lt;Nama Bab&gt; (&lt;6-digit hash&gt;).cbz (atau dengan awalan nama scanlator). Karakter khusus seperti * : &lt; &gt; ? \ | / otomatis diganti garis bawah (_) agar kompatibel lintas OS. Jika memakai filesystem yang bermasalah dengan huruf non-ASCII, aktifkan "Disallow non-English filenames" di Settings → Advanced.
+              </div>
+            </details>
+          </div>
+        </section>
+
+        <!-- 7. READER -->
+        <section class="doc-section" id="reader">
+          <h2 data-i18n="fq_s7_h2">7. Reader (Pembaca)</h2>
+          <div class="faq-list">
+            <details class="faq-item">
+              <summary data-i18n="fq_r1_q">Kenapa halaman manga tidak mau termuat di Reader?</summary>
+              <div class="faq-answer" data-i18n="fq_r1_a">
+                Selain kendala jaringan, kadang gambar tertentu gagal didekode sementara atau token sesi sumber kadaluarsa. Coba keluar lalu masuk kembali ke Reader; jika masih gagal, buka lewat ikon WebView untuk mengecek apakah situs sumber sedang error atau meminta verifikasi Cloudflare.
+              </div>
+            </details>
+
+            <details class="faq-item">
+              <summary data-i18n="fq_r2_q">Apakah bisa menampilkan 2 halaman sekaligus (Dual-Page)?</summary>
+              <div class="faq-answer" data-i18n="fq_r2_a">
+                Mode dual-page otomatis belum tersedia di Reader Android karena inkonsistensi dimensi halaman dari berbagai scanlator. Untuk halaman lebar (double spread), kamu bisa mengatur "Split wide pages", "Rotate wide pages to fit", dan "Automatically zoom into wide images" di Settings → Reader.
+              </div>
+            </details>
+
+            <details class="faq-item">
+              <summary data-i18n="fq_r3_q">Apakah posisi halaman terakhir ikut tersinkron ke perangkat lain?</summary>
+              <div class="faq-answer" data-i18n="fq_r3_a">
+                Ya. Setiap perubahan bab selesai dibaca maupun nomor halaman terakhir dicatat sebagai operasi delta CHAPTER_PROGRESS, lalu disinkronkan ke Android lain, MSync Desktop, maupun Web PWA.
+              </div>
+            </details>
+          </div>
+        </section>
+
+        <!-- 8. SETTINGS, STORAGE & TROUBLESHOOTING -->
+        <section class="doc-section" id="settings-storage">
+          <h2 data-i18n="fq_s8_h2">8. Settings, Storage &amp; Troubleshooting</h2>
+          <div class="faq-list">
+            <details class="faq-item">
+              <summary data-i18n="fq_t1_q">Kenapa tidak bisa mengambil screenshot di dalam aplikasi?</summary>
+              <div class="faq-answer" data-i18n="fq_t1_a">
+                Fitur perlindungan layar sedang aktif. Matikan opsi Secure Screen di More → Settings → Security and privacy jika kamu ingin mengizinkan screenshot (atau setel ke Incognito only).
+              </div>
+            </details>
+
+            <details class="faq-item">
+              <summary data-i18n="fq_t2_q">Apa itu DNS over HTTPS (DoH) dan perbedaan Installer (Legacy / PackageInstaller / Shizuku)?</summary>
+              <div class="faq-answer" data-i18n="fq_t2_a">
+                DNS over HTTPS (More → Settings → Advanced) mengenkripsi permintaan DNS lewat HTTPS untuk privasi lebih baik dan membantu melewati pemblokiran DNS sederhana dari ISP. Untuk installer ekstensi: PackageInstaller adalah pilihan utama (tanpa prompt berulang di Android 12+); Legacy adalah fallback jika PackageInstaller bermasalah (default di MIUI/Xiaomi); Shizuku memungkinkan pemasangan/pembaruan otomatis tanpa root.
+              </div>
+            </details>
+
+            <details class="faq-item">
+              <summary data-i18n="fq_t3_q">Kenapa tidak boleh memilih folder Downloads/Documents sebagai Storage Location &amp; apa itu Scoped Storage?</summary>
+              <div class="faq-answer" data-i18n="fq_t3_a">
+                Sejak Android 11, sistem memberlakukan Scoped Storage yang membatasi akses aplikasi ke root penyimpanan dan folder sistem seperti Downloads atau Documents. Buat folder khusus di tingkat teratas (mis. /Internal Storage/MihonSync/) lalu pilih folder tersebut—di dalamnya aplikasi otomatis membuat subfolder autobackup/, downloads/, dan local/. Untuk performa terbaik di bawah Scoped Storage, gunakan penyimpanan internal daripada SD card.
+              </div>
+            </details>
+
+            <details class="faq-item">
+              <summary data-i18n="fq_t4_q">Gagal install pembaruan dari v0.21.3-sync.1 atau sync.2?</summary>
+              <div class="faq-answer" data-i18n="fq_t4_a">
+                Kunci tanda tangan rilis resmi berubah setelah sync.2 sehingga Android menolak upgrade langsung. Pastikan pustakamu sudah tersinkron ke Cloud Sync (atau buat backup .tachibk terlebih dahulu), copot versi lama, lalu pasang APK rilis terbaru.
+              </div>
+            </details>
+          </div>
+
+          <div class="callout info" style="margin-top: 28px;">
+            <strong data-i18n="faq_more_t">Masih ada kendala lain?</strong>
+            <span data-i18n="faq_more_b">Cek panduan langkah demi langkah di halaman Panduan, atau laporkan bug beserta log diagnosis di GitHub Issues glc-works/mihon-sync.</span>
+          </div>
+        </section>
+      </article>
+    </main>
+
+    <footer class="site-footer">
+      <div class="wrap">
+        <div class="footer-bottom" style="border-top: 0; padding-top: 0;">
+          <span>
+            Mihon Sync · Apache-2.0 ·
+            <a href="./" data-i18n="nav_home" style="text-decoration: underline;">Beranda</a> ·
+            <a href="./download.html" data-i18n="nav_download" style="text-decoration: underline;">Unduh</a> ·
+            <a href="./docs.html" data-i18n="nav_docs" style="text-decoration: underline;">Panduan</a> ·
+            <a href="./changelogs.html" data-i18n="nav_changelogs" style="text-decoration: underline;">Changelog</a>
+          </span>
+          <span data-i18n="footer_disclaimer">Aplikasi ini tidak menghosting konten komik apa pun.</span>
+        </div>
+      </div>
+    </footer>
+
+    <script src="./app.js" defer></script>
+  </body>
+</html>
