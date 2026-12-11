@@ -52,8 +52,6 @@ import mihon.core.navigation.GlobalSearchRoute
 import mihon.core.navigation.LocalNavigator
 import mihon.core.navigation.MangaRoute
 import mihon.core.navigation.MigrationConfigRoute
-import mihon.icons.materialsymbols.MaterialSymbols
-import mihon.icons.materialsymbols.automirroredrounded.Help
 import tachiyomi.core.common.i18n.stringResource
 import tachiyomi.domain.category.model.Category
 import tachiyomi.domain.library.model.LibraryManga
@@ -61,8 +59,6 @@ import tachiyomi.domain.manga.model.Manga
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.components.material.Scaffold
 import tachiyomi.presentation.core.i18n.stringResource
-import tachiyomi.presentation.core.screens.EmptyScreen
-import tachiyomi.presentation.core.screens.EmptyScreenAction
 import tachiyomi.presentation.core.screens.LoadingScreen
 import tachiyomi.source.local.isLocal
 
@@ -182,16 +178,17 @@ fun LibraryTab() {
             }
             state.searchQuery.isNullOrEmpty() && !state.hasActiveFilters && state.isLibraryEmpty -> {
                 val handler = LocalUriHandler.current
-                EmptyScreen(
-                    stringRes = MR.strings.information_empty_library,
+                mihon.feature.common.EmptyLibraryQuickStart(
+                    onAddSourceRepo = {
+                        navigator.push(mihon.core.navigation.ExtensionStoresRoute)
+                    },
+                    onOpenBrowse = {
+                        resultBus.sendResult<eu.kanade.tachiyomi.ui.home.TabEvent>(
+                            eu.kanade.tachiyomi.ui.home.TabEvent.Browse(toExtensions = true),
+                        )
+                    },
+                    onOpenGuide = { handler.openUri(GETTING_STARTED_URL) },
                     modifier = Modifier.padding(contentPadding),
-                    actions = listOf(
-                        EmptyScreenAction(
-                            stringRes = MR.strings.getting_started_guide,
-                            icon = MaterialSymbols.AutoMirroredRounded.Help,
-                            onClick = { handler.openUri(GETTING_STARTED_URL) },
-                        ),
-                    ),
                 )
             }
             else -> {

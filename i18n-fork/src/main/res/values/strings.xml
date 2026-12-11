@@ -619,4 +619,24 @@
     <string name="search_remove_recent_cd">Remove recent search</string>
     <string name="search_open_source_cd">Open %1$s</string>
     <string name="library_filter_remove_cd">Remove filter %1$s</string>
+    <string name="update_error_interrupted">Connection interrupted while downloading. Tap Retry or Open on GitHub.</string>
+    <string name="update_error_no_internet">Could not reach GitHub. Check your internet connection and retry.</string>
+    <string name="update_error_timeout">Download timed out. Tap Retry to resume.</string>
+    <string name="update_notif_retrying_text">Connection interrupted · Resuming download (%1$d/%2$d)…</string>
+    <string name="empty_library_quickstart_title">Ready to start reading?</string>
+    <string name="empty_library_quickstart_subtitle">Mihon Sync doesn\'t pre-install manga sites. Follow 3 quick steps to add your sources:</string>
+    <string name="empty_library_step_1">1. Add a repo URL (Mihon APK or Non-APK / Aidoku)</string>
+    <string name="empty_library_step_2">2. Install your favorite sources in Browse → Install &amp; updates</string>
+    <string name="empty_library_step_3">3. Open a source, search a title, and add it to Library</string>
+    <string name="empty_library_add_repo_cta">Add source repo</string>
+    <string name="empty_library_open_browse_cta">Open Browse</string>
+    <string name="onboarding_sources_title">Add manga sources</string>
+    <string name="onboarding_sources_subtitle">Paste a Mihon APK or Non-APK/Aidoku repo URL once to install sources — or restore a backup below.</string>
+    <string name="onboarding_sources_action">Add source repo now</string>
+    <string name="extensions_empty_no_repos_title">No source repos added yet</string>
+    <string name="extensions_empty_no_repos_subtitle">Add a Mihon APK repo or Non-APK/Aidoku repo URL to browse and install manga sources.</string>
+    <string name="extension_stores_empty_title">Add your first source repo</string>
+    <string name="extension_stores_empty_subtitle">Paste a repo index URL (supports both Mihon APK index.min.json and Non-APK / Aidoku index.json — no separate APK needed).</string>
+    <string name="extension_stores_add_cta">Add repo URL</string>
+    <string name="extension_stores_input_hint">Supports Mihon APK (index.min.json) &amp; Non-APK / Aidoku (index.json)</string>
 </resources>

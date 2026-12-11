@@ -25,13 +25,17 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -47,6 +51,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import mihon.icons.materialsymbols.MaterialSymbols
+import mihon.icons.materialsymbols.rounded.Explore
 
 object ReducedMotionPolicy {
     fun isReducedMotion(animatorDurationScale: Float): Boolean = animatorDurationScale <= 0f
@@ -489,6 +495,124 @@ fun DuplicateGroupListSkeleton(
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+fun EmptyLibraryQuickStart(
+    onAddSourceRepo: () -> Unit,
+    onOpenBrowse: () -> Unit,
+    onOpenGuide: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val haptics = rememberMihonHaptics()
+    Column(
+        modifier = modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 24.dp, vertical = 20.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+    ) {
+        Surface(
+            shape = CircleShape,
+            color = MaterialTheme.colorScheme.primaryContainer,
+            modifier = Modifier.size(64.dp),
+        ) {
+            Box(contentAlignment = Alignment.Center) {
+                Icon(
+                    imageVector = MaterialSymbols.Rounded.Explore,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                    modifier = Modifier.size(30.dp),
+                )
+            }
+        }
+        Spacer(modifier = Modifier.height(16.dp))
+        Text(
+            text = androidx.compose.ui.res.stringResource(
+                mihon.i18n.fork.R.string.empty_library_quickstart_title,
+            ),
+            style = MaterialTheme.typography.titleLarge,
+            fontWeight = FontWeight.SemiBold,
+            textAlign = TextAlign.Center,
+        )
+        Spacer(modifier = Modifier.height(6.dp))
+        Text(
+            text = androidx.compose.ui.res.stringResource(
+                mihon.i18n.fork.R.string.empty_library_quickstart_subtitle,
+            ),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = TextAlign.Center,
+        )
+        Spacer(modifier = Modifier.height(16.dp))
+        Surface(
+            shape = RoundedCornerShape(16.dp),
+            color = MaterialTheme.colorScheme.surfaceContainerLow,
+            tonalElevation = 1.dp,
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Column(
+                modifier = Modifier.padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Text(
+                    text = androidx.compose.ui.res.stringResource(
+                        mihon.i18n.fork.R.string.empty_library_step_1,
+                    ),
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+                Text(
+                    text = androidx.compose.ui.res.stringResource(
+                        mihon.i18n.fork.R.string.empty_library_step_2,
+                    ),
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+                Text(
+                    text = androidx.compose.ui.res.stringResource(
+                        mihon.i18n.fork.R.string.empty_library_step_3,
+                    ),
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+            }
+        }
+        Spacer(modifier = Modifier.height(18.dp))
+        Button(
+            onClick = {
+                haptics(MihonHapticKind.ACTION_CONFIRM)
+                onAddSourceRepo()
+            },
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Text(
+                text = androidx.compose.ui.res.stringResource(
+                    mihon.i18n.fork.R.string.empty_library_add_repo_cta,
+                ),
+            )
+        }
+        Spacer(modifier = Modifier.height(8.dp))
+        FilledTonalButton(
+            onClick = {
+                haptics(MihonHapticKind.ACTION_CONFIRM)
+                onOpenBrowse()
+            },
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Text(
+                text = androidx.compose.ui.res.stringResource(
+                    mihon.i18n.fork.R.string.empty_library_open_browse_cta,
+                ),
+            )
+        }
+        Spacer(modifier = Modifier.height(4.dp))
+        TextButton(onClick = onOpenGuide) {
+            Text(
+                text = tachiyomi.presentation.core.i18n.stringResource(
+                    tachiyomi.i18n.MR.strings.getting_started_guide,
+                ),
+            )
         }
     }
 }

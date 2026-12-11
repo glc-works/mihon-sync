@@ -12,15 +12,18 @@ import eu.kanade.presentation.category.components.CategoryFloatingActionButton
 import eu.kanade.presentation.components.AppBar
 import eu.kanade.presentation.more.settings.screen.browse.ExtensionStoreScreenState
 import mihon.domain.extension.model.ExtensionStore
+import mihon.feature.common.ContextualEmptyState
 import mihon.icons.materialsymbols.MaterialSymbols
+import mihon.icons.materialsymbols.rounded.Explore
 import mihon.icons.materialsymbols.rounded.Refresh
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.components.material.Scaffold
 import tachiyomi.presentation.core.components.material.padding
 import tachiyomi.presentation.core.components.material.topSmallPaddingValues
 import tachiyomi.presentation.core.i18n.stringResource
-import tachiyomi.presentation.core.screens.EmptyScreen
 import tachiyomi.presentation.core.util.plus
+import androidx.compose.ui.res.stringResource as androidStringResource
+import mihon.i18n.fork.R as ForkR
 
 @Composable
 fun ExtensionStoresScreen(
@@ -58,8 +61,12 @@ fun ExtensionStoresScreen(
         },
     ) { paddingValues ->
         if (state.isEmpty) {
-            EmptyScreen(
-                MR.strings.extensionStoresScreen_emptyLabel,
+            ContextualEmptyState(
+                icon = MaterialSymbols.Rounded.Explore,
+                title = androidStringResource(ForkR.string.extension_stores_empty_title),
+                subtitle = androidStringResource(ForkR.string.extension_stores_empty_subtitle),
+                actionLabel = androidStringResource(ForkR.string.extension_stores_add_cta),
+                onAction = onClickCreate,
                 modifier = Modifier.padding(paddingValues),
             )
             return@Scaffold

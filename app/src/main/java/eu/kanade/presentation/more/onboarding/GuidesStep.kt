@@ -180,6 +180,44 @@ internal class GuidesStep(
                 color = MaterialTheme.colorScheme.outlineVariant,
             )
 
+            Surface(
+                shape = RoundedCornerShape(16.dp),
+                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                tonalElevation = 1.dp,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Column(
+                    modifier = Modifier.padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Text(
+                        text = androidStringResource(ForkR.string.onboarding_sources_title),
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                    Text(
+                        text = androidStringResource(ForkR.string.onboarding_sources_subtitle),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    FilledTonalButton(
+                        modifier = Modifier.fillMaxWidth(),
+                        onClick = {
+                            context.appGraph.basePreferences.shownOnboardingFlow.set(true)
+                            navigator.pop()
+                            navigator.push(mihon.core.navigation.ExtensionStoresRoute)
+                        },
+                    ) {
+                        Text(androidStringResource(ForkR.string.onboarding_sources_action))
+                    }
+                }
+            }
+
+            HorizontalDivider(
+                modifier = Modifier.padding(vertical = 4.dp),
+                color = MaterialTheme.colorScheme.outlineVariant,
+            )
+
             Text(
                 text = androidStringResource(ForkR.string.sync_migrate_mihon_summary),
                 style = MaterialTheme.typography.bodySmall,
