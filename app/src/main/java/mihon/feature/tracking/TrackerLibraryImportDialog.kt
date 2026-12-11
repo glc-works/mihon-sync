@@ -1,16 +1,19 @@
 package mihon.feature.tracking
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -19,7 +22,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.AssistChip
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
@@ -30,7 +33,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -46,6 +48,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -69,6 +72,7 @@ import mihon.core.navigation.LocalNavigator
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.rounded.Close
 import mihon.icons.materialsymbols.rounded.Search
+import mihon.icons.materialsymbols.rounded.SwapCalls
 import tachiyomi.domain.category.model.Category
 import kotlin.math.roundToInt
 import mihon.i18n.fork.R as ForkR
@@ -79,12 +83,12 @@ private enum class ImportStep {
 }
 
 /**
- * Guided 2-step "Import from Tracker" sheet:
- * 1) Pulls missing titles from AniList / MyAnimeList with status + text filters & source/category pickers
- * 2) Matches chosen titles across installed APK/non-APK sources with live streaming, source switching,
- *    1-tap manual search fallback, and 1-tap Library import + chapter progress restore + tracker bind
+ * Clean, spacious 2-step "Import from Tracker" sheet:
+ * - Step 1: Compact search pill, single status chip strip, collapsible Target Source/Category bar,
+ *   and full-height breathable manga checklist.
+ * - Step 2: Live streaming source matches with source switcher, 1-tap manual search fallback,
+ *   and 1-tap Library import + chapter progress restoration + tracker binding.
  */
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun TrackerLibraryImportDialog(
     onDismissRequest: () -> Unit,
@@ -121,10 +125,11 @@ fun TrackerLibraryImportDialog(
     var selectedRemoteIds by remember { mutableStateOf<Set<Long>>(emptySet()) }
 
     var eligibleSources by remember { mutableStateOf<List<Source>>(emptyList()) }
-    var selectedSourceId by remember { mutableStateOf<Long?>(null) } // null = All sources (top 6)
+    var selectedSourceId by remember { mutableStateOf<Long?>(null) }
 
     var visibleCategories by remember { mutableStateOf<List<Category>>(emptyList()) }
     var selectedCategoryId by remember { mutableStateOf<Long?>(null) }
+    var showTargetSettings by remember { mutableStateOf(false) }
 
     var activeJob by remember { mutableStateOf<Job?>(null) }
     var isMatching by remember { mutableStateOf(false) }
@@ -146,7 +151,6 @@ fun TrackerLibraryImportDialog(
         onDispose { cancelActiveWork() }
     }
 
-    // Load eligible online sources & active profile categories once
     LaunchedEffect(Unit) {
         eligibleSources = importService.getEligibleSources()
         val profileState = profileManager.state.value
@@ -159,11 +163,11 @@ fun TrackerLibraryImportDialog(
         }
     }
 
-    // Load remote tracker list whenever selected tracker changes
     LaunchedEffect(selectedTracker?.id) {
         val tracker = selectedTracker ?: return@LaunchedEffect
         cancelActiveWork()
         step = ImportStep.PICK_TITLES
+        showTargetSettings = false
         isLoadingRemote = true
         loadError = null
         remoteEntries = emptyList()
@@ -206,6 +210,7 @@ fun TrackerLibraryImportDialog(
         if (sourcesToSearch.isEmpty()) return
 
         cancelActiveWork()
+        showTargetSettings = false
         step = ImportStep.REVIEW_MATCHES
         matchResults = emptyList()
         importCheckedIds = emptySet()
@@ -301,32 +306,51 @@ fun TrackerLibraryImportDialog(
     ) {
         Surface(
             modifier = Modifier
-                .fillMaxWidth(0.94f)
-                .heightIn(max = 660.dp),
+                .fillMaxWidth(0.95f)
+                .fillMaxHeight(0.88f),
             shape = MaterialTheme.shapes.extraLarge,
             tonalElevation = 6.dp,
             color = MaterialTheme.colorScheme.surface,
         ) {
             Column(
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(20.dp),
+                    .fillMaxSize()
+                    .padding(horizontal = 18.dp, vertical = 16.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                // Header
+                // Clean Header with Step Indicator
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
-                    Column(modifier = Modifier.weight(1f)) {
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(2.dp),
+                    ) {
+                        Text(
+                            text = if (step == ImportStep.PICK_TITLES) {
+                                stringResource(ForkR.string.tracker_import_step_pick)
+                            } else {
+                                stringResource(ForkR.string.tracker_import_step_review)
+                            },
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.primary,
+                            fontWeight = FontWeight.SemiBold,
+                        )
                         Text(
                             text = stringResource(ForkR.string.tracker_import_title),
                             style = MaterialTheme.typography.titleLarge,
                             fontWeight = FontWeight.SemiBold,
                         )
                         val tracker = selectedTracker
-                        if (tracker != null && !isLoadingRemote && loadError == null && remoteEntries.isNotEmpty()) {
+                        if (
+                            step == ImportStep.PICK_TITLES &&
+                            tracker != null &&
+                            !isLoadingRemote &&
+                            loadError == null &&
+                            remoteEntries.isNotEmpty()
+                        ) {
                             Text(
                                 text = stringResource(
                                     ForkR.string.tracker_import_missing_count,
@@ -334,7 +358,7 @@ fun TrackerLibraryImportDialog(
                                     tracker.name,
                                 ),
                                 style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.primary,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
                     }
@@ -352,77 +376,115 @@ fun TrackerLibraryImportDialog(
                 }
 
                 if (importableTrackers.isEmpty()) {
-                    Text(
-                        text = stringResource(ForkR.string.tracker_import_no_supported_tracker),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                } else if (step == ImportStep.PICK_TITLES) {
-                    // Tracker selector chips
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .weight(1f),
+                        contentAlignment = Alignment.Center,
                     ) {
-                        importableTrackers.forEach { tracker ->
-                            FilterChip(
-                                selected = selectedTracker?.id == tracker.id,
-                                enabled = !isLoadingRemote,
-                                onClick = { selectedTracker = tracker },
-                                label = { Text(tracker.name) },
-                            )
+                        Text(
+                            text = stringResource(ForkR.string.tracker_import_no_supported_tracker),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                } else if (step == ImportStep.PICK_TITLES) {
+                    // Only show tracker switcher when 2+ importable trackers are logged in
+                    if (importableTrackers.size > 1) {
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            items(importableTrackers, key = { it.id }) { tracker ->
+                                FilterChip(
+                                    selected = selectedTracker?.id == tracker.id,
+                                    enabled = !isLoadingRemote,
+                                    onClick = { selectedTracker = tracker },
+                                    label = { Text(tracker.name) },
+                                )
+                            }
                         }
                     }
 
                     when {
                         isLoadingRemote -> {
-                            Row(
+                            Box(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(vertical = 24.dp),
-                                horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally),
-                                verticalAlignment = Alignment.CenterVertically,
+                                    .weight(1f),
+                                contentAlignment = Alignment.Center,
                             ) {
-                                CircularProgressIndicator(modifier = Modifier.size(22.dp), strokeWidth = 2.dp)
-                                Text(
-                                    text = stringResource(
-                                        ForkR.string.tracker_import_loading_list,
-                                        selectedTracker?.name.orEmpty(),
-                                    ),
-                                    style = MaterialTheme.typography.bodyMedium,
-                                )
+                                Column(
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                                ) {
+                                    CircularProgressIndicator(modifier = Modifier.size(28.dp), strokeWidth = 2.5.dp)
+                                    Text(
+                                        text = stringResource(
+                                            ForkR.string.tracker_import_loading_list,
+                                            selectedTracker?.name.orEmpty(),
+                                        ),
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
                             }
                         }
                         loadError != null -> {
-                            Text(
-                                text = stringResource(
-                                    ForkR.string.tracker_import_load_error,
-                                    selectedTracker?.name.orEmpty(),
-                                    loadError.orEmpty(),
-                                ),
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.error,
-                            )
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .weight(1f),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Text(
+                                    text = stringResource(
+                                        ForkR.string.tracker_import_load_error,
+                                        selectedTracker?.name.orEmpty(),
+                                        loadError.orEmpty(),
+                                    ),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.error,
+                                )
+                            }
                         }
                         eligibleSources.isEmpty() -> {
-                            Text(
-                                text = stringResource(ForkR.string.tracker_import_no_sources),
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .weight(1f),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Text(
+                                    text = stringResource(ForkR.string.tracker_import_no_sources),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
                         }
                         remoteEntries.isEmpty() -> {
-                            Text(
-                                text = stringResource(
-                                    ForkR.string.tracker_import_all_present,
-                                    selectedTracker?.name.orEmpty(),
-                                ),
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.padding(vertical = 12.dp),
-                            )
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .weight(1f),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Text(
+                                    text = stringResource(
+                                        ForkR.string.tracker_import_all_present,
+                                        selectedTracker?.name.orEmpty(),
+                                    ),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
                         }
                         else -> {
-                            // Status filter chips
+                            // Compact Search Pill
+                            CompactSearchField(
+                                query = searchQuery,
+                                onQueryChange = { searchQuery = it },
+                                placeholder = stringResource(ForkR.string.tracker_import_filter_placeholder),
+                            )
+
+                            // Single clean row of Status Filter Chips
                             LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                 items(TrackerImportStatus.entries, key = { it.name }) { status ->
                                     val count = remoteEntries.count { it.status == status }
@@ -442,112 +504,200 @@ fun TrackerLibraryImportDialog(
                                 }
                             }
 
-                            // Target source picker strip
-                            LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                item(key = "src_all") {
-                                    FilterChip(
-                                        selected = selectedSourceId == null,
-                                        onClick = { selectedSourceId = null },
-                                        label = { Text(stringResource(ForkR.string.tracker_import_source_all)) },
-                                    )
-                                }
-                                items(eligibleSources.take(12), key = { it.id }) { source ->
-                                    FilterChip(
-                                        selected = selectedSourceId == source.id,
-                                        onClick = { selectedSourceId = source.id },
-                                        label = { Text(source.name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                                    )
-                                }
-                            }
+                            // Collapsible 1-line Target Source & Category Bar (zero clutter by default)
+                            val allSourcesLabel = stringResource(ForkR.string.tracker_import_source_all)
+                            val defaultCategoryLabel = stringResource(ForkR.string.tracker_import_category_default)
+                            val sourceSummary = selectedSourceId?.let { id ->
+                                eligibleSources.firstOrNull { it.id == id }?.name
+                            } ?: allSourcesLabel
+                            val categorySummary = selectedCategoryId?.let { id ->
+                                visibleCategories.firstOrNull { it.id == id }?.name
+                            } ?: defaultCategoryLabel
 
-                            // Optional destination category picker
-                            if (visibleCategories.isNotEmpty()) {
-                                LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    if (profileManager.activeProfile.isDefault) {
-                                        item(key = "cat_default") {
-                                            FilterChip(
-                                                selected = selectedCategoryId == null,
-                                                onClick = { selectedCategoryId = null },
-                                                label = {
-                                                    Text(stringResource(ForkR.string.tracker_import_category_default))
+                            Surface(
+                                shape = MaterialTheme.shapes.medium,
+                                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                    ) {
+                                        Text(
+                                            text = stringResource(
+                                                ForkR.string.tracker_import_target_summary,
+                                                sourceSummary,
+                                                categorySummary,
+                                            ),
+                                            style = MaterialTheme.typography.labelMedium,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.weight(1f),
+                                        )
+                                        TextButton(
+                                            onClick = { showTargetSettings = !showTargetSettings },
+                                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+                                            modifier = Modifier.heightIn(min = 32.dp),
+                                        ) {
+                                            Text(
+                                                text = if (showTargetSettings) {
+                                                    stringResource(ForkR.string.tracker_import_hide_target)
+                                                } else {
+                                                    stringResource(ForkR.string.tracker_import_change_target)
                                                 },
+                                                style = MaterialTheme.typography.labelMedium,
                                             )
                                         }
                                     }
-                                    items(visibleCategories, key = { it.id }) { cat ->
-                                        FilterChip(
-                                            selected = selectedCategoryId == cat.id,
-                                            onClick = { selectedCategoryId = cat.id },
-                                            label = { Text(cat.name) },
-                                        )
+
+                                    AnimatedVisibility(visible = showTargetSettings) {
+                                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                            Text(
+                                                text = stringResource(ForkR.string.tracker_import_target_source_label),
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = MaterialTheme.colorScheme.primary,
+                                            )
+                                            LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                                item(key = "src_all") {
+                                                    FilterChip(
+                                                        selected = selectedSourceId == null,
+                                                        onClick = { selectedSourceId = null },
+                                                        label = { Text(allSourcesLabel) },
+                                                    )
+                                                }
+                                                items(eligibleSources.take(15), key = { it.id }) { source ->
+                                                    FilterChip(
+                                                        selected = selectedSourceId == source.id,
+                                                        onClick = { selectedSourceId = source.id },
+                                                        label = {
+                                                            Text(
+                                                                source.name,
+                                                                maxLines = 1,
+                                                                overflow = TextOverflow.Ellipsis,
+                                                            )
+                                                        },
+                                                    )
+                                                }
+                                            }
+
+                                            if (visibleCategories.isNotEmpty()) {
+                                                Text(
+                                                    text = stringResource(
+                                                        ForkR.string.tracker_import_target_category_label,
+                                                    ),
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = MaterialTheme.colorScheme.primary,
+                                                )
+                                                LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                                    if (profileManager.activeProfile.isDefault) {
+                                                        item(key = "cat_default") {
+                                                            FilterChip(
+                                                                selected = selectedCategoryId == null,
+                                                                onClick = { selectedCategoryId = null },
+                                                                label = { Text(defaultCategoryLabel) },
+                                                            )
+                                                        }
+                                                    }
+                                                    items(visibleCategories, key = { it.id }) { cat ->
+                                                        FilterChip(
+                                                            selected = selectedCategoryId == cat.id,
+                                                            onClick = { selectedCategoryId = cat.id },
+                                                            label = { Text(cat.name) },
+                                                        )
+                                                    }
+                                                }
+                                            }
+                                        }
                                     }
                                 }
                             }
 
-                            // Quick search + pick batch row
+                            // Selection summary strip
+                            val selectedVisibleCount = filteredEntries.count { it.remoteId in selectedRemoteIds }
+                            val batchSize = filteredEntries.size.coerceAtMost(
+                                TrackerLibraryImportService.MAX_BATCH_MATCH_ITEMS,
+                            )
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
                             ) {
-                                OutlinedTextField(
-                                    value = searchQuery,
-                                    onValueChange = { searchQuery = it },
-                                    placeholder = {
-                                        Text(
-                                            text = stringResource(ForkR.string.tracker_import_filter_placeholder),
-                                            maxLines = 1,
-                                        )
-                                    },
-                                    singleLine = true,
-                                    modifier = Modifier.weight(1f),
-                                )
-                                val batchSize = filteredEntries.size.coerceAtMost(
-                                    TrackerLibraryImportService.MAX_BATCH_MATCH_ITEMS,
+                                Text(
+                                    text = stringResource(
+                                        ForkR.string.tracker_import_selected_count,
+                                        selectedVisibleCount,
+                                    ),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.primary,
+                                    fontWeight = FontWeight.Medium,
                                 )
                                 if (batchSize > 0) {
-                                    AssistChip(
+                                    TextButton(
                                         onClick = {
-                                            selectedRemoteIds = if (selectedRemoteIds.isEmpty()) {
+                                            selectedRemoteIds = if (selectedVisibleCount == 0) {
                                                 filteredEntries.take(batchSize).map { it.remoteId }.toSet()
                                             } else {
                                                 emptySet()
                                             }
                                         },
-                                        label = {
-                                            Text(
-                                                if (selectedRemoteIds.isEmpty()) {
-                                                    stringResource(ForkR.string.tracker_import_select_batch, batchSize)
-                                                } else {
-                                                    stringResource(ForkR.string.tracker_bulk_autotrack_select_none)
-                                                },
-                                            )
-                                        },
-                                    )
+                                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+                                        modifier = Modifier.heightIn(min = 32.dp),
+                                    ) {
+                                        Text(
+                                            text = if (selectedVisibleCount == 0) {
+                                                stringResource(ForkR.string.tracker_import_select_batch, batchSize)
+                                            } else {
+                                                stringResource(ForkR.string.tracker_bulk_autotrack_select_none)
+                                            },
+                                            style = MaterialTheme.typography.labelMedium,
+                                        )
+                                    }
                                 }
                             }
 
-                            // Selectable remote entries list
-                            LazyColumn(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .weight(1f, fill = false)
-                                    .heightIn(max = 260.dp),
-                                verticalArrangement = Arrangement.spacedBy(6.dp),
-                            ) {
-                                items(filteredEntries, key = { it.remoteId }) { entry ->
-                                    val checked = entry.remoteId in selectedRemoteIds
-                                    RemoteEntryPickRow(
-                                        entry = entry,
-                                        checked = checked,
-                                        onToggle = { next ->
-                                            selectedRemoteIds = if (next) {
-                                                selectedRemoteIds + entry.remoteId
-                                            } else {
-                                                selectedRemoteIds - entry.remoteId
-                                            }
-                                        },
+                            // Full-height breathable list
+                            if (filteredEntries.isEmpty()) {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .weight(1f),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Text(
+                                        text = stringResource(ForkR.string.tracker_import_not_found),
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     )
+                                }
+                            } else {
+                                LazyColumn(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .weight(1f),
+                                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    items(filteredEntries, key = { it.remoteId }) { entry ->
+                                        val checked = entry.remoteId in selectedRemoteIds
+                                        RemoteEntryPickRow(
+                                            entry = entry,
+                                            checked = checked,
+                                            onToggle = { next ->
+                                                selectedRemoteIds = if (next) {
+                                                    selectedRemoteIds + entry.remoteId
+                                                } else {
+                                                    selectedRemoteIds - entry.remoteId
+                                                }
+                                            },
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -619,8 +769,7 @@ fun TrackerLibraryImportDialog(
                     LazyColumn(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .weight(1f, fill = false)
-                            .heightIn(max = 360.dp),
+                            .weight(1f),
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         items(matchResults, key = { it.entry.remoteId }) { item ->
@@ -665,7 +814,7 @@ fun TrackerLibraryImportDialog(
 
                 HorizontalDivider()
 
-                // Bottom CTA bar
+                // Sticky Bottom CTA Bar
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
@@ -673,10 +822,12 @@ fun TrackerLibraryImportDialog(
                 ) {
                     val tracker = selectedTracker
                     if (step == ImportStep.PICK_TITLES) {
-                        OutlinedButton(onClick = {
-                            cancelActiveWork()
-                            onDismissRequest()
-                        }) {
+                        OutlinedButton(
+                            onClick = {
+                                cancelActiveWork()
+                                onDismissRequest()
+                            },
+                        ) {
                             Text(stringResource(ForkR.string.tracker_bulk_autotrack_close))
                         }
                         if (tracker != null && filteredEntries.isNotEmpty() && eligibleSources.isNotEmpty()) {
@@ -687,12 +838,14 @@ fun TrackerLibraryImportDialog(
                                 modifier = Modifier.weight(1f),
                             ) {
                                 Text(
-                                    stringResource(
+                                    text = stringResource(
                                         ForkR.string.tracker_import_find_sources_action,
                                         selectedVisibleCount.coerceAtMost(
                                             TrackerLibraryImportService.MAX_BATCH_MATCH_ITEMS,
                                         ),
                                     ),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
                                 )
                             }
                         }
@@ -715,11 +868,79 @@ fun TrackerLibraryImportDialog(
                                 enabled = importableCount > 0,
                                 modifier = Modifier.weight(1f),
                             ) {
-                                Text(stringResource(ForkR.string.tracker_import_action_import, importableCount))
+                                Text(
+                                    text = stringResource(ForkR.string.tracker_import_action_import, importableCount),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
                             }
                         }
                     }
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun CompactSearchField(
+    query: String,
+    onQueryChange: (String) -> Unit,
+    placeholder: String,
+) {
+    Surface(
+        shape = RoundedCornerShape(50),
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(42.dp),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Icon(
+                imageVector = MaterialSymbols.Rounded.Search,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(18.dp),
+            )
+            Box(
+                modifier = Modifier.weight(1f),
+                contentAlignment = Alignment.CenterStart,
+            ) {
+                if (query.isEmpty()) {
+                    Text(
+                        text = placeholder,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                BasicTextField(
+                    value = query,
+                    onValueChange = onQueryChange,
+                    singleLine = true,
+                    textStyle = MaterialTheme.typography.bodyMedium.copy(
+                        color = MaterialTheme.colorScheme.onSurface,
+                    ),
+                    cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+            if (query.isNotEmpty()) {
+                Icon(
+                    imageVector = MaterialSymbols.Rounded.Close,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier
+                        .size(18.dp)
+                        .clickable { onQueryChange("") },
+                )
             }
         }
     }
@@ -734,7 +955,7 @@ private fun RemoteEntryPickRow(
     Surface(
         shape = MaterialTheme.shapes.medium,
         color = if (checked) {
-            MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.25f)
+            MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.28f)
         } else {
             MaterialTheme.colorScheme.surfaceContainerLow
         },
@@ -746,13 +967,13 @@ private fun RemoteEntryPickRow(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 10.dp, vertical = 6.dp),
+                .padding(horizontal = 10.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             Box(
                 modifier = Modifier
-                    .width(34.dp)
+                    .width(40.dp)
                     .aspectRatio(2f / 3f)
                     .clip(MaterialTheme.shapes.small)
                     .background(MaterialTheme.colorScheme.surfaceVariant),
@@ -764,29 +985,46 @@ private fun RemoteEntryPickRow(
                     modifier = Modifier.matchParentSize(),
                 )
             }
-            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
                 Text(
                     text = entry.title,
                     style = MaterialTheme.typography.bodyMedium,
                     fontWeight = FontWeight.Medium,
-                    maxLines = 1,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
-                val chLabel = if (entry.lastChapterRead > 0.0) {
-                    val formatted = if (entry.lastChapterRead % 1.0 == 0.0) {
-                        entry.lastChapterRead.toInt().toString()
-                    } else {
-                        entry.lastChapterRead.toString()
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Surface(
+                        shape = RoundedCornerShape(50),
+                        color = MaterialTheme.colorScheme.surfaceContainerHighest,
+                    ) {
+                        Text(
+                            text = statusLabel(entry.status),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                        )
                     }
-                    " · " + stringResource(ForkR.string.tracker_import_progress_badge, formatted)
-                } else {
-                    ""
+                    if (entry.lastChapterRead > 0.0) {
+                        val formatted = if (entry.lastChapterRead % 1.0 == 0.0) {
+                            entry.lastChapterRead.toInt().toString()
+                        } else {
+                            entry.lastChapterRead.toString()
+                        }
+                        Text(
+                            text = stringResource(ForkR.string.tracker_import_progress_badge, formatted),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.primary,
+                            fontWeight = FontWeight.Medium,
+                        )
+                    }
                 }
-                Text(
-                    text = statusLabel(entry.status) + chLabel,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
             }
             Checkbox(checked = checked, onCheckedChange = onToggle)
         }
@@ -830,7 +1068,7 @@ private fun ImportMatchReviewRow(
         ) {
             Box(
                 modifier = Modifier
-                    .width(38.dp)
+                    .width(42.dp)
                     .aspectRatio(2f / 3f)
                     .clip(MaterialTheme.shapes.small)
                     .background(MaterialTheme.colorScheme.surfaceVariant),
@@ -843,12 +1081,15 @@ private fun ImportMatchReviewRow(
                 )
             }
 
-            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
                 Text(
                     text = item.entry.title,
                     style = MaterialTheme.typography.bodyMedium,
                     fontWeight = FontWeight.Medium,
-                    maxLines = 1,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
                 if (candidate != null) {
@@ -860,12 +1101,15 @@ private fun ImportMatchReviewRow(
                         Surface(
                             shape = RoundedCornerShape(50),
                             color = MaterialTheme.colorScheme.secondaryContainer,
+                            modifier = Modifier.weight(1f, fill = false),
                         ) {
                             Text(
                                 text = "${candidate.sourceName} · $pct%",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSecondaryContainer,
-                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
                             )
                         }
                         if (item.entry.lastChapterRead > 0.0) {
@@ -878,15 +1122,27 @@ private fun ImportMatchReviewRow(
                                 text = stringResource(ForkR.string.tracker_import_progress_badge, chStr),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.primary,
+                                fontWeight = FontWeight.Medium,
                             )
                         }
                     }
                     if (item.candidates.size > 1) {
-                        Text(
-                            text = stringResource(ForkR.string.tracker_import_switch_source, item.candidates.size),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            Icon(
+                                imageVector = MaterialSymbols.Rounded.SwapCalls,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(14.dp),
+                            )
+                            Text(
+                                text = stringResource(ForkR.string.tracker_import_switch_source, item.candidates.size),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.primary,
+                            )
+                        }
                     }
                 } else {
                     Text(
@@ -904,7 +1160,7 @@ private fun ImportMatchReviewRow(
                     onCheckedChange = onToggle,
                 )
             } else {
-                TextButton(onClick = onManualSearch, enabled = enabled) {
+                OutlinedButton(onClick = onManualSearch, enabled = enabled) {
                     Icon(
                         imageVector = MaterialSymbols.Rounded.Search,
                         contentDescription = null,
