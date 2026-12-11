@@ -86,6 +86,9 @@ fun ReaderAppBars(
     cropEnabled: Boolean,
     onClickCropBorder: () -> Unit,
     onClickSettings: () -> Unit,
+    onClickChapters: (() -> Unit)? = null,
+    onClickQuickDisplay: (() -> Unit)? = null,
+    hasActiveDisplayTweaks: Boolean = false,
 ) {
     val backgroundColor = MaterialTheme.colorScheme
         .surfaceColorAtElevation(3.dp)
@@ -221,6 +224,9 @@ fun ReaderAppBars(
                     cropEnabled = cropEnabled,
                     onClickCropBorder = onClickCropBorder,
                     onClickSettings = onClickSettings,
+                    onClickChapters = onClickChapters,
+                    onClickQuickDisplay = onClickQuickDisplay,
+                    hasActiveDisplayTweaks = hasActiveDisplayTweaks,
                 )
             }
         }

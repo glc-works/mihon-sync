@@ -4,6 +4,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LocalContentColor
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -14,9 +16,13 @@ import mihon.icons.custommaterialsymbols.CustomMaterialSymbols
 import mihon.icons.custommaterialsymbols.rounded.CropOff
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.rounded.Crop
+import mihon.icons.materialsymbols.rounded.FormatListNumbered
+import mihon.icons.materialsymbols.rounded.Palette
 import mihon.icons.materialsymbols.rounded.Settings
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.i18n.stringResource
+import androidx.compose.ui.res.stringResource as androidStringResource
+import mihon.i18n.fork.R as ForkR
 
 @Composable
 fun ReaderBottomBar(
@@ -28,6 +34,9 @@ fun ReaderBottomBar(
     onClickCropBorder: () -> Unit,
     onClickSettings: () -> Unit,
     modifier: Modifier = Modifier,
+    onClickChapters: (() -> Unit)? = null,
+    onClickQuickDisplay: (() -> Unit)? = null,
+    hasActiveDisplayTweaks: Boolean = false,
 ) {
     Row(
         modifier = modifier
@@ -35,6 +44,15 @@ fun ReaderBottomBar(
         horizontalArrangement = Arrangement.SpaceEvenly,
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        if (onClickChapters != null) {
+            IconButton(onClick = onClickChapters) {
+                Icon(
+                    imageVector = MaterialSymbols.Rounded.FormatListNumbered,
+                    contentDescription = androidStringResource(ForkR.string.reader_chapter_drawer_title),
+                )
+            }
+        }
+
         IconButton(onClick = onClickReadingMode) {
             Icon(
                 imageVector = readingMode.icon,
@@ -54,6 +72,16 @@ fun ReaderBottomBar(
                 imageVector = if (cropEnabled) MaterialSymbols.Rounded.Crop else CustomMaterialSymbols.Rounded.CropOff,
                 contentDescription = stringResource(MR.strings.pref_crop_borders),
             )
+        }
+
+        if (onClickQuickDisplay != null) {
+            IconButton(onClick = onClickQuickDisplay) {
+                Icon(
+                    imageVector = MaterialSymbols.Rounded.Palette,
+                    contentDescription = androidStringResource(ForkR.string.reader_quick_display_title),
+                    tint = if (hasActiveDisplayTweaks) MaterialTheme.colorScheme.primary else LocalContentColor.current,
+                )
+            }
         }
 
         IconButton(onClick = onClickSettings) {

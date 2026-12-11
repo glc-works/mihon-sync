@@ -467,9 +467,13 @@ class ReaderViewModel(
                 it.viewerChapters?.unref()
 
                 chapterToDownload = toDownload
+                val orderedDrawerChapters = chapterList.map { rc -> rc.chapter }.let { list ->
+                    if (manga?.sortDescending() == true) list.reversed() else list
+                }
                 it.copy(
                     viewerChapters = newChapters,
                     bookmarked = newChapters.currChapter.chapter.bookmark,
+                    drawerChapters = orderedDrawerChapters,
                 )
             }
         }
@@ -837,6 +841,19 @@ class ReaderViewModel(
     }
 
     /**
+     * Jumps directly to any chapter in the active manga's [chapterList] from the in-reader chapter drawer.
+     */
+    suspend fun loadChapterById(targetChapterId: Long): Boolean {
+        if (!::chapterList.isInitialized) return false
+        val target = chapterList.firstOrNull { it.chapter.id == targetChapterId } ?: return false
+        if (target.chapter.id == state.value.currentChapter?.chapter?.id) return false
+        updateHistory()
+        restartReadTimer()
+        loadAdjacent(target)
+        return true
+    }
+
+    /**
      * Returns the currently active chapter.
      */
     private fun getCurrentChapter(): ReaderChapter? {
@@ -996,6 +1013,14 @@ class ReaderViewModel(
 
     fun openSettingsDialog() {
         mutableState.update { it.copy(dialog = Dialog.Settings) }
+    }
+
+    fun openChapterDrawerDialog() {
+        mutableState.update { it.copy(dialog = Dialog.ChapterDrawer) }
+    }
+
+    fun openQuickDisplayDialog() {
+        mutableState.update { it.copy(dialog = Dialog.QuickDisplay) }
     }
 
     fun closeDialog() {
@@ -1160,6 +1185,7 @@ class ReaderViewModel(
         val source: Source? = null,
         val initError: Throwable? = null,
         val viewerChapters: ViewerChapters? = null,
+        val drawerChapters: List<Chapter> = emptyList(),
         val bookmarked: Boolean = false,
         val isLoadingAdjacentChapter: Boolean = false,
         val currentPage: Int = -1,
@@ -1177,6 +1203,8 @@ class ReaderViewModel(
         data object Settings : Dialog
         data object ReadingModeSelect : Dialog
         data object OrientationModeSelect : Dialog
+        data object ChapterDrawer : Dialog
+        data object QuickDisplay : Dialog
         data class PageActions(val page: ReaderPage) : Dialog
     }
 

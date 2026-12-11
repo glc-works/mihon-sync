@@ -37,6 +37,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -135,6 +136,7 @@ fun MangaScreen(
     onChapterSelected: (ChapterList.Item, Boolean, Boolean) -> Unit,
     onAllChapterSelected: (Boolean) -> Unit,
     onInvertSelection: () -> Unit,
+    onSelectQuickScanlator: (String?) -> Unit = {},
 ) {
     val context = LocalContext.current
     val onCopyTagToClipboard: (tag: String) -> Unit = {
@@ -216,6 +218,7 @@ fun MangaScreen(
                 onChapterSelected = onChapterSelected,
                 onAllChapterSelected = onAllChapterSelected,
                 onInvertSelection = onInvertSelection,
+                onSelectQuickScanlator = onSelectQuickScanlator,
             )
         } else {
             MangaScreenLargeImpl(
@@ -254,6 +257,7 @@ fun MangaScreen(
                 onChapterSelected = onChapterSelected,
                 onAllChapterSelected = onAllChapterSelected,
                 onInvertSelection = onInvertSelection,
+                onSelectQuickScanlator = onSelectQuickScanlator,
             )
         }
     }
@@ -309,6 +313,7 @@ private fun MangaScreenSmallImpl(
     onChapterSelected: (ChapterList.Item, Boolean, Boolean) -> Unit,
     onAllChapterSelected: (Boolean) -> Unit,
     onInvertSelection: () -> Unit,
+    onSelectQuickScanlator: (String?) -> Unit = {},
 ) {
     val chapterListState = rememberLazyListState()
 
@@ -319,9 +324,30 @@ private fun MangaScreenSmallImpl(
             third = state.isAnySelected,
         )
     }
+    var chapterSearchExpanded by rememberSaveable { mutableStateOf(false) }
+    var chapterSearchQuery by rememberSaveable { mutableStateOf("") }
+    val readingProgress = remember(state.chapters) {
+        mihon.feature.manga.MangaChapterInsights.computeReadingProgress(state.chapters.map { it.chapter })
+    }
+    val displayedListItems = remember(listItem, chapterSearchQuery) {
+        mihon.feature.manga.MangaChapterInsights.filterChapterList(listItem, chapterSearchQuery)
+    }
+    val sortedScanlators = remember(state.availableScanlators) {
+        state.availableScanlators.filter { it.isNotBlank() }.sorted()
+    }
+    val activeSingleScanlator = remember(state.availableScanlators, state.excludedScanlators) {
+        mihon.feature.manga.MangaChapterInsights.activeSingleScanlator(
+            state.availableScanlators,
+            state.excludedScanlators,
+        )
+    }
 
     BackHandler(enabled = isAnySelected) {
         onAllChapterSelected(false)
+    }
+    BackHandler(enabled = !isAnySelected && chapterSearchExpanded) {
+        chapterSearchQuery = ""
+        chapterSearchExpanded = false
     }
 
     Scaffold(
@@ -483,12 +509,27 @@ private fun MangaScreenSmallImpl(
                             chapterCount = chapters.size,
                             missingChapterCount = state.missingChapterCount,
                             onClick = onFilterClicked,
+                            readingProgress = readingProgress,
+                            searchQuery = chapterSearchQuery,
+                            onSearchQueryChange = { chapterSearchQuery = it },
+                            isSearchExpanded = chapterSearchExpanded,
+                            onToggleSearch = {
+                                if (chapterSearchExpanded) {
+                                    chapterSearchQuery = ""
+                                }
+                                chapterSearchExpanded = !chapterSearchExpanded
+                            },
+                            matchedCount = displayedListItems.count { it is ChapterList.Item },
+                            availableScanlators = sortedScanlators,
+                            activeSingleScanlator = activeSingleScanlator,
+                            isScanlatorFilterActive = state.scanlatorFilterActive,
+                            onSelectScanlator = onSelectQuickScanlator,
                         )
                     }
 
                     sharedChapterItems(
                         manga = state.manga,
-                        chapters = listItem,
+                        chapters = displayedListItems,
                         isAnyChapterSelected = state.selectedChapters.isNotEmpty(),
                         chapterSwipeStartAction = chapterSwipeStartAction,
                         chapterSwipeEndAction = chapterSwipeEndAction,
@@ -583,6 +624,7 @@ fun MangaScreenLargeImpl(
     onChapterSelected: (ChapterList.Item, Boolean, Boolean) -> Unit,
     onAllChapterSelected: (Boolean) -> Unit,
     onInvertSelection: () -> Unit,
+    onSelectQuickScanlator: (String?) -> Unit = {},
 ) {
     val layoutDirection = LocalLayoutDirection.current
     val density = LocalDensity.current
@@ -594,6 +636,23 @@ fun MangaScreenLargeImpl(
             third = state.isAnySelected,
         )
     }
+    var chapterSearchExpanded by rememberSaveable { mutableStateOf(false) }
+    var chapterSearchQuery by rememberSaveable { mutableStateOf("") }
+    val readingProgress = remember(state.chapters) {
+        mihon.feature.manga.MangaChapterInsights.computeReadingProgress(state.chapters.map { it.chapter })
+    }
+    val displayedListItems = remember(listItem, chapterSearchQuery) {
+        mihon.feature.manga.MangaChapterInsights.filterChapterList(listItem, chapterSearchQuery)
+    }
+    val sortedScanlators = remember(state.availableScanlators) {
+        state.availableScanlators.filter { it.isNotBlank() }.sorted()
+    }
+    val activeSingleScanlator = remember(state.availableScanlators, state.excludedScanlators) {
+        mihon.feature.manga.MangaChapterInsights.activeSingleScanlator(
+            state.availableScanlators,
+            state.excludedScanlators,
+        )
+    }
 
     val insetPadding = WindowInsets.systemBars.only(WindowInsetsSides.Horizontal).asPaddingValues()
     var topBarHeight by remember { mutableIntStateOf(0) }
@@ -602,6 +661,10 @@ fun MangaScreenLargeImpl(
 
     BackHandler(enabled = isAnySelected) {
         onAllChapterSelected(false)
+    }
+    BackHandler(enabled = !isAnySelected && chapterSearchExpanded) {
+        chapterSearchQuery = ""
+        chapterSearchExpanded = false
     }
 
     Scaffold(
@@ -750,12 +813,27 @@ fun MangaScreenLargeImpl(
                                     chapterCount = chapters.size,
                                     missingChapterCount = state.missingChapterCount,
                                     onClick = onFilterButtonClicked,
+                                    readingProgress = readingProgress,
+                                    searchQuery = chapterSearchQuery,
+                                    onSearchQueryChange = { chapterSearchQuery = it },
+                                    isSearchExpanded = chapterSearchExpanded,
+                                    onToggleSearch = {
+                                        if (chapterSearchExpanded) {
+                                            chapterSearchQuery = ""
+                                        }
+                                        chapterSearchExpanded = !chapterSearchExpanded
+                                    },
+                                    matchedCount = displayedListItems.count { it is ChapterList.Item },
+                                    availableScanlators = sortedScanlators,
+                                    activeSingleScanlator = activeSingleScanlator,
+                                    isScanlatorFilterActive = state.scanlatorFilterActive,
+                                    onSelectScanlator = onSelectQuickScanlator,
                                 )
                             }
 
                             sharedChapterItems(
                                 manga = state.manga,
-                                chapters = listItem,
+                                chapters = displayedListItems,
                                 isAnyChapterSelected = state.selectedChapters.isNotEmpty(),
                                 chapterSwipeStartAction = chapterSwipeStartAction,
                                 chapterSwipeEndAction = chapterSwipeEndAction,
