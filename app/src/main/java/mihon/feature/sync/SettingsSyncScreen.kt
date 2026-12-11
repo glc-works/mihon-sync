@@ -9,8 +9,6 @@ import android.provider.Settings
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.browser.customtabs.CustomTabsClient
-import androidx.browser.customtabs.CustomTabsIntent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -88,7 +86,6 @@ import mihon.icons.materialsymbols.rounded.Storage
 import mihon.icons.materialsymbols.rounded.Sync
 import mihon.icons.materialsymbols.roundedfilled.CheckCircle
 import mihon.icons.materialsymbols.roundedfilled.Warning
-import mihon.sync.auth.GlcPairingResult
 import mihon.sync.config.SyncPreferences
 import mihon.sync.model.SyncBackendType
 import tachiyomi.presentation.core.components.material.Scaffold
@@ -110,7 +107,6 @@ data object SettingsSyncScreen : NavKey {
         val preferences = remember { context.appGraph.syncPreferences }
 
         val status by coordinator.status.collectAsState()
-        val pendingMailboxes by coordinator.pendingMailboxSelection.collectAsState()
         val autoSync by preferences.autoSyncEnabled.collectAsState()
         val autoSyncTrackers by preferences.autoSyncTrackersAfterCloudSync.collectAsState()
         val deviceName by preferences.deviceName.collectAsState()
@@ -121,6 +117,7 @@ data object SettingsSyncScreen : NavKey {
         var showS3Dialog by remember { mutableStateOf(false) }
         var showDeviceNameDialog by remember { mutableStateOf(false) }
         var showReseedDialog by remember { mutableStateOf(false) }
+        var automationExpanded by remember { mutableStateOf(false) }
         var advancedExpanded by remember { mutableStateOf(false) }
 
         val chooseMihonBackup = rememberLauncherForActivityResult(
@@ -137,15 +134,7 @@ data object SettingsSyncScreen : NavKey {
         }
 
         fun startGlcSignIn() {
-            coordinator.beginGlcOidcSignIn()
-                .onSuccess { authUrl -> openAuthUrl(context, authUrl) }
-                .onFailure {
-                    Toast.makeText(
-                        context,
-                        ForkR.string.sync_error_client_id_missing,
-                        Toast.LENGTH_LONG,
-                    ).show()
-                }
+            GlcSyncAuthLauncher.startSignIn(context, coordinator)
         }
 
         val topBarState = rememberTopAppBarState()
@@ -499,6 +488,16 @@ data object SettingsSyncScreen : NavKey {
                 }
 
                 item(key = "sync_settings_card") {
+                    val autoPullAhead by preferences.autoPullAheadTrackers.collectAsState()
+                    val syncPortableRepos by preferences.syncPortableRepos.collectAsState()
+                    val communityCatalog by preferences.communityCatalogEnabled.collectAsState()
+                    val enabledAutomationCount = listOf(
+                        autoSyncTrackers,
+                        autoPullAhead,
+                        syncPortableRepos,
+                        communityCatalog,
+                    ).count { it }
+
                     SyncSectionCard(title = stringResource(ForkR.string.sync_section_settings)) {
                         Row(
                             modifier = Modifier
@@ -541,161 +540,6 @@ data object SettingsSyncScreen : NavKey {
                             )
                         }
                         HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable {
-                                    preferences.autoSyncTrackersAfterCloudSync.set(!autoSyncTrackers)
-                                }
-                                .padding(horizontal = 16.dp, vertical = 12.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(14.dp),
-                        ) {
-                            Icon(
-                                imageVector = MaterialSymbols.RoundedFilled.CheckCircle,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(22.dp),
-                            )
-                            Column(
-                                modifier = Modifier.weight(1f),
-                                verticalArrangement = Arrangement.spacedBy(2.dp),
-                            ) {
-                                Text(
-                                    text = stringResource(ForkR.string.sync_auto_trackers_title),
-                                    style = MaterialTheme.typography.bodyLarge,
-                                )
-                                Text(
-                                    text = stringResource(ForkR.string.sync_auto_trackers_summary),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                            }
-                            Switch(
-                                checked = autoSyncTrackers,
-                                onCheckedChange = { enabled ->
-                                    preferences.autoSyncTrackersAfterCloudSync.set(enabled)
-                                },
-                            )
-                        }
-                        val autoPullAhead by preferences.autoPullAheadTrackers.collectAsState()
-                        HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable {
-                                    preferences.autoPullAheadTrackers.set(!autoPullAhead)
-                                }
-                                .padding(horizontal = 16.dp, vertical = 12.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(14.dp),
-                        ) {
-                            Icon(
-                                imageVector = MaterialSymbols.Rounded.Sync,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(22.dp),
-                            )
-                            Column(
-                                modifier = Modifier.weight(1f),
-                                verticalArrangement = Arrangement.spacedBy(2.dp),
-                            ) {
-                                Text(
-                                    text = stringResource(ForkR.string.sync_auto_pull_trackers),
-                                    style = MaterialTheme.typography.bodyLarge,
-                                )
-                                Text(
-                                    text = stringResource(ForkR.string.sync_auto_pull_trackers_summary),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                            }
-                            Switch(
-                                checked = autoPullAhead,
-                                onCheckedChange = { enabled ->
-                                    preferences.autoPullAheadTrackers.set(enabled)
-                                },
-                            )
-                        }
-                        val syncPortableRepos by preferences.syncPortableRepos.collectAsState()
-                        HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable {
-                                    preferences.syncPortableRepos.set(!syncPortableRepos)
-                                }
-                                .padding(horizontal = 16.dp, vertical = 12.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(14.dp),
-                        ) {
-                            Icon(
-                                imageVector = MaterialSymbols.Rounded.Sync,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(22.dp),
-                            )
-                            Column(
-                                modifier = Modifier.weight(1f),
-                                verticalArrangement = Arrangement.spacedBy(2.dp),
-                            ) {
-                                Text(
-                                    text = stringResource(ForkR.string.sync_portable_repos_title),
-                                    style = MaterialTheme.typography.bodyLarge,
-                                )
-                                Text(
-                                    text = stringResource(ForkR.string.sync_portable_repos_summary),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                            }
-                            Switch(
-                                checked = syncPortableRepos,
-                                onCheckedChange = { enabled ->
-                                    preferences.syncPortableRepos.set(enabled)
-                                },
-                            )
-                        }
-                        val communityCatalog by preferences.communityCatalogEnabled.collectAsState()
-                        HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable {
-                                    preferences.communityCatalogEnabled.set(!communityCatalog)
-                                }
-                                .padding(horizontal = 16.dp, vertical = 12.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(14.dp),
-                        ) {
-                            Icon(
-                                imageVector = MaterialSymbols.RoundedFilled.CheckCircle,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(22.dp),
-                            )
-                            Column(
-                                modifier = Modifier.weight(1f),
-                                verticalArrangement = Arrangement.spacedBy(2.dp),
-                            ) {
-                                Text(
-                                    text = stringResource(ForkR.string.sync_community_catalog_title),
-                                    style = MaterialTheme.typography.bodyLarge,
-                                )
-                                Text(
-                                    text = stringResource(ForkR.string.sync_community_catalog_summary),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                            }
-                            Switch(
-                                checked = communityCatalog,
-                                onCheckedChange = { enabled ->
-                                    preferences.communityCatalogEnabled.set(enabled)
-                                },
-                            )
-                        }
-                        HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
                         SyncActionRow(
                             icon = MaterialSymbols.RoundedFilled.CheckCircle,
                             title = stringResource(ForkR.string.sync_verification_title),
@@ -711,6 +555,205 @@ data object SettingsSyncScreen : NavKey {
                             subtitle = if (allowCustomPrefix) "$deviceName · /$remotePrefix" else deviceName,
                             onClick = { showDeviceNameDialog = true },
                         )
+                        HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { automationExpanded = !automationExpanded }
+                                .padding(horizontal = 16.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(14.dp),
+                        ) {
+                            Icon(
+                                imageVector = MaterialSymbols.Rounded.Settings,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(22.dp),
+                            )
+                            Column(
+                                modifier = Modifier.weight(1f),
+                                verticalArrangement = Arrangement.spacedBy(2.dp),
+                            ) {
+                                Text(
+                                    text = stringResource(ForkR.string.sync_automation_section_title),
+                                    style = MaterialTheme.typography.bodyLarge,
+                                )
+                                Text(
+                                    text = stringResource(
+                                        ForkR.string.sync_automation_section_summary,
+                                        enabledAutomationCount,
+                                        4,
+                                    ),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                            Icon(
+                                imageVector = if (automationExpanded) {
+                                    MaterialSymbols.Rounded.KeyboardArrowUp
+                                } else {
+                                    MaterialSymbols.Rounded.KeyboardArrowDown
+                                },
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        AnimatedVisibility(visible = automationExpanded) {
+                            Column {
+                                HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clickable {
+                                            preferences.autoSyncTrackersAfterCloudSync.set(!autoSyncTrackers)
+                                        }
+                                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(14.dp),
+                                ) {
+                                    Icon(
+                                        imageVector = MaterialSymbols.RoundedFilled.CheckCircle,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.size(22.dp),
+                                    )
+                                    Column(
+                                        modifier = Modifier.weight(1f),
+                                        verticalArrangement = Arrangement.spacedBy(2.dp),
+                                    ) {
+                                        Text(
+                                            text = stringResource(ForkR.string.sync_auto_trackers_title),
+                                            style = MaterialTheme.typography.bodyLarge,
+                                        )
+                                        Text(
+                                            text = stringResource(ForkR.string.sync_auto_trackers_summary),
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                    }
+                                    Switch(
+                                        checked = autoSyncTrackers,
+                                        onCheckedChange = { enabled ->
+                                            preferences.autoSyncTrackersAfterCloudSync.set(enabled)
+                                        },
+                                    )
+                                }
+                                HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clickable {
+                                            preferences.autoPullAheadTrackers.set(!autoPullAhead)
+                                        }
+                                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(14.dp),
+                                ) {
+                                    Icon(
+                                        imageVector = MaterialSymbols.Rounded.Sync,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.size(22.dp),
+                                    )
+                                    Column(
+                                        modifier = Modifier.weight(1f),
+                                        verticalArrangement = Arrangement.spacedBy(2.dp),
+                                    ) {
+                                        Text(
+                                            text = stringResource(ForkR.string.sync_auto_pull_trackers),
+                                            style = MaterialTheme.typography.bodyLarge,
+                                        )
+                                        Text(
+                                            text = stringResource(ForkR.string.sync_auto_pull_trackers_summary),
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                    }
+                                    Switch(
+                                        checked = autoPullAhead,
+                                        onCheckedChange = { enabled ->
+                                            preferences.autoPullAheadTrackers.set(enabled)
+                                        },
+                                    )
+                                }
+                                HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clickable {
+                                            preferences.syncPortableRepos.set(!syncPortableRepos)
+                                        }
+                                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(14.dp),
+                                ) {
+                                    Icon(
+                                        imageVector = MaterialSymbols.Rounded.Sync,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.size(22.dp),
+                                    )
+                                    Column(
+                                        modifier = Modifier.weight(1f),
+                                        verticalArrangement = Arrangement.spacedBy(2.dp),
+                                    ) {
+                                        Text(
+                                            text = stringResource(ForkR.string.sync_portable_repos_title),
+                                            style = MaterialTheme.typography.bodyLarge,
+                                        )
+                                        Text(
+                                            text = stringResource(ForkR.string.sync_portable_repos_summary),
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                    }
+                                    Switch(
+                                        checked = syncPortableRepos,
+                                        onCheckedChange = { enabled ->
+                                            preferences.syncPortableRepos.set(enabled)
+                                        },
+                                    )
+                                }
+                                HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clickable {
+                                            preferences.communityCatalogEnabled.set(!communityCatalog)
+                                        }
+                                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(14.dp),
+                                ) {
+                                    Icon(
+                                        imageVector = MaterialSymbols.RoundedFilled.CheckCircle,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.size(22.dp),
+                                    )
+                                    Column(
+                                        modifier = Modifier.weight(1f),
+                                        verticalArrangement = Arrangement.spacedBy(2.dp),
+                                    ) {
+                                        Text(
+                                            text = stringResource(ForkR.string.sync_community_catalog_title),
+                                            style = MaterialTheme.typography.bodyLarge,
+                                        )
+                                        Text(
+                                            text = stringResource(ForkR.string.sync_community_catalog_summary),
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                    }
+                                    Switch(
+                                        checked = communityCatalog,
+                                        onCheckedChange = { enabled ->
+                                            preferences.communityCatalogEnabled.set(enabled)
+                                        },
+                                    )
+                                }
+                            }
+                        }
                     }
                 }
 
@@ -1105,89 +1148,6 @@ data object SettingsSyncScreen : NavKey {
                     showDeviceNameDialog = false
                 },
             )
-        }
-
-        pendingMailboxes?.let { pending ->
-            AlertDialog(
-                onDismissRequest = { coordinator.dismissMailboxSelection() },
-                title = { Text(stringResource(ForkR.string.sync_choose_mailbox)) },
-                text = {
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        pending.mailboxes.forEach { option ->
-                            OutlinedButton(
-                                modifier = Modifier.fillMaxWidth(),
-                                onClick = {
-                                    scope.launch {
-                                        val res = coordinator.completeMailboxSelection(
-                                            mailboxAddress = option.address,
-                                            appVersion = BuildConfig.VERSION_NAME,
-                                        )
-                                        when (res) {
-                                            is GlcPairingResult.Connected -> {
-                                                Toast.makeText(
-                                                    context,
-                                                    ForkR.string.sync_connected_toast,
-                                                    Toast.LENGTH_SHORT,
-                                                ).show()
-                                            }
-                                            is GlcPairingResult.Error -> {
-                                                Toast.makeText(
-                                                    context,
-                                                    context.getString(ForkR.string.sync_error_prefix, res.message),
-                                                    Toast.LENGTH_LONG,
-                                                ).show()
-                                            }
-                                            is GlcPairingResult.SelectMailbox -> Unit
-                                        }
-                                    }
-                                },
-                            ) {
-                                Text(
-                                    text = if (!option.tenant.isNullOrBlank()) {
-                                        "${option.address} (${option.tenant})"
-                                    } else {
-                                        option.address
-                                    },
-                                )
-                            }
-                        }
-                    }
-                },
-                confirmButton = {},
-                dismissButton = {
-                    TextButton(onClick = { coordinator.dismissMailboxSelection() }) {
-                        Text(stringResource(ForkR.string.sync_cancel))
-                    }
-                },
-            )
-        }
-    }
-
-    private fun openAuthUrl(context: Context, url: String) {
-        val uri = Uri.parse(url)
-        val hasCustomTabs = runCatching {
-            CustomTabsClient.getPackageName(context, null) != null
-        }.getOrDefault(false)
-        val launched = if (hasCustomTabs) {
-            runCatching {
-                CustomTabsIntent.Builder().build().launchUrl(context, uri)
-            }.isSuccess
-        } else {
-            false
-        }
-        if (!launched) {
-            runCatching {
-                val intent = Intent(Intent.ACTION_VIEW, uri).apply {
-                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                }
-                context.startActivity(intent)
-            }.onFailure { e ->
-                Toast.makeText(
-                    context,
-                    context.getString(ForkR.string.sync_error_prefix, e.message ?: "No browser available"),
-                    Toast.LENGTH_LONG,
-                ).show()
-            }
         }
     }
 }

@@ -78,9 +78,14 @@ class SyncOAuthCallbackActivity : BaseActivity() {
             withContext(Dispatchers.Main) {
                 when (result) {
                     is GlcPairingResult.Connected -> {
+                        val msg = if (result.username.isNotBlank()) {
+                            getString(ForkR.string.sync_connected_as_toast, result.username)
+                        } else {
+                            getString(ForkR.string.sync_connected_toast)
+                        }
                         Toast.makeText(
                             this@SyncOAuthCallbackActivity,
-                            ForkR.string.sync_connected_toast,
+                            msg,
                             Toast.LENGTH_SHORT,
                         ).show()
                     }
@@ -92,7 +97,7 @@ class SyncOAuthCallbackActivity : BaseActivity() {
                         ).show()
                     }
                     is GlcPairingResult.SelectMailbox -> {
-                        // SettingsSyncScreen observes pendingMailboxSelection and displays the picker dialog.
+                        // GlobalGlcMailboxPickerHost observes pendingMailboxSelection and displays the picker dialog.
                     }
                 }
                 returnToApp()
