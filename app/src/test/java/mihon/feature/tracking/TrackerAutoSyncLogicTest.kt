@@ -41,4 +41,11 @@ class TrackerAutoSyncLogicTest {
         TrackerSyncLogic.isAuthFailure(RuntimeException("Access token has expired")) shouldBe true
         TrackerSyncLogic.isAuthFailure(RuntimeException("HTTP 503 Service Unavailable")) shouldBe false
     }
+
+    @Test
+    fun `cleanSummary strips HTML tags and decodes common entities cleanly`() {
+        val raw = "<i>A hunter&#039;s</i> journey.<br><br/>&quot;Arise&quot; &amp; conquer!"
+        TrackerSyncLogic.cleanSummary(raw) shouldBe "A hunter's journey.\n\n\"Arise\" & conquer!"
+        TrackerSyncLogic.cleanSummary(null) shouldBe ""
+    }
 }
