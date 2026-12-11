@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -15,11 +16,14 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.AssistChip
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -65,19 +69,47 @@ import tachiyomi.presentation.core.components.material.padding
 import tachiyomi.presentation.core.components.material.topSmallPaddingValues
 import tachiyomi.presentation.core.i18n.stringResource
 import tachiyomi.presentation.core.util.plus
+import mihon.i18n.fork.R as ForkR
+
+private enum class MigrationListFilter {
+    ALL,
+    MATCHED,
+    NOT_FOUND,
+    SEARCHING,
+}
 
 @Composable
 fun MigrationListScreenContent(
     items: List<MigratingManga>,
-    migrationComplete: Boolean,
+    canMigrateReady: Boolean,
     finishedCount: Int,
+    matchedCount: Int,
+    notFoundCount: Int,
+    searchingCount: Int,
     onItemClick: (Manga) -> Unit,
     onSearchManually: (MigratingManga) -> Unit,
     onSkip: (Long) -> Unit,
+    onSkipAllNotFound: () -> Unit,
     onMigrate: (Long) -> Unit,
     onCopy: (Long) -> Unit,
     openMigrationDialog: (Boolean) -> Unit,
 ) {
+    var activeFilter by rememberSaveable { mutableStateOf(MigrationListFilter.ALL) }
+    val filteredItems = remember(items, activeFilter, finishedCount, matchedCount, notFoundCount) {
+        when (activeFilter) {
+            MigrationListFilter.ALL -> items
+            MigrationListFilter.MATCHED -> items.filter {
+                it.searchResult.value is MigratingManga.SearchResult.Success
+            }
+            MigrationListFilter.NOT_FOUND -> items.filter {
+                it.searchResult.value == MigratingManga.SearchResult.NotFound
+            }
+            MigrationListFilter.SEARCHING -> items.filter {
+                it.searchResult.value == MigratingManga.SearchResult.Searching
+            }
+        }
+    }
+
     Scaffold(
         topBar = { scrollBehavior ->
             AppBar(
@@ -99,7 +131,7 @@ fun MigrationListScreenContent(
                                     MaterialSymbols.Rounded.CopyAll
                                 },
                                 onClick = { openMigrationDialog(true) },
-                                enabled = migrationComplete,
+                                enabled = canMigrateReady,
                             ),
                             AppBar.Action(
                                 title = stringResource(MR.strings.migrationListScreen_migrateActionLabel),
@@ -111,7 +143,7 @@ fun MigrationListScreenContent(
                                     MaterialSymbols.Rounded.DoneAll
                                 },
                                 onClick = { openMigrationDialog(false) },
-                                enabled = migrationComplete,
+                                enabled = canMigrateReady,
                             ),
                         ),
                     )
@@ -121,7 +153,100 @@ fun MigrationListScreenContent(
         },
     ) { contentPadding ->
         FastScrollLazyColumn(contentPadding = contentPadding + topSmallPaddingValues) {
-            items(items, key = { it.manga.id }) { item ->
+            if (items.size > 1) {
+                item(key = "migration_filter_strip") {
+                    LazyRow(
+                        modifier = Modifier.fillMaxWidth(),
+                        contentPadding = PaddingValues(horizontal = MaterialTheme.padding.medium, vertical = 4.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        item(key = "filter_all") {
+                            FilterChip(
+                                selected = activeFilter == MigrationListFilter.ALL,
+                                onClick = { activeFilter = MigrationListFilter.ALL },
+                                label = {
+                                    Text(
+                                        androidx.compose.ui.res.stringResource(
+                                            ForkR.string.migration_filter_all,
+                                            items.size,
+                                        ),
+                                    )
+                                },
+                            )
+                        }
+                        if (matchedCount > 0) {
+                            item(key = "filter_matched") {
+                                FilterChip(
+                                    selected = activeFilter == MigrationListFilter.MATCHED,
+                                    onClick = { activeFilter = MigrationListFilter.MATCHED },
+                                    label = {
+                                        Text(
+                                            androidx.compose.ui.res.stringResource(
+                                                ForkR.string.migration_filter_matched,
+                                                matchedCount,
+                                            ),
+                                        )
+                                    },
+                                )
+                            }
+                        }
+                        if (notFoundCount > 0) {
+                            item(key = "filter_not_found") {
+                                FilterChip(
+                                    selected = activeFilter == MigrationListFilter.NOT_FOUND,
+                                    onClick = { activeFilter = MigrationListFilter.NOT_FOUND },
+                                    label = {
+                                        Text(
+                                            androidx.compose.ui.res.stringResource(
+                                                ForkR.string.migration_filter_not_found,
+                                                notFoundCount,
+                                            ),
+                                        )
+                                    },
+                                )
+                            }
+                        }
+                        if (searchingCount > 0) {
+                            item(key = "filter_searching") {
+                                FilterChip(
+                                    selected = activeFilter == MigrationListFilter.SEARCHING,
+                                    onClick = { activeFilter = MigrationListFilter.SEARCHING },
+                                    label = {
+                                        Text(
+                                            androidx.compose.ui.res.stringResource(
+                                                ForkR.string.migration_filter_searching,
+                                                searchingCount,
+                                            ),
+                                        )
+                                    },
+                                )
+                            }
+                        }
+                        if (notFoundCount > 0) {
+                            item(key = "skip_all_not_found") {
+                                AssistChip(
+                                    onClick = {
+                                        onSkipAllNotFound()
+                                        if (activeFilter == MigrationListFilter.NOT_FOUND) {
+                                            activeFilter = MigrationListFilter.ALL
+                                        }
+                                    },
+                                    label = {
+                                        Text(
+                                            androidx.compose.ui.res.stringResource(
+                                                ForkR.string.migration_skip_not_found,
+                                            ),
+                                        )
+                                    },
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            items(filteredItems, key = { it.manga.id }) { item ->
                 Row(
                     Modifier
                         .fillMaxWidth()

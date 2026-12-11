@@ -48,8 +48,11 @@ fun MigrationListScreen(
     }
     MigrationListScreenContent(
         items = state.items,
-        migrationComplete = state.migrationComplete,
+        canMigrateReady = state.hasMatchedItems,
         finishedCount = state.finishedCount,
+        matchedCount = state.matchedCount,
+        notFoundCount = state.notFoundCount,
+        searchingCount = state.searchingCount,
         onItemClick = {
             navigator.push(MangaRoute(it.id, true))
         },
@@ -57,6 +60,7 @@ fun MigrationListScreen(
             navigator.push(MigrateSearchRoute(migrationItem.manga.id))
         },
         onSkip = { viewModel.removeManga(it) },
+        onSkipAllNotFound = viewModel::skipAllNotFound,
         onMigrate = { viewModel.migrateNow(mangaId = it, replace = true) },
         onCopy = { viewModel.migrateNow(mangaId = it, replace = false) },
         openMigrationDialog = viewModel::showMigrateDialog,

@@ -2,13 +2,18 @@ package mihon.feature.migration.config
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyItemScope
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -16,6 +21,7 @@ import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SmallExtendedFloatingActionButton
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -28,6 +34,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.fastForEachIndexed
@@ -45,6 +53,7 @@ import eu.kanade.presentation.components.AppBar
 import eu.kanade.presentation.components.AppBarActions
 import eu.kanade.tachiyomi.source.online.HttpSource
 import eu.kanade.tachiyomi.util.system.LocaleHelper
+import eu.kanade.tachiyomi.util.system.toast
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -55,8 +64,10 @@ import mihon.core.navigation.MigrateSearchRoute
 import mihon.core.navigation.MigrationListRoute
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.automirroredrounded.ArrowForward
+import mihon.icons.materialsymbols.rounded.Close
 import mihon.icons.materialsymbols.rounded.Deselect
 import mihon.icons.materialsymbols.rounded.DragHandle
+import mihon.icons.materialsymbols.rounded.Search
 import mihon.icons.materialsymbols.rounded.SelectAll
 import sh.calvin.reorderable.ReorderableCollectionItemScope
 import sh.calvin.reorderable.ReorderableItem
@@ -72,15 +83,18 @@ import tachiyomi.presentation.core.components.material.padding
 import tachiyomi.presentation.core.i18n.stringResource
 import tachiyomi.presentation.core.screens.LoadingScreen
 import tachiyomi.presentation.core.util.shouldExpandFAB
+import mihon.i18n.fork.R as ForkR
 
 @Composable
 fun MigrationConfigScreen(mangaIds: List<Long>) {
+    val context = LocalContext.current
     val navigator = LocalNavigator.current
 
     val viewModel = metroViewModel<MigrationConfigViewModel>()
     val state by viewModel.state.collectAsState()
 
     var migrationSheetOpen by rememberSaveable { mutableStateOf(false) }
+    var searchQuery by rememberSaveable { mutableStateOf("") }
 
     fun continueMigration(openSheet: Boolean, extraSearchQuery: String?) {
         val mangaId = mangaIds.singleOrNull()
@@ -101,7 +115,19 @@ fun MigrationConfigScreen(mangaIds: List<Long>) {
         return
     }
 
-    val (selectedSources, availableSources) = state.sources.partition { it.isSelected }
+    val normalizedQuery = searchQuery.trim().lowercase()
+    val filteredSources = remember(state.sources, normalizedQuery) {
+        if (normalizedQuery.isEmpty()) {
+            state.sources
+        } else {
+            state.sources.filter { item ->
+                item.source.name.lowercase().contains(normalizedQuery) ||
+                    item.source.lang.lowercase().contains(normalizedQuery)
+            }
+        }
+    }
+    val hasAnySelectedSource = state.sources.any { it.isSelected }
+    val (selectedSources, availableSources) = filteredSources.partition { it.isSelected }
     val showLanguage by remember(state) {
         derivedStateOf {
             state.sources.distinctBy { it.source.lang }.size > 1
@@ -112,7 +138,7 @@ fun MigrationConfigScreen(mangaIds: List<Long>) {
     Scaffold(
         topBar = {
             AppBar(
-                title = null,
+                title = androidx.compose.ui.res.stringResource(ForkR.string.migration_config_title, mangaIds.size),
                 navigateUp = navigator::pop,
                 scrollBehavior = it,
                 actions = {
@@ -152,6 +178,10 @@ fun MigrationConfigScreen(mangaIds: List<Long>) {
                     Icon(imageVector = MaterialSymbols.AutoMirroredRounded.ArrowForward, contentDescription = null)
                 },
                 onClick = {
+                    if (!hasAnySelectedSource) {
+                        context.toast(context.getString(ForkR.string.migration_config_select_source_hint))
+                        return@SmallExtendedFloatingActionButton
+                    }
                     viewModel.saveSources()
                     continueMigration(openSheet = true, extraSearchQuery = null)
                 },
@@ -160,6 +190,7 @@ fun MigrationConfigScreen(mangaIds: List<Long>) {
         },
     ) { contentPadding ->
         val reorderableState = rememberReorderableLazyListState(lazyListState, contentPadding) { from, to ->
+            if (normalizedQuery.isNotEmpty()) return@rememberReorderableLazyListState
             val fromIndex = selectedSources.indexOfFirst { it.id == from.key }
             val toIndex = selectedSources.indexOfFirst { it.id == to.key }
             if (fromIndex == -1 || toIndex == -1) return@rememberReorderableLazyListState
@@ -171,6 +202,68 @@ fun MigrationConfigScreen(mangaIds: List<Long>) {
             state = lazyListState,
             contentPadding = contentPadding,
         ) {
+            item(key = "source_search_filter") {
+                Surface(
+                    shape = RoundedCornerShape(50),
+                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = MaterialTheme.padding.medium, vertical = 8.dp)
+                        .height(42.dp),
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(horizontal = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Icon(
+                            imageVector = MaterialSymbols.Rounded.Search,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Box(
+                            modifier = Modifier.weight(1f),
+                            contentAlignment = Alignment.CenterStart,
+                        ) {
+                            if (searchQuery.isEmpty()) {
+                                Text(
+                                    text = androidx.compose.ui.res.stringResource(
+                                        ForkR.string.migration_config_search_placeholder,
+                                    ),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                            BasicTextField(
+                                value = searchQuery,
+                                onValueChange = { searchQuery = it },
+                                singleLine = true,
+                                textStyle = MaterialTheme.typography.bodyMedium.copy(
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                ),
+                                cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                        }
+                        if (searchQuery.isNotEmpty()) {
+                            Icon(
+                                imageVector = MaterialSymbols.Rounded.Close,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier
+                                    .size(18.dp)
+                                    .clickable { searchQuery = "" },
+                            )
+                        }
+                    }
+                }
+            }
+
             listOf(selectedSources, availableSources).fastForEachIndexed { listIndex, sources ->
                 val selectedSourceList = listIndex == 0
                 if (sources.isNotEmpty()) {
@@ -200,7 +293,7 @@ fun MigrationConfigScreen(mangaIds: List<Long>) {
                         lastItem = index == (sources.size - 1),
                         source = item,
                         showLanguage = showLanguage,
-                        dragEnabled = selectedSourceList && sources.size > 1,
+                        dragEnabled = selectedSourceList && sources.size > 1 && normalizedQuery.isEmpty(),
                         state = reorderableState,
                         key = { if (selectedSourceList) it.id else "available-${it.id}" },
                         onClick = { viewModel.toggleSelection(item.id) },

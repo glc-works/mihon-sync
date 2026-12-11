@@ -82,6 +82,16 @@ class MigrateMangaViewModel(
         }
     }
 
+    fun selectAll() {
+        val allIds = state.value.titles.map { it.id }.toSet()
+        selection.update { allIds }
+    }
+
+    fun invertSelection() {
+        val allIds = state.value.titles.map { it.id }.toSet()
+        selection.update { current -> allIds - current }
+    }
+
     fun clearSelection() {
         selection.update { emptySet() }
     }
