@@ -61,6 +61,8 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import mihon.app.di.appGraph
 import mihon.feature.tracking.BulkAutoTrackDialog
+import mihon.feature.tracking.TrackerLibraryImportDialog
+import mihon.feature.tracking.TrackerListImportable
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.automirroredrounded.Help
 import mihon.icons.materialsymbols.rounded.Close
@@ -109,6 +111,11 @@ data object SettingsTrackingScreen : SearchableSettings {
         var showBulkAutoTrack by remember { mutableStateOf(false) }
         if (showBulkAutoTrack) {
             BulkAutoTrackDialog(onDismissRequest = { showBulkAutoTrack = false })
+        }
+
+        var showImportFromTracker by remember { mutableStateOf(false) }
+        if (showImportFromTracker) {
+            TrackerLibraryImportDialog(onDismissRequest = { showImportFromTracker = false })
         }
 
         var dialog by remember { mutableStateOf<Any?>(null) }
@@ -241,6 +248,15 @@ data object SettingsTrackingScreen : SearchableSettings {
                         subtitle = context.getString(ForkR.string.tracker_bulk_autotrack_entry_summary),
                         onClick = if (loggedInHealth.isNotEmpty()) {
                             { showBulkAutoTrack = true }
+                        } else {
+                            null
+                        },
+                    ),
+                    Preference.PreferenceItem.TextPreference(
+                        title = context.getString(ForkR.string.tracker_import_title),
+                        subtitle = context.getString(ForkR.string.tracker_import_entry_summary),
+                        onClick = if (trackerManager.loggedInTrackers().any { it is TrackerListImportable }) {
+                            { showImportFromTracker = true }
                         } else {
                             null
                         },

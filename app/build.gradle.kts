@@ -39,8 +39,8 @@ android {
         applicationId = "id.glcode.mihonsync"
         // <-- FORK
 
-        versionCode = 70
-        versionName = "0.21.3-sync.34"
+        versionCode = 71
+        versionName = "0.21.3-sync.35"
 
         buildConfigField("boolean", "TELEMETRY_INCLUDED", "${Config.includeTelemetry}")
         buildConfigField("boolean", "UPDATER_ENABLED", "${Config.enableUpdater}")
