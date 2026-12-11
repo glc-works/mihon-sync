@@ -430,4 +430,14 @@
     <string name="tracker_bulk_autotrack_badge_review">%1$d%% · Cek</string>
     <string name="tracker_bulk_autotrack_stopped_notice">Pemindaian dihentikan — menampilkan %1$d kecocokan sejauh ini.</string>
     <string name="tracker_bulk_autotrack_rate_limited">Tracker membatasi permintaan atau timeout — menampilkan %1$d kecocokan sejauh ini.</string>
+    <string name="tracker_bulk_autotrack_tap_inspect">Ketuk hasil untuk lihat detail &amp; ganti kandidat</string>
+    <string name="tracker_bulk_autotrack_detail_title">Periksa Kecocokan</string>
+    <string name="tracker_bulk_autotrack_local_label">Di pustakamu</string>
+    <string name="tracker_bulk_autotrack_remote_label">Di %1$s</string>
+    <string name="tracker_bulk_autotrack_synopsis">Sinopsis</string>
+    <string name="tracker_bulk_autotrack_no_synopsis">Tidak ada sinopsis dari tracker.</string>
+    <string name="tracker_bulk_autotrack_open_in_browser">Buka di %1$s</string>
+    <string name="tracker_bulk_autotrack_alternatives">Kandidat lain (%1$d)</string>
+    <string name="tracker_bulk_autotrack_select_match">Pilih kecocokan</string>
+    <string name="tracker_bulk_autotrack_unselect_match">Batal pilih</string>
 </resources>

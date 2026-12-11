@@ -65,11 +65,17 @@ data class TrackerSyncSummary(
     val authExpired: Boolean = false,
 )
 
+data class AutoTrackScoredHit(
+    val trackSearch: TrackSearch,
+    val confidence: Double,
+)
+
 data class AutoTrackCandidate(
     val manga: Manga,
     val bestMatch: TrackSearch,
     val confidence: Double,
     val preSelected: Boolean,
+    val alternatives: List<AutoTrackScoredHit> = emptyList(),
 )
 
 /**
@@ -131,6 +137,27 @@ object TrackerSyncLogic {
             "unauthorized" in msg ||
             "invalid_token" in msg ||
             ("expired" in msg && "token" in msg)
+    }
+
+    private val BR_TAG_REGEX = Regex("""<br\s*/?>""", RegexOption.IGNORE_CASE)
+    private val HTML_TAG_REGEX = Regex("""<[^>]+>""")
+    private val EXCESS_NEWLINES_REGEX = Regex("""\n{3,}""")
+
+    fun cleanSummary(raw: String?): String {
+        if (raw.isNullOrBlank()) return ""
+        return raw
+            .replace(BR_TAG_REGEX, "\n")
+            .replace(HTML_TAG_REGEX, "")
+            .replace("&quot;", "\"")
+            .replace("&#039;", "'")
+            .replace("&#39;", "'")
+            .replace("&apos;", "'")
+            .replace("&amp;", "&")
+            .replace("&lt;", "<")
+            .replace("&gt;", ">")
+            .replace("&nbsp;", " ")
+            .replace(EXCESS_NEWLINES_REGEX, "\n\n")
+            .trim()
     }
 
     private fun trigrams(input: String): Set<String> {
@@ -494,16 +521,24 @@ class TrackerAutoSyncService(
                             emptyList()
                         }
 
-                        val best = searchHits
-                            .map { hit -> hit to TrackerSyncLogic.scoreAutoTrackCandidate(manga.title, hit.title) }
-                            .maxByOrNull { it.second }
+                        val rankedHits = searchHits
+                            .map { hit ->
+                                AutoTrackScoredHit(
+                                    trackSearch = hit,
+                                    confidence = TrackerSyncLogic.scoreAutoTrackCandidate(manga.title, hit.title),
+                                )
+                            }
+                            .sortedByDescending { it.confidence }
+                            .take(5)
 
-                        if (best != null && best.second >= MIN_REVIEW_CONFIDENCE) {
+                        val best = rankedHits.firstOrNull()
+                        if (best != null && best.confidence >= MIN_REVIEW_CONFIDENCE) {
                             val candidate = AutoTrackCandidate(
                                 manga = manga,
-                                bestMatch = best.first,
-                                confidence = best.second,
-                                preSelected = best.second >= AUTO_SELECT_CONFIDENCE,
+                                bestMatch = best.trackSearch,
+                                confidence = best.confidence,
+                                preSelected = best.confidence >= AUTO_SELECT_CONFIDENCE,
+                                alternatives = rankedHits,
                             )
                             results.add(candidate)
                             onMatchFound(candidate)

@@ -74,9 +74,7 @@ class GlobalSearchViewModel(
                 if (state.value.sourceFilter == SourceFilter.PinnedOnly && getEnabledSources().isEmpty()) {
                     updateState { it.copy(sourceFilter = SourceFilter.All) }
                 }
-                if (extensionFilter == null) {
-                    refreshTagCatalog()
-                }
+                refreshTagCatalog()
                 search()
             }
         } else {
