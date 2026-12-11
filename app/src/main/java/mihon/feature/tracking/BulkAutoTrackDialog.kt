@@ -36,6 +36,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -90,7 +91,8 @@ fun BulkAutoTrackDialog(
     val context = LocalContext.current
     val trackerManager = remember { context.appGraph.trackerManager }
     val autoSyncService = remember { context.appGraph.trackerAutoSyncService }
-    val isVaultProfile = remember { context.appGraph.profileManager.activeProfile.isNsfwVault }
+    val profileState by context.appGraph.profileManager.state.collectAsState()
+    val isVaultProfile = profileState.activeProfile.isNsfwVault
     val loggedInTrackers = remember {
         trackerManager.loggedInTrackers().filterNot { it is EnhancedTracker }
     }

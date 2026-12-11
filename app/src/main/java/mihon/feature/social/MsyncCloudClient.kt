@@ -3,7 +3,6 @@ package mihon.feature.social
 import dev.zacsweers.metro.AppScope
 import dev.zacsweers.metro.Inject
 import dev.zacsweers.metro.SingleIn
-import eu.kanade.tachiyomi.network.NetworkHelper
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
@@ -11,10 +10,13 @@ import kotlinx.serialization.json.Json
 import mihon.sync.auth.GlcOidcAuthClient
 import mihon.sync.config.SyncCredentialStore
 import mihon.sync.config.SyncPreferences
+import mihon.sync.di.SyncHttpClient
 import mihon.sync.model.CanonicalWorkFingerprint
 import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
+import java.net.URLEncoder
 
 @Serializable
 data class CloudWorkResolveRequest(
@@ -86,7 +88,7 @@ data class CloudPostCommentRequest(
 @Inject
 @SingleIn(AppScope::class)
 class MsyncCloudClient(
-    private val networkHelper: NetworkHelper,
+    @SyncHttpClient private val httpClient: OkHttpClient,
     private val syncPreferences: SyncPreferences,
     private val credentialStore: SyncCredentialStore,
     private val glcOidcAuthClient: GlcOidcAuthClient,
@@ -114,6 +116,9 @@ class MsyncCloudClient(
         }
     }
 
+    private fun encodedWorkId(workId: String): String =
+        URLEncoder.encode(workId, Charsets.UTF_8.name()).replace("+", "%20")
+
     private suspend fun executeWithAuthRetry(
         requireAuth: Boolean,
         buildRequest: (token: String?) -> Request,
@@ -122,7 +127,7 @@ class MsyncCloudClient(
         if (requireAuth && initialToken == null) return null
 
         val first = runCatching {
-            networkHelper.client.newCall(buildRequest(initialToken)).execute().use { resp ->
+            httpClient.newCall(buildRequest(initialToken)).execute().use { resp ->
                 resp.code to resp.body.string()
             }
         }.getOrNull() ?: return null
@@ -130,7 +135,7 @@ class MsyncCloudClient(
         if (first.first == 401) {
             val refreshed = glcOidcAuthClient.obtainFreshAccessToken(forceRefresh = true) ?: return first
             return runCatching {
-                networkHelper.client.newCall(buildRequest(refreshed)).execute().use { resp ->
+                httpClient.newCall(buildRequest(refreshed)).execute().use { resp ->
                     resp.code to resp.body.string()
                 }
             }.getOrNull()
@@ -166,14 +171,15 @@ class MsyncCloudClient(
     suspend fun fetchReviews(workId: String): List<CloudReview> {
         if (!isEnabled()) return emptyList()
         val base = baseUrl() ?: return emptyList()
+        val safeId = encodedWorkId(workId)
         return withContext(Dispatchers.IO) {
             runCatching {
                 val req = Request.Builder()
-                    .url("$base/v1/works/$workId/reviews")
+                    .url("$base/v1/works/$safeId/reviews")
                     .get()
                     .header("Accept", "application/json")
                     .build()
-                networkHelper.client.newCall(req).execute().use { resp ->
+                httpClient.newCall(req).execute().use { resp ->
                     if (!resp.isSuccessful) return@runCatching emptyList()
                     json.decodeFromString(CloudReviewsResponse.serializer(), resp.body.string()).reviews
                 }
@@ -184,15 +190,16 @@ class MsyncCloudClient(
     suspend fun fetchComments(workId: String, chapterNumber: Double? = null): List<CloudComment> {
         if (!isEnabled()) return emptyList()
         val base = baseUrl() ?: return emptyList()
+        val safeId = encodedWorkId(workId)
         return withContext(Dispatchers.IO) {
             runCatching {
                 val query = if (chapterNumber != null) "?chapter=$chapterNumber" else ""
                 val req = Request.Builder()
-                    .url("$base/v1/works/$workId/comments$query")
+                    .url("$base/v1/works/$safeId/comments$query")
                     .get()
                     .header("Accept", "application/json")
                     .build()
-                networkHelper.client.newCall(req).execute().use { resp ->
+                httpClient.newCall(req).execute().use { resp ->
                     if (!resp.isSuccessful) return@runCatching emptyList()
                     json.decodeFromString(CloudCommentsResponse.serializer(), resp.body.string()).comments
                 }
@@ -203,6 +210,7 @@ class MsyncCloudClient(
     suspend fun submitRating(workId: String, stars: Int, review: String? = null): CloudWorkSummary? {
         if (!isEnabled()) return null
         val base = baseUrl() ?: return null
+        val safeId = encodedWorkId(workId)
         val clamped = stars.coerceIn(1, 5)
         return withContext(Dispatchers.IO) {
             val payload = json.encodeToString(
@@ -211,7 +219,7 @@ class MsyncCloudClient(
             )
             val (code, body) = executeWithAuthRetry(requireAuth = true) { token ->
                 Request.Builder()
-                    .url("$base/v1/works/$workId/rating")
+                    .url("$base/v1/works/$safeId/rating")
                     .put(payload.toRequestBody(JSON_MEDIA_TYPE))
                     .header("Authorization", "Bearer $token")
                     .header("Accept", "application/json")
@@ -230,6 +238,7 @@ class MsyncCloudClient(
     ): CloudComment? {
         if (!isEnabled()) return null
         val base = baseUrl() ?: return null
+        val safeId = encodedWorkId(workId)
         val clean = body.trim()
         if (clean.isEmpty()) return null
         return withContext(Dispatchers.IO) {
@@ -243,7 +252,7 @@ class MsyncCloudClient(
             )
             val (code, respBody) = executeWithAuthRetry(requireAuth = true) { token ->
                 Request.Builder()
-                    .url("$base/v1/works/$workId/comments")
+                    .url("$base/v1/works/$safeId/comments")
                     .post(payload.toRequestBody(JSON_MEDIA_TYPE))
                     .header("Authorization", "Bearer $token")
                     .header("Accept", "application/json")

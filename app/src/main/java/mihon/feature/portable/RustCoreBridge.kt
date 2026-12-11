@@ -13,14 +13,14 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 
 /**
- * Bridge into the embedded Rust `msync-core` v0.4.0 native engine (`libmsync_uniffi.so`) via UniFFI.
+ * Bridge into the embedded Rust `msync-core` native engine (`libmsync_uniffi.so`) via UniFFI.
  *
  * Executes Tier-3 `wasmi` sandboxed WASM plugins and community Aidoku `.aix` WebAssembly sources
  * directly inside Mihon Sync without APK extension installation.
  */
 object RustCoreBridge {
 
-    const val CORE_VERSION = "0.4.0"
+    const val CORE_VERSION = "0.5.0"
 
     val isAvailable: Boolean by lazy {
         runCatching {
@@ -156,12 +156,21 @@ object RustCoreBridge {
         val ok = root["ok"]?.jsonPrimitive?.booleanOrNull == true
         if (!ok) {
             val err = root["error"]?.jsonPrimitive?.contentOrNull ?: "Rust msync-core operation failed"
-            throw mapRustError(err)
+            val errorCode = root["errorCode"]?.jsonPrimitive?.contentOrNull
+            throw mapRustError(err, errorCode)
         }
         return root["data"] ?: throw PortablePluginException.InvalidManifest("Missing data field from Rust core")
     }
 
-    private fun mapRustError(message: String): Exception {
+    private fun mapRustError(message: String, errorCode: String? = null): Exception {
+        when (errorCode) {
+            "NSFW_BLOCKED" -> return PortablePluginException.NsfwBlocked(message)
+            "CHALLENGE_REQUIRED" -> return PortablePluginException.ChallengeRequired(message)
+            "PRIVATE_IP_BLOCKED" -> return PortablePluginException.PrivateIpBlocked(message)
+            "HOST_NOT_ALLOWED" -> return PortablePluginException.HostNotAllowed(message)
+            "INSECURE_SCHEME" -> return PortablePluginException.InsecureScheme(message)
+            "SIGNATURE_INVALID" -> return PortablePluginException.SignatureInvalid(message)
+        }
         val lower = message.lowercase()
         return when {
             lower.contains("nsfw source") && lower.contains("blocked") -> PortablePluginException.NsfwBlocked(message)
