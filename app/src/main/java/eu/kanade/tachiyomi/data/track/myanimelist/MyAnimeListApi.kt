@@ -20,7 +20,10 @@ import eu.kanade.tachiyomi.network.parseAs
 import eu.kanade.tachiyomi.util.PkceUtil
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.json.Json
+import mihon.feature.tracking.TrackerListParsers
+import mihon.feature.tracking.TrackerRemoteListEntry
 import okhttp3.FormBody
 import okhttp3.Headers
 import okhttp3.OkHttpClient
@@ -207,6 +210,46 @@ class MyAnimeListApi(
                     .awaitSuccess()
                     .parseAs()
             }
+        }
+    }
+
+    suspend fun fetchUserMangaList(maxPages: Int = 6): List<TrackerRemoteListEntry> {
+        return withContext(Dispatchers.IO) {
+            val allEntries = mutableListOf<TrackerRemoteListEntry>()
+            val seenIds = HashSet<Long>()
+            var offset = 0
+            for (page in 0 until maxPages) {
+                val urlBuilder = "$BASE_API_URL/users/@me/mangalist".toUri().buildUpon()
+                    .appendQueryParameter("fields", "id,title,main_picture,num_chapters,nsfw,list_status")
+                    .appendQueryParameter("limit", "100")
+                    .appendQueryParameter("nsfw", "true")
+                if (offset > 0) {
+                    urlBuilder.appendQueryParameter("offset", offset.toString())
+                }
+                val request = Request.Builder()
+                    .url(urlBuilder.build().toString())
+                    .get()
+                    .build()
+                val parsed = withTimeout(15_000L) {
+                    authClient.newCall(request).execute().use { response ->
+                        if (!response.isSuccessful) {
+                            throw Exception("MyAnimeList HTTP ${response.code}")
+                        }
+                        TrackerListParsers.parseMalUserListPage(
+                            responseBody = response.body.string(),
+                            trackerId = trackerId,
+                        )
+                    }
+                }
+                for (entry in parsed.entries) {
+                    if (seenIds.add(entry.remoteId)) {
+                        allEntries.add(entry)
+                    }
+                }
+                if (!parsed.hasNextPage || parsed.entries.isEmpty()) break
+                offset += 100
+            }
+            allEntries
         }
     }
 

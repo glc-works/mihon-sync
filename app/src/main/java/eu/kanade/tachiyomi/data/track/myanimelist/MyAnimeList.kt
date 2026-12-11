@@ -12,6 +12,8 @@ import eu.kanade.tachiyomi.data.track.TrackerDependencies
 import eu.kanade.tachiyomi.data.track.model.TrackSearch
 import eu.kanade.tachiyomi.data.track.myanimelist.dto.MALOAuth
 import kotlinx.serialization.json.Json
+import mihon.feature.tracking.TrackerListImportable
+import mihon.feature.tracking.TrackerRemoteListEntry
 import tachiyomi.i18n.MR
 import tachiyomi.domain.track.model.Track as DomainTrack
 
@@ -21,7 +23,8 @@ class MyAnimeList(
     dependencies: TrackerDependencies,
     private val json: Json,
 ) : BaseTracker(1L, "MyAnimeList", dependencies),
-    DeletableTracker {
+    DeletableTracker,
+    TrackerListImportable {
 
     companion object {
         const val READING = 1L
@@ -154,6 +157,10 @@ class MyAnimeList(
     override suspend fun updateUserConfig() {
         val username = api.getCurrentUser()
         saveDisplayUsername(username)
+    }
+
+    override suspend fun fetchUserMangaList(): List<TrackerRemoteListEntry> {
+        return api.fetchUserMangaList()
     }
 
     override fun logout() {

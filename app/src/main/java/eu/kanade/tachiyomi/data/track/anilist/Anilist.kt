@@ -13,6 +13,8 @@ import eu.kanade.tachiyomi.data.track.TrackerDependencies
 import eu.kanade.tachiyomi.data.track.anilist.dto.ALOAuth
 import eu.kanade.tachiyomi.data.track.model.TrackSearch
 import kotlinx.serialization.json.Json
+import mihon.feature.tracking.TrackerListImportable
+import mihon.feature.tracking.TrackerRemoteListEntry
 import tachiyomi.i18n.MR
 import tachiyomi.domain.track.model.Track as DomainTrack
 
@@ -22,7 +24,8 @@ class Anilist(
     dependencies: TrackerDependencies,
     private val json: Json,
 ) : BaseTracker(2L, "AniList", dependencies),
-    DeletableTracker {
+    DeletableTracker,
+    TrackerListImportable {
 
     companion object {
         const val READING = 1L
@@ -220,6 +223,11 @@ class Anilist(
         track.title = remoteTrack.title
         track.total_chapters = remoteTrack.total_chapters
         return track
+    }
+
+    override suspend fun fetchUserMangaList(): List<TrackerRemoteListEntry> {
+        val userId = getUsername().toIntOrNull() ?: api.getCurrentUser().id
+        return api.fetchUserMangaList(userId)
     }
 
     override suspend fun updateUserConfig() {

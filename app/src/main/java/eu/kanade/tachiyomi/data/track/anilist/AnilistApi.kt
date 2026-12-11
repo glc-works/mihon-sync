@@ -11,9 +11,15 @@ import eu.kanade.tachiyomi.data.track.model.TrackSearch
 import eu.kanade.tachiyomi.network.dataOrElse
 import eu.kanade.tachiyomi.network.interceptor.rateLimit
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.number
 import kotlinx.datetime.toLocalDateTime
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
+import mihon.feature.tracking.TrackerListParsers
+import mihon.feature.tracking.TrackerRemoteListEntry
 import mihon.graphql.anilist.AniListAddMangaMutation
 import mihon.graphql.anilist.AniListDeleteMangaMutation
 import mihon.graphql.anilist.AniListGetCurrentUserQuery
@@ -22,7 +28,10 @@ import mihon.graphql.anilist.AniListGetMangaDetailsQuery
 import mihon.graphql.anilist.AniListSearchMangaQuery
 import mihon.graphql.anilist.AniListUpdateMangaMutation
 import mihon.graphql.anilist.type.FuzzyDateInput
+import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
 import tachiyomi.core.common.util.system.logcat
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Instant
@@ -185,6 +194,58 @@ class AnilistApi(
                     ?.firstOrNull()
                     ?.toTrackSearch(trackerId)
             }
+    }
+
+    suspend fun fetchUserMangaList(userId: Int): List<TrackerRemoteListEntry> {
+        return withContext(Dispatchers.IO) {
+            withTimeout(15_000L) {
+                val query = """
+                    query (${'$'}userId: Int) {
+                      MediaListCollection(userId: ${'$'}userId, type: MANGA) {
+                        lists {
+                          entries {
+                            id
+                            status
+                            progress
+                            score(format: POINT_100)
+                            media {
+                              id
+                              isAdult
+                              chapters
+                              siteUrl
+                              title { english romaji native }
+                              coverImage { large medium }
+                            }
+                          }
+                        }
+                      }
+                    }
+                """.trimIndent()
+                val payload = buildJsonObject {
+                    put("query", JsonPrimitive(query))
+                    put(
+                        "variables",
+                        buildJsonObject {
+                            put("userId", JsonPrimitive(userId))
+                        },
+                    )
+                }.toString()
+                val request = Request.Builder()
+                    .url("https://graphql.anilist.co")
+                    .post(payload.toRequestBody("application/json; charset=utf-8".toMediaType()))
+                    .header("Accept", "application/json")
+                    .build()
+                authClient.newCall(request).execute().use { response ->
+                    if (!response.isSuccessful) {
+                        throw Exception("AniList HTTP ${response.code}")
+                    }
+                    TrackerListParsers.parseAniListCollection(
+                        responseBody = response.body.string(),
+                        trackerId = trackerId,
+                    )
+                }
+            }
+        }
     }
 
     private fun createFuzzyDate(dateValue: Long): FuzzyDateInput {
