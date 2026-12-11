@@ -185,13 +185,45 @@
         </section>
 
         <section class="doc-section" id="extensions">
-          <h2 data-i18n="d6_h2">6. Ekstensi Mihon &amp; BYOR Portable Plugins</h2>
+          <h2 data-i18n="d6_h2">6. Cara Pasang Ekstensi &amp; Portable Plugins</h2>
           <p data-i18n="d6_p1">
-            Mihon Sync <strong>tidak memodifikasi</strong> <code class="inline-code">:source-api</code>, <code class="inline-code">NetworkHelper</code>, maupun <code class="inline-code">ExtensionLoader</code>, sehingga repositori ekstensi APK komunitas (seperti Keiyoushi) berjalan 100% normal di build Standard &amp; No-GMS.
+            Mihon Sync <strong>tidak menyertakan sumber komik bawaan</strong> (<em>Bring Your Own Repo / BYOR</em>). Karena <code class="inline-code">:source-api</code>, <code class="inline-code">NetworkHelper</code>, dan <code class="inline-code">ExtensionLoader</code> dijaga 100% utuh, kamu bisa memasang ekstensi APK komunitas maupun plugin portabel non-APK dengan langkah berikut:
           </p>
+
+          <h3 data-i18n="d6_apk_h3">Opsi A: Ekstensi APK Mihon (Build Standard &amp; Huawei No-GMS)</h3>
+          <ol>
+            <li data-i18n="d6_apk_s1">Buka <strong>More → Settings → Browse → Extension repos</strong>, lalu ketuk tombol <strong>Add</strong> (atau langsung klik tautan 1-klik <code class="inline-code">tachiyomi://add-repo?url=...</code> dari penyedia repo komunitas yang kamu percaya).</li>
+            <li data-i18n="d6_apk_s2">Tempel URL <code class="inline-code">index.min.json</code> dari repositori ekstensi pihak ketiga, lalu ketuk <strong>Add</strong>.</li>
+            <li data-i18n="d6_apk_s3">Buka tab <strong>Browse → Extensions</strong>, lalu tarik ke bawah (<em>pull to refresh</em>) hingga daftar ekstensi tampil.</li>
+            <li data-i18n="d6_apk_s4">Cari sumber yang diinginkan dan ketuk <strong>Install</strong>. Jika Android meminta izin <em>Install unknown apps</em> untuk pertama kali, izinkan lalu kembali untuk menyelesaikan pemasangan.</li>
+            <li data-i18n="d6_apk_s5">Jika muncul prompt keamanan tanda tangan, ketuk <strong>Trust</strong> agar ekstensi dapat berjalan.</li>
+            <li data-i18n="d6_apk_s6">Buka tab <strong>Browse → Sources</strong>. Jika sumber tidak langsung terlihat karena beda bahasa dengan HP-mu, ketuk ikon <strong>Filter</strong> di pojok kanan atas lalu aktifkan bahasanya (mis. Indonesian, English, Japanese).</li>
+          </ol>
+
+          <div class="callout info">
+            <strong data-i18n="d6_tip_t">Tips Xiaomi / MIUI &amp; Update Ekstensi Otomatis</strong>
+            <span data-i18n="d6_tip_b">Jika pemasangan ekstensi gagal di Xiaomi/MIUI, ubah installer di More → Settings → Advanced → Extension installer ke Legacy. Untuk update ekstensi massal tanpa konfirmasi berulang di Android 12+, gunakan PackageInstaller atau Shizuku.</span>
+          </div>
+
+          <h3 data-i18n="d6_port_h3">Opsi B: Portable Plugins Non-APK &amp; Aidoku .aix (Clean BYOR, Desktop &amp; Web PWA)</h3>
           <p data-i18n="d6_p2">
-            Sebagai pelengkap lintas platform (dan untuk build <strong>Clean</strong> / Desktop / Web), Mihon Sync juga mendukung <strong>Portable Plugins (BYOR)</strong> yang ditandatangani dengan Ed25519 (<code class="inline-code">.msync-src.json</code>) dan paket <strong>Aidoku (<code class="inline-code">.aix</code>)</strong> yang dijalankan dalam sandbox Rust <code class="inline-code">wasmi</code> dengan batasan host allowlist, anti-SSRF, dan isolasi NSFW per profil.
+            Cocok untuk build <strong>Clean</strong> (tanpa izin install APK), <strong>MSync Desktop</strong>, dan <strong>Web PWA</strong>, sekaligus bisa dipakai di Standard &amp; No-GMS. Seluruh plugin diverifikasi SHA-256 dan berjalan aman di dalam sandbox Rust <code class="inline-code">wasmi</code>.
           </p>
+          <ol>
+            <li data-i18n="d6_port_s1">Di Android, buka <strong>More → Settings → Browse → Portable plugin repos (Non-APK)</strong>. Di <strong>MSync Desktop / Web PWA</strong>, buka menu <strong>Sources</strong> di sidebar kiri.</li>
+            <li data-i18n="d6_port_s2">Pilih <strong>Add signed repo</strong>, masukkan URL <code class="inline-code">index.json</code> (HTTPS) dari repo bertanda tangan Ed25519 (dan opsional kunci publik tersemat), lalu ketuk <strong>Verify &amp; add</strong>—atau pilih <strong>Import .msync-src.json</strong> / paket Aidoku <code class="inline-code">.aix</code> langsung dari penyimpanan.</li>
+            <li data-i18n="d6_port_s3">Ketuk <strong>Install</strong> pada plugin yang diinginkan. Sumber akan langsung aktif di tab Browse sesuai kebijakan NSFW profil aktif (profil SFW otomatis menyembunyikan plugin dewasa).</li>
+          </ol>
+
+          <h3 data-i18n="d6_loc_h3">Opsi C: Local Source (Komik Offline Tanpa Ekstensi)</h3>
+          <p data-i18n="d6_loc_p">
+            Simpan berkas komikmu di <code class="inline-code">&lt;Storage Location&gt;/local/&lt;Judul Manga&gt;/&lt;Bab&gt;.cbz</code> (atau folder gambar per bab), lalu buka <strong>Browse → Sources → Local source</strong> untuk langsung membacanya secara offline.
+          </p>
+
+          <div class="callout warn">
+            <strong data-i18n="d6_disc_t">Catatan BYOR (Bring Your Own Repo)</strong>
+            <span data-i18n="d6_disc_b">Mihon Sync tidak menghosting, menyediakan, ataupun berafiliasi dengan repositori ekstensi pihak ketiga mana pun. Pastikan kamu hanya menambahkan repo dari sumber komunitas yang kamu percaya.</span>
+          </div>
         </section>
 
         <section class="doc-section" id="trackers">
@@ -243,7 +275,7 @@
             </details>
           </div>
           <div style="margin-top: 18px;">
-            <a class="btn btn-secondary btn-sm" href="./faq.html" data-i18n="docs_full_faq_btn">Buka Halaman FAQ Lengkap (33 Pertanyaan) →</a>
+            <a class="btn btn-secondary btn-sm" href="./faq.html" data-i18n="docs_full_faq_btn">Buka Halaman FAQ Lengkap (34 Pertanyaan) →</a>
           </div>
         </section>
 

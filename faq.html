@@ -104,7 +104,7 @@
           </p>
 
           <div class="faq-toolbar">
-            <span id="faq-count" class="comic-sticker gold" data-i18n="faq_count_all">33 Pertanyaan · 8 Kategori</span>
+            <span id="faq-count" class="comic-sticker gold" data-i18n="faq_count_all">34 Pertanyaan · 8 Kategori</span>
             <div class="faq-toolbar-actions">
               <button id="faq-expand-all" class="btn btn-ghost btn-sm" type="button" data-i18n="faq_expand_all">Buka Semua</button>
               <a class="btn btn-secondary btn-sm" href="./docs.html" data-i18n="faq_to_docs">Lihat Panduan Setup →</a>
@@ -264,6 +264,13 @@
         <section class="doc-section" id="browse-extensions">
           <h2 data-i18n="fq_s5_h2">5. Browse, Ekstensi &amp; Local Source</h2>
           <div class="faq-list">
+            <details class="faq-item">
+              <summary data-i18n="fq_b0_q">Bagaimana cara memasang ekstensi / menambahkan repo ekstensi di Mihon Sync?</summary>
+              <div class="faq-answer" data-i18n="fq_b0_a">
+                Untuk ekstensi APK (build Standard &amp; No-GMS): buka More → Settings → Browse → Extension repos → Add, tempel URL index.min.json dari repo pihak ketiga yang kamu percaya, lalu tarik refresh di Browse → Extensions dan ketuk Install → Trust. Untuk build Clean, Desktop, atau Web PWA: buka More → Settings → Browse → Portable plugin repos (Non-APK) (atau menu Sources di MSync) lalu tambahkan repo index.json bertanda tangan Ed25519 atau impor berkas .msync-src.json / Aidoku .aix. Lihat langkah lengkapnya di halaman Panduan bagian 6.
+              </div>
+            </details>
+
             <details class="faq-item">
               <summary data-i18n="fq_b1_q">Kenapa ekstensi / sumber yang sudah dipasang tidak muncul di daftar?</summary>
               <div class="faq-answer" data-i18n="fq_b1_a">
