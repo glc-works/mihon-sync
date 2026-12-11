@@ -42,6 +42,7 @@ fun NewUpdateScreen(
     onRejectUpdate: () -> Unit,
     onSkipUpdate: () -> Unit,
     errorMessage: String? = null,
+    currentVersionName: String? = null,
 ) {
     var showSkipDialog by remember { mutableStateOf(false) }
     if (showSkipDialog) {
@@ -68,10 +69,19 @@ fun NewUpdateScreen(
         )
     }
 
+    val subtitleText = remember(currentVersionName, versionName) {
+        val installed = currentVersionName?.trim().orEmpty()
+        if (installed.isNotEmpty() && !installed.equals(versionName.trim(), ignoreCase = true)) {
+            "$installed → $versionName"
+        } else {
+            versionName
+        }
+    }
+
     InfoScreen(
         icon = MaterialSymbols.Rounded.Verified,
         headingText = stringResource(MR.strings.update_check_notification_update_available),
-        subtitleText = versionName,
+        subtitleText = subtitleText,
         acceptText = when (stage) {
             NewUpdateScreenModel.Stage.Available -> stringResource(MR.strings.update_check_confirm)
             NewUpdateScreenModel.Stage.Downloading -> stringResource(

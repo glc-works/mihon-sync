@@ -244,4 +244,96 @@ class AppUpdateCheckerTest {
         ) as GetApplicationRelease.Result.NewUpdate
         nightlyUpdate.release.version shouldBe "r1234"
     }
+
+    @Test
+    fun `AppUpdateStaticFeedParser builds cumulative changelog across multi-version jumps`() {
+        val multiReleaseFeed = """
+            {
+              "channel": "stable",
+              "tag_name": "v0.21.3-sync.40",
+              "body": "## What's Changed\n* Unified Sources & Multi-Source Search by @dev in https://github.com/glc-works/mihon-sync/pull/67\n\n\n**Full Changelog**: https://github.com/glc-works/mihon-sync/compare/v0.21.3-sync.39...v0.21.3-sync.40",
+              "html_url": "https://github.com/glc-works/mihon-sync/releases/tag/v0.21.3-sync.40",
+              "assets": [
+                {
+                  "name": "mihon-sync-v0.21.3-sync.40-arm64-v8a.apk",
+                  "browser_download_url": "https://github.com/glc-works/mihon-sync/releases/download/v0.21.3-sync.40/mihon-sync-v0.21.3-sync.40-arm64-v8a.apk"
+                }
+              ],
+              "recent_releases": [
+                {
+                  "tag_name": "v0.21.3-sync.38",
+                  "body": "## What's Changed\n* Fix Reader Settings bottom sheet\n\n**Full Changelog**: https://github.com/glc-works/mihon-sync/compare/v0.21.3-sync.37...v0.21.3-sync.38"
+                },
+                {
+                  "tag_name": "v0.21.3-sync.40",
+                  "body": "## What's Changed\n* Unified Sources & Multi-Source Search by @dev in https://github.com/glc-works/mihon-sync/pull/67\n\n**Full Changelog**: https://github.com/glc-works/mihon-sync/compare/v0.21.3-sync.39...v0.21.3-sync.40"
+                },
+                {
+                  "tag_name": "v0.21.3-sync.39",
+                  "body": "## What's Changed\n* Add Library Duplicate Detector\n\n**Full Changelog**: https://github.com/glc-works/mihon-sync/compare/v0.21.3-sync.38...v0.21.3-sync.39"
+                },
+                {
+                  "tag_name": "v0.21.3-sync.37",
+                  "body": "## What's Changed\n* Batch source migration overhaul\n\n**Full Changelog**: https://github.com/glc-works/mihon-sync/compare/v0.21.3-sync.36...v0.21.3-sync.37"
+                },
+                {
+                  "tag_name": "v0.21.3-sync.36",
+                  "body": "## What's Changed\n* Port upstream Mihon improvements"
+                },
+                {
+                  "tag_name": "v0.21.3-sync.35",
+                  "body": "## What's Changed\n* Already installed version should be excluded"
+                },
+                {
+                  "tag_name": "v0.21.3-sync.34",
+                  "body": "## What's Changed\n* Older version should be excluded"
+                }
+              ]
+            }
+        """.trimIndent()
+
+        // Jumping from .35 -> .40 should include .40, .39, .38, .37, .36 in descending order and exclude .35 / .34
+        val jumpUpdate = AppUpdateStaticFeedParser.resolveFeedResult(
+            feedJson = multiReleaseFeed,
+            repository = "glc-works/mihon-sync",
+            isNightly = false,
+            currentCommitCount = 100,
+            currentVersionName = "0.21.3-sync.35",
+            supportedAbis = listOf("arm64-v8a"),
+        ) as GetApplicationRelease.Result.NewUpdate
+
+        jumpUpdate.release.info shouldBe """
+            ## v0.21.3-sync.40
+            * Unified Sources & Multi-Source Search by @dev in https://github.com/glc-works/mihon-sync/pull/67
+
+            ## v0.21.3-sync.39
+            * Add Library Duplicate Detector
+
+            ## v0.21.3-sync.38
+            * Fix Reader Settings bottom sheet
+
+            ## v0.21.3-sync.37
+            * Batch source migration overhaul
+
+            ## v0.21.3-sync.36
+            * Port upstream Mihon improvements
+
+            **Full Changelog**: https://github.com/glc-works/mihon-sync/compare/v0.21.3-sync.35...v0.21.3-sync.40
+        """.trimIndent()
+
+        // Single-version jump (.39 -> .40) keeps the original single-release body untouched
+        val singleStepUpdate = AppUpdateStaticFeedParser.resolveFeedResult(
+            feedJson = multiReleaseFeed,
+            repository = "glc-works/mihon-sync",
+            isNightly = false,
+            currentCommitCount = 100,
+            currentVersionName = "0.21.3-sync.39",
+            supportedAbis = listOf("arm64-v8a"),
+        ) as GetApplicationRelease.Result.NewUpdate
+
+        singleStepUpdate.release.info shouldBe
+            "## What's Changed\n* Unified Sources & Multi-Source Search by @dev in " +
+            "https://github.com/glc-works/mihon-sync/pull/67\n\n\n" +
+            "**Full Changelog**: https://github.com/glc-works/mihon-sync/compare/v0.21.3-sync.39...v0.21.3-sync.40"
+    }
 }

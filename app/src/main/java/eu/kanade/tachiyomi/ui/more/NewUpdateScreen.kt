@@ -6,6 +6,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.platform.LocalContext
 import dev.zacsweers.metrox.viewmodel.assistedMetroViewModel
 import eu.kanade.presentation.more.NewUpdateScreen
+import eu.kanade.tachiyomi.data.updater.RELEASE_TAG
 import eu.kanade.tachiyomi.util.system.openInBrowser
 import mihon.core.navigation.LocalNavigator
 
@@ -31,6 +32,7 @@ fun NewUpdateScreen(
         downloadProgress = { state.downloadProgress },
         changelogInfo = state.changelogInfo,
         errorMessage = state.errorMessage,
+        currentVersionName = RELEASE_TAG,
         onOpenInBrowser = { context.openInBrowser(releaseLink) },
         onAcceptUpdate = {
             when (state.stage) {
