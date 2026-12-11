@@ -26,12 +26,12 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import mihon.feature.common.MihonHapticKind
+import mihon.feature.common.rememberMihonHaptics
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.rounded.Person
 import mihon.icons.materialsymbols.rounded.Sync
@@ -48,7 +48,7 @@ fun MoreAccountSyncCard(
     onClickOpenSyncSettings: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val haptic = LocalHapticFeedback.current
+    val haptics = rememberMihonHaptics()
     val tone = MoreSyncCardFormatter.resolveTone(status)
     val isAlert = tone == MoreSyncCardTone.NEEDS_REAUTH || tone == MoreSyncCardTone.ERROR
     val cardColor = if (isAlert) {
@@ -119,7 +119,7 @@ fun MoreAccountSyncCard(
                 ) {
                     Button(
                         onClick = {
-                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            haptics(MihonHapticKind.ACTION_CONFIRM)
                             onClickSignInGlc()
                         },
                         modifier = Modifier.weight(1f),
@@ -267,7 +267,7 @@ fun MoreAccountSyncCard(
                     FilledTonalButton(
                         enabled = !status.isSyncing,
                         onClick = {
-                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            haptics(MihonHapticKind.ACTION_CONFIRM)
                             if (status.backend == SyncBackendType.GLC_DRIVE) {
                                 onClickSignInGlc()
                             } else {
@@ -285,7 +285,7 @@ fun MoreAccountSyncCard(
                     FilledTonalButton(
                         enabled = !status.isSyncing,
                         onClick = {
-                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            haptics(MihonHapticKind.ACTION_CONFIRM)
                             onClickSyncNow()
                         },
                         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),

@@ -44,7 +44,6 @@ import tachiyomi.presentation.core.components.FastScrollLazyColumn
 import tachiyomi.presentation.core.components.material.PullRefresh
 import tachiyomi.presentation.core.components.material.Scaffold
 import tachiyomi.presentation.core.i18n.stringResource
-import tachiyomi.presentation.core.screens.EmptyScreen
 import tachiyomi.presentation.core.screens.LoadingScreen
 import tachiyomi.presentation.core.theme.active
 import kotlin.time.Duration.Companion.seconds
@@ -142,11 +141,33 @@ fun UpdateScreen(
                             UpdatesErrorsMigrateBanner(
                                 onMigrateFailed = onMigrateFailed,
                             )
-                            EmptyScreen(
-                                stringRes = if (hasActiveFilters) {
-                                    MR.strings.error_no_match
+                            mihon.feature.common.ContextualEmptyState(
+                                icon = if (hasActiveFilters) {
+                                    MaterialSymbols.Rounded.FilterList
                                 } else {
-                                    MR.strings.information_no_recent
+                                    MaterialSymbols.Rounded.Refresh
+                                },
+                                title = stringResource(
+                                    if (hasActiveFilters) {
+                                        MR.strings.error_no_match
+                                    } else {
+                                        MR.strings.information_no_recent
+                                    },
+                                ),
+                                actionLabel = androidx.compose.ui.res.stringResource(
+                                    if (hasActiveFilters) {
+                                        mihon.i18n.fork.R.string.empty_action_clear_filters
+                                    } else {
+                                        mihon.i18n.fork.R.string.empty_action_check_updates
+                                    },
+                                ),
+                                onAction = if (hasActiveFilters) {
+                                    onClearQuickFilters
+                                } else {
+                                    {
+                                        scope.launch { onUpdateLibrary() }
+                                        Unit
+                                    }
                                 },
                                 modifier = Modifier.weight(1f),
                             )
@@ -218,7 +239,7 @@ private fun UpdatesQuickFilterBar(
     onToggleDownloaded: () -> Unit,
     onToggleBookmarked: () -> Unit,
 ) {
-    val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
+    val haptics = mihon.feature.common.rememberMihonHaptics()
     val allSelected = filterUnread == tachiyomi.core.common.preference.TriState.DISABLED &&
         filterDownloaded == tachiyomi.core.common.preference.TriState.DISABLED &&
         filterBookmarked == tachiyomi.core.common.preference.TriState.DISABLED
@@ -233,7 +254,7 @@ private fun UpdatesQuickFilterBar(
             androidx.compose.material3.FilterChip(
                 selected = allSelected,
                 onClick = {
-                    haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove)
+                    haptics(mihon.feature.common.MihonHapticKind.CHIP_TOGGLE)
                     onClearQuickFilters()
                 },
                 label = {
@@ -249,7 +270,7 @@ private fun UpdatesQuickFilterBar(
             androidx.compose.material3.FilterChip(
                 selected = filterUnread == tachiyomi.core.common.preference.TriState.ENABLED_IS,
                 onClick = {
-                    haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove)
+                    haptics(mihon.feature.common.MihonHapticKind.CHIP_TOGGLE)
                     onToggleUnread()
                 },
                 label = {
@@ -265,7 +286,7 @@ private fun UpdatesQuickFilterBar(
             androidx.compose.material3.FilterChip(
                 selected = filterDownloaded == tachiyomi.core.common.preference.TriState.ENABLED_IS,
                 onClick = {
-                    haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove)
+                    haptics(mihon.feature.common.MihonHapticKind.CHIP_TOGGLE)
                     onToggleDownloaded()
                 },
                 label = {
@@ -281,7 +302,7 @@ private fun UpdatesQuickFilterBar(
             androidx.compose.material3.FilterChip(
                 selected = filterBookmarked == tachiyomi.core.common.preference.TriState.ENABLED_IS,
                 onClick = {
-                    haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove)
+                    haptics(mihon.feature.common.MihonHapticKind.CHIP_TOGGLE)
                     onToggleBookmarked()
                 },
                 label = {

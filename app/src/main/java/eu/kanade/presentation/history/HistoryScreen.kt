@@ -50,6 +50,8 @@ import kotlinx.datetime.LocalDate
 import mihon.app.di.appGraph
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.rounded.DeleteSweep
+import mihon.icons.materialsymbols.rounded.Schedule
+import mihon.icons.materialsymbols.rounded.Search
 import mihon.icons.materialsymbols.roundedfilled.PlayArrow
 import tachiyomi.domain.history.model.HistoryWithRelations
 import tachiyomi.i18n.MR
@@ -57,7 +59,6 @@ import tachiyomi.presentation.core.components.FastScrollLazyColumn
 import tachiyomi.presentation.core.components.ListGroupHeader
 import tachiyomi.presentation.core.components.material.Scaffold
 import tachiyomi.presentation.core.i18n.stringResource
-import tachiyomi.presentation.core.screens.EmptyScreen
 import tachiyomi.presentation.core.screens.LoadingScreen
 import tachiyomi.presentation.core.util.collectAsState
 import androidx.compose.ui.res.stringResource as androidStringResource
@@ -74,6 +75,7 @@ fun HistoryScreen(
     onDialogChange: (HistoryViewModel.Dialog?) -> Unit,
     onClickMoveToProfile: ((mangaId: Long) -> Unit)? = null,
     onClickMoveAllToProfile: (() -> Unit)? = null,
+    onOpenLibrary: (() -> Unit)? = null,
 ) {
     Scaffold(
         topBar = { scrollBehavior ->
@@ -116,13 +118,26 @@ fun HistoryScreen(
             if (it == null) {
                 LoadingScreen(Modifier.padding(contentPadding))
             } else if (it.isEmpty()) {
-                val msg = if (!state.searchQuery.isNullOrEmpty()) {
-                    MR.strings.no_results_found
-                } else {
-                    MR.strings.information_no_recent_manga
-                }
-                EmptyScreen(
-                    stringRes = msg,
+                val isSearching = !state.searchQuery.isNullOrEmpty()
+                mihon.feature.common.ContextualEmptyState(
+                    icon = if (isSearching) {
+                        MaterialSymbols.Rounded.Search
+                    } else {
+                        MaterialSymbols.Rounded.Schedule
+                    },
+                    title = stringResource(
+                        if (isSearching) MR.strings.no_results_found else MR.strings.information_no_recent_manga,
+                    ),
+                    actionLabel = when {
+                        isSearching -> androidStringResource(ForkR.string.empty_action_clear_search)
+                        onOpenLibrary != null -> androidStringResource(ForkR.string.empty_action_open_library)
+                        else -> null
+                    },
+                    onAction = when {
+                        isSearching -> ({ onSearchQueryChange("") })
+                        onOpenLibrary != null -> onOpenLibrary
+                        else -> null
+                    },
                     modifier = Modifier.padding(contentPadding),
                 )
             } else {

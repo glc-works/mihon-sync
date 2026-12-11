@@ -189,6 +189,7 @@ fun unifiedSourcesTab(
                         sourceGroups = sourceGroups,
                         portableSourceIds = portableSourceIds,
                         onManageGroups = { showGroupManager = true },
+                        onOpenExtensions = { onSelectSegment(SourcesTabSegment.EXTENSIONS) },
                     )
                 } else {
                     val extState by extensionsViewModel.state.collectAsStateWithLifecycle()

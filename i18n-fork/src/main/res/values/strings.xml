@@ -609,4 +609,14 @@
     <string name="onboarding_account_sign_in_button">Continue with GLC Account</string>
     <string name="onboarding_account_connected_badge">Signed in as %1$s</string>
     <string name="onboarding_account_other_sync">Use WebDAV / S3 instead</string>
+    <string name="empty_action_open_library">Open Library</string>
+    <string name="empty_action_clear_search">Clear search</string>
+    <string name="empty_action_clear_filters">Clear filters</string>
+    <string name="empty_action_check_updates">Check for updates</string>
+    <string name="empty_action_open_extensions">Install &amp; updates</string>
+    <string name="search_discovery_empty_title">Search across all your sources</string>
+    <string name="search_discovery_empty_subtitle">Type a manga title, pick tags, or narrow sources with the filter chips above.</string>
+    <string name="search_remove_recent_cd">Remove recent search</string>
+    <string name="search_open_source_cd">Open %1$s</string>
+    <string name="library_filter_remove_cd">Remove filter %1$s</string>
 </resources>

@@ -608,4 +608,14 @@
     <string name="onboarding_account_sign_in_button">Lanjutkan dengan Akun GLC</string>
     <string name="onboarding_account_connected_badge">Masuk sebagai %1$s</string>
     <string name="onboarding_account_other_sync">Gunakan WebDAV / S3</string>
+    <string name="empty_action_open_library">Buka Pustaka</string>
+    <string name="empty_action_clear_search">Hapus pencarian</string>
+    <string name="empty_action_clear_filters">Reset filter</string>
+    <string name="empty_action_check_updates">Cek pembaruan</string>
+    <string name="empty_action_open_extensions">Pasang &amp; pembaruan</string>
+    <string name="search_discovery_empty_title">Cari di semua sumber aktif</string>
+    <string name="search_discovery_empty_subtitle">Ketik judul manga, pilih tag, atau saring sumber dengan chip filter di atas.</string>
+    <string name="search_remove_recent_cd">Hapus pencarian terbaru</string>
+    <string name="search_open_source_cd">Buka %1$s</string>
+    <string name="library_filter_remove_cd">Hapus filter %1$s</string>
 </resources>

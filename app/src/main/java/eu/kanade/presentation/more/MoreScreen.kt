@@ -186,9 +186,13 @@ fun MoreScreen(
                                     overflow = TextOverflow.Ellipsis,
                                 )
                             }
+                            val haptics = mihon.feature.common.rememberMihonHaptics()
                             if (showQuickLockVault) {
                                 FilledTonalButton(
-                                    onClick = onClickLockVault,
+                                    onClick = {
+                                        haptics(mihon.feature.common.MihonHapticKind.ACTION_CONFIRM)
+                                        onClickLockVault()
+                                    },
                                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
                                 ) {
                                     Text(
@@ -217,6 +221,7 @@ fun MoreScreen(
                         }
 
                         if (visibleProfiles.size > 1) {
+                            val haptics = mihon.feature.common.rememberMihonHaptics()
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -229,7 +234,12 @@ fun MoreScreen(
                                     val selected = profile.profileId == activeProfileId
                                     FilterChip(
                                         selected = selected,
-                                        onClick = { if (!selected) onSelectProfile(profile) },
+                                        onClick = {
+                                            if (!selected) {
+                                                haptics(mihon.feature.common.MihonHapticKind.CHIP_TOGGLE)
+                                                onSelectProfile(profile)
+                                            }
+                                        },
                                         label = {
                                             Text(
                                                 text = profile.displayName,

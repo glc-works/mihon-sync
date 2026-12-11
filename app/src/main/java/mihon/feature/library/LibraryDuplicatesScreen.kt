@@ -128,24 +128,9 @@ data object LibraryDuplicatesScreen : NavKey {
         ) { contentPadding ->
             when {
                 isLoading -> {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .padding(contentPadding),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Column(
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(12.dp),
-                        ) {
-                            CircularProgressIndicator(modifier = Modifier.size(32.dp), strokeWidth = 2.5.dp)
-                            Text(
-                                text = stringResource(ForkR.string.library_duplicates_scanning),
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                    }
+                    mihon.feature.common.DuplicateGroupListSkeleton(
+                        contentPadding = contentPadding,
+                    )
                 }
                 visibleGroups.isEmpty() -> {
                     Box(
