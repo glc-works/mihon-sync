@@ -797,6 +797,8 @@ internal open class UniffiVTableCallbackInterfaceAidokuHttpBridge(
 
 
 
+
+
 // A JNA Library to expose the extern-C FFI definitions.
 // This is an implementation detail which will be called internally by the public API.
 
@@ -830,6 +832,8 @@ internal interface UniffiLib : Library {
     fun uniffi_msync_uniffi_fn_func_canonicalize_tag(`raw`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus,
     ): RustBuffer.ByValue
     fun uniffi_msync_uniffi_fn_func_compact_sync_ops(`opsJson`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus,
+    ): RustBuffer.ByValue
+    fun uniffi_msync_uniffi_fn_func_core_info(uniffi_out_err: UniffiRustCallStatus,
     ): RustBuffer.ByValue
     fun uniffi_msync_uniffi_fn_func_decode_sync_ops_gzip_base64(`gzipBase64`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus,
     ): RustBuffer.ByValue
@@ -1005,6 +1009,8 @@ internal interface UniffiLib : Library {
     ): Short
     fun uniffi_msync_uniffi_checksum_func_compact_sync_ops(
     ): Short
+    fun uniffi_msync_uniffi_checksum_func_core_info(
+    ): Short
     fun uniffi_msync_uniffi_checksum_func_decode_sync_ops_gzip_base64(
     ): Short
     fun uniffi_msync_uniffi_checksum_func_decrypt_e2e_payload_base64(
@@ -1092,6 +1098,9 @@ private fun uniffiCheckApiChecksums(lib: UniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_msync_uniffi_checksum_func_compact_sync_ops() != 29907.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_msync_uniffi_checksum_func_core_info() != 5253.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_msync_uniffi_checksum_func_decode_sync_ops_gzip_base64() != 3585.toShort()) {
@@ -1525,6 +1534,15 @@ public object FfiConverterOptionalDouble: FfiConverterRustBuffer<kotlin.Double?>
     uniffiRustCall() { _status ->
     UniffiLib.INSTANCE.uniffi_msync_uniffi_fn_func_compact_sync_ops(
         FfiConverterString.lower(`opsJson`),_status)
+}
+    )
+    }
+
+ fun `coreInfo`(): kotlin.String {
+            return FfiConverterString.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.INSTANCE.uniffi_msync_uniffi_fn_func_core_info(
+        _status)
 }
     )
     }

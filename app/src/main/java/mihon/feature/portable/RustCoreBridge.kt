@@ -20,7 +20,7 @@ import kotlinx.serialization.json.jsonPrimitive
  */
 object RustCoreBridge {
 
-    const val CORE_VERSION = "0.5.0"
+    const val CORE_VERSION = "0.5.1"
 
     val isAvailable: Boolean by lazy {
         runCatching {
@@ -28,6 +28,10 @@ object RustCoreBridge {
             res.contains("\"ok\":true")
         }.getOrDefault(false)
     }
+
+    fun coreInfo(): JsonObject? = runCatching {
+        unwrapEnvelope(uniffi.msync_uniffi.coreInfo()).jsonObject
+    }.getOrNull()
 
     @Serializable
     data class AidokuRepoEntryDto(
