@@ -148,6 +148,16 @@ fun HistoryTab() {
                     snackbarHostState.showSnackbar(context.stringResource(MR.strings.internal_error))
                 HistoryViewModel.Event.HistoryCleared ->
                     snackbarHostState.showSnackbar(context.stringResource(MR.strings.clear_history_completed))
+                is HistoryViewModel.Event.HistoryEntryRemoved -> {
+                    val result = snackbarHostState.showSnackbar(
+                        message = context.getString(mihon.i18n.fork.R.string.history_entry_removed_snackbar),
+                        actionLabel = context.getString(mihon.i18n.fork.R.string.action_undo_snackbar),
+                        withDismissAction = true,
+                    )
+                    if (result == androidx.compose.material3.SnackbarResult.ActionPerformed) {
+                        viewModel.restoreHistoryEntry(e.history)
+                    }
+                }
                 is HistoryViewModel.Event.OpenChapter -> openChapter(context, snackbarHostState, e.chapter)
             }
         }

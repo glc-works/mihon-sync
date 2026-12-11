@@ -47,6 +47,8 @@ import tachiyomi.domain.chapter.model.Chapter
 import tachiyomi.domain.history.interactor.GetHistory
 import tachiyomi.domain.history.interactor.GetNextChapters
 import tachiyomi.domain.history.interactor.RemoveHistory
+import tachiyomi.domain.history.interactor.UpsertHistory
+import tachiyomi.domain.history.model.HistoryUpdate
 import tachiyomi.domain.history.model.HistoryWithRelations
 import tachiyomi.domain.library.service.LibraryPreferences
 import tachiyomi.domain.manga.interactor.GetDuplicateLibraryManga
@@ -55,6 +57,7 @@ import tachiyomi.domain.manga.interactor.GetManga
 import tachiyomi.domain.manga.model.Manga
 import tachiyomi.domain.manga.model.MangaWithChapterCount
 import tachiyomi.domain.source.service.SourceManager
+import kotlin.time.Clock
 import kotlin.time.Duration.Companion.seconds
 
 @Inject
@@ -70,6 +73,7 @@ class HistoryViewModel(
     private val getNextChapters: GetNextChapters,
     private val libraryPreferences: LibraryPreferences,
     private val removeHistory: RemoveHistory,
+    private val upsertHistory: UpsertHistory,
     private val setMangaCategories: SetMangaCategories,
     private val updateManga: UpdateManga,
     private val sourceManager: SourceManager,
@@ -177,6 +181,19 @@ class HistoryViewModel(
     fun removeFromHistory(history: HistoryWithRelations) {
         viewModelScope.launch {
             removeHistory.await(history)
+            _events.send(Event.HistoryEntryRemoved(history))
+        }
+    }
+
+    fun restoreHistoryEntry(history: HistoryWithRelations) {
+        viewModelScope.launch {
+            upsertHistory.await(
+                HistoryUpdate(
+                    chapterId = history.chapterId,
+                    readAt = history.readAt ?: Clock.System.now(),
+                    sessionReadDuration = history.readDuration,
+                ),
+            )
         }
     }
 
@@ -344,5 +361,6 @@ class HistoryViewModel(
         data class OpenChapter(val chapter: Chapter?) : Event
         data object InternalError : Event
         data object HistoryCleared : Event
+        data class HistoryEntryRemoved(val history: HistoryWithRelations) : Event
     }
 }

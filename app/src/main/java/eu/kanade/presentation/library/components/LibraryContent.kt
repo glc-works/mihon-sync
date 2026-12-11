@@ -9,16 +9,20 @@ import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalLayoutDirection
 import eu.kanade.core.preference.PreferenceMutableState
 import eu.kanade.tachiyomi.ui.library.LibraryItem
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import mihon.feature.library.ActiveLibraryFilterChip
 import tachiyomi.domain.category.model.Category
 import tachiyomi.domain.library.model.LibraryDisplayMode
 import tachiyomi.domain.library.model.LibraryManga
@@ -45,7 +49,15 @@ fun LibraryContent(
     getDisplayMode: (Int) -> PreferenceMutableState<LibraryDisplayMode>,
     getColumnsForOrientation: (Boolean) -> PreferenceMutableState<Int>,
     getItemsForCategory: (Category) -> List<LibraryItem>,
+    activeFilterChips: List<ActiveLibraryFilterChip> = emptyList(),
+    onRemoveFilterChip: (ActiveLibraryFilterChip) -> Unit = {},
+    onClearAllFilters: () -> Unit = {},
+    continueReadingItems: List<LibraryManga> = emptyList(),
+    showContinueReadingStrip: Boolean = false,
+    onClickContinueStripItem: ((LibraryManga) -> Unit)? = null,
+    showCoverReadingProgress: Boolean = false,
 ) {
+    val haptic = LocalHapticFeedback.current
     Column(
         modifier = Modifier.padding(
             top = contentPadding.calculateTopPadding(),
@@ -57,6 +69,8 @@ fun LibraryContent(
 
         val scope = rememberCoroutineScope()
         var isRefreshing by remember(pagerState.currentPage) { mutableStateOf(false) }
+        var scrollToTopTrigger by remember { mutableIntStateOf(0) }
+        var scrollToTopPage by remember { mutableIntStateOf(-1) }
 
         if (showPageTabs && categories.isNotEmpty() && (categories.size > 1 || !categories.first().isSystemCategory)) {
             LaunchedEffect(categories) {
@@ -68,11 +82,39 @@ fun LibraryContent(
                 categories = categories,
                 pagerState = pagerState,
                 getItemCountForCategory = getItemCountForCategory,
-                onTabItemClick = {
-                    scope.launch {
-                        pagerState.animateScrollToPage(it)
+                onTabItemClick = { clickedPage ->
+                    if (clickedPage == pagerState.currentPage) {
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        scrollToTopPage = clickedPage
+                        scrollToTopTrigger++
+                    } else {
+                        scope.launch {
+                            pagerState.animateScrollToPage(clickedPage)
+                        }
                     }
                 },
+            )
+        }
+
+        if (selection.isEmpty() && activeFilterChips.isNotEmpty()) {
+            LibraryActiveFilterBar(
+                chips = activeFilterChips,
+                onRemoveFilter = onRemoveFilterChip,
+                onClearAll = onClearAllFilters,
+            )
+        }
+
+        if (
+            selection.isEmpty() &&
+            searchQuery.isNullOrEmpty() &&
+            showContinueReadingStrip &&
+            continueReadingItems.isNotEmpty() &&
+            onClickContinueStripItem != null
+        ) {
+            LibraryContinueReadingStrip(
+                items = continueReadingItems,
+                onClickManga = onClickManga,
+                onContinueReading = onClickContinueStripItem,
             )
         }
 
@@ -109,6 +151,9 @@ fun LibraryContent(
                 },
                 onLongClickManga = onToggleRangeSelection,
                 onClickContinueReading = onContinueReadingClicked,
+                showCoverReadingProgress = showCoverReadingProgress,
+                scrollToTopPage = scrollToTopPage,
+                scrollToTopTrigger = scrollToTopTrigger,
             )
         }
 

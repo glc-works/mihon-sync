@@ -59,6 +59,10 @@ fun UpdatesTab() {
                 navigator.push(mihon.core.navigation.MigrationConfigRoute(failedIds))
             }
         },
+        onClearQuickFilters = viewModel::clearQuickFilters,
+        onToggleQuickUnread = viewModel::toggleQuickUnread,
+        onToggleQuickDownloaded = viewModel::toggleQuickDownloaded,
+        onToggleQuickBookmarked = viewModel::toggleQuickBookmarked,
     )
 
     val onDismissDialog = { viewModel.setDialog(null) }
@@ -91,6 +95,24 @@ fun UpdatesTab() {
                         MR.strings.update_already_running
                     }
                     viewModel.snackbarHostState.showSnackbar(context.stringResource(msg))
+                }
+                is Event.UpdatesReadToggled -> {
+                    val msg = context.getString(
+                        if (event.markedRead) {
+                            mihon.i18n.fork.R.string.updates_marked_read_snackbar
+                        } else {
+                            mihon.i18n.fork.R.string.updates_marked_unread_snackbar
+                        },
+                        event.previousStates.size,
+                    )
+                    val result = viewModel.snackbarHostState.showSnackbar(
+                        message = msg,
+                        actionLabel = context.getString(mihon.i18n.fork.R.string.action_undo_snackbar),
+                        withDismissAction = true,
+                    )
+                    if (result == androidx.compose.material3.SnackbarResult.ActionPerformed) {
+                        viewModel.restoreChapterReadStates(event.previousStates)
+                    }
                 }
             }
         }

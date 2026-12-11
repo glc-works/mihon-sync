@@ -68,6 +68,10 @@ fun UpdateScreen(
     onFilterClicked: () -> Unit,
     hasActiveFilters: Boolean,
     onMigrateFailed: (List<Long>) -> Unit = {},
+    onClearQuickFilters: () -> Unit = {},
+    onToggleQuickUnread: () -> Unit = {},
+    onToggleQuickDownloaded: () -> Unit = {},
+    onToggleQuickBookmarked: () -> Unit = {},
 ) {
     BackHandler(enabled = state.selectionMode) {
         onSelectAll(false)
@@ -126,6 +130,15 @@ fun UpdateScreen(
                                 .fillMaxSize(),
                         ) {
                             UpdatesLastUpdatedHeader(lastUpdated = lastUpdated)
+                            UpdatesQuickFilterBar(
+                                filterUnread = state.filterUnread,
+                                filterDownloaded = state.filterDownloaded,
+                                filterBookmarked = state.filterBookmarked,
+                                onClearQuickFilters = onClearQuickFilters,
+                                onToggleUnread = onToggleQuickUnread,
+                                onToggleDownloaded = onToggleQuickDownloaded,
+                                onToggleBookmarked = onToggleQuickBookmarked,
+                            )
                             UpdatesErrorsMigrateBanner(
                                 onMigrateFailed = onMigrateFailed,
                             )
@@ -147,6 +160,18 @@ fun UpdateScreen(
                             contentPadding = contentPadding,
                         ) {
                             updatesLastUpdatedItem(lastUpdated)
+
+                            item(key = "updates-quick-filters") {
+                                UpdatesQuickFilterBar(
+                                    filterUnread = state.filterUnread,
+                                    filterDownloaded = state.filterDownloaded,
+                                    filterBookmarked = state.filterBookmarked,
+                                    onClearQuickFilters = onClearQuickFilters,
+                                    onToggleUnread = onToggleQuickUnread,
+                                    onToggleDownloaded = onToggleQuickDownloaded,
+                                    onToggleBookmarked = onToggleQuickBookmarked,
+                                )
+                            }
 
                             item(key = "updates-errors-banner") {
                                 UpdatesErrorsMigrateBanner(
@@ -179,6 +204,94 @@ fun UpdateScreen(
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun UpdatesQuickFilterBar(
+    filterUnread: tachiyomi.core.common.preference.TriState,
+    filterDownloaded: tachiyomi.core.common.preference.TriState,
+    filterBookmarked: tachiyomi.core.common.preference.TriState,
+    onClearQuickFilters: () -> Unit,
+    onToggleUnread: () -> Unit,
+    onToggleDownloaded: () -> Unit,
+    onToggleBookmarked: () -> Unit,
+) {
+    val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
+    val allSelected = filterUnread == tachiyomi.core.common.preference.TriState.DISABLED &&
+        filterDownloaded == tachiyomi.core.common.preference.TriState.DISABLED &&
+        filterBookmarked == tachiyomi.core.common.preference.TriState.DISABLED
+    androidx.compose.foundation.lazy.LazyRow(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 4.dp),
+        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 16.dp),
+        horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp),
+    ) {
+        item(key = "updates_qf_all") {
+            androidx.compose.material3.FilterChip(
+                selected = allSelected,
+                onClick = {
+                    haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove)
+                    onClearQuickFilters()
+                },
+                label = {
+                    androidx.compose.material3.Text(
+                        text = androidx.compose.ui.res.stringResource(
+                            mihon.i18n.fork.R.string.updates_quick_filter_all,
+                        ),
+                    )
+                },
+            )
+        }
+        item(key = "updates_qf_unread") {
+            androidx.compose.material3.FilterChip(
+                selected = filterUnread == tachiyomi.core.common.preference.TriState.ENABLED_IS,
+                onClick = {
+                    haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove)
+                    onToggleUnread()
+                },
+                label = {
+                    androidx.compose.material3.Text(
+                        text = androidx.compose.ui.res.stringResource(
+                            mihon.i18n.fork.R.string.updates_quick_filter_unread,
+                        ),
+                    )
+                },
+            )
+        }
+        item(key = "updates_qf_downloaded") {
+            androidx.compose.material3.FilterChip(
+                selected = filterDownloaded == tachiyomi.core.common.preference.TriState.ENABLED_IS,
+                onClick = {
+                    haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove)
+                    onToggleDownloaded()
+                },
+                label = {
+                    androidx.compose.material3.Text(
+                        text = androidx.compose.ui.res.stringResource(
+                            mihon.i18n.fork.R.string.updates_quick_filter_downloaded,
+                        ),
+                    )
+                },
+            )
+        }
+        item(key = "updates_qf_bookmarked") {
+            androidx.compose.material3.FilterChip(
+                selected = filterBookmarked == tachiyomi.core.common.preference.TriState.ENABLED_IS,
+                onClick = {
+                    haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove)
+                    onToggleBookmarked()
+                },
+                label = {
+                    androidx.compose.material3.Text(
+                        text = androidx.compose.ui.res.stringResource(
+                            mihon.i18n.fork.R.string.updates_quick_filter_bookmarked,
+                        ),
+                    )
+                },
+            )
         }
     }
 }

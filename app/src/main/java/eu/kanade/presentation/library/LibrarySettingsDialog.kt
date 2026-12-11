@@ -347,6 +347,18 @@ private fun ColumnScope.DisplayPage(
         label = stringResource(MR.strings.action_display_show_continue_reading_button),
         pref = viewModel.libraryPreferences.showContinueReadingButton,
     )
+    CheckboxItem(
+        label = androidx.compose.ui.res.stringResource(
+            mihon.i18n.fork.R.string.library_display_continue_reading_strip,
+        ),
+        pref = viewModel.libraryPreferences.showContinueReadingStrip,
+    )
+    CheckboxItem(
+        label = androidx.compose.ui.res.stringResource(
+            mihon.i18n.fork.R.string.library_display_cover_progress_bar,
+        ),
+        pref = viewModel.libraryPreferences.showCoverReadingProgress,
+    )
 
     HeadingItem(MR.strings.tabs_header)
     CheckboxItem(

@@ -131,6 +131,16 @@ class LibraryPreferences(
 
     val sourceBadge: Preference<Boolean> = preferenceStore.getBoolean("display_source_badge", false)
 
+    val showContinueReadingStrip: Preference<Boolean> = preferenceStore.getBoolean(
+        "display_continue_reading_strip",
+        true,
+    )
+
+    val showCoverReadingProgress: Preference<Boolean> = preferenceStore.getBoolean(
+        "display_cover_reading_progress",
+        true,
+    )
+
     val newShowUpdatesCount: Preference<Boolean> = preferenceStore.getBoolean("library_show_updates_count", true)
     val newUpdatesCount: Preference<Int> = preferenceStore.getInt(
         Preference.appStateKey("library_unseen_updates_count"),

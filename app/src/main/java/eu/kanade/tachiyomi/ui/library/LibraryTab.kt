@@ -195,6 +195,18 @@ fun LibraryTab() {
                 )
             }
             else -> {
+                val openNextChapter: (LibraryManga) -> Unit = { it: LibraryManga ->
+                    scope.launch {
+                        val chapter = viewModel.getNextUnreadChapter(it.manga)
+                        if (chapter != null) {
+                            context.startActivity(
+                                ReaderActivity.newIntent(context, chapter.mangaId, chapter.id),
+                            )
+                        } else {
+                            snackbarHostState.showSnackbar(context.stringResource(MR.strings.no_next_chapter))
+                        }
+                    }
+                }
                 LibraryContent(
                     categories = state.displayedCategories,
                     searchQuery = state.searchQuery,
@@ -205,19 +217,7 @@ fun LibraryTab() {
                     showPageTabs = state.showCategoryTabs || !state.searchQuery.isNullOrEmpty(),
                     onChangeCurrentPage = viewModel::updateActiveCategoryIndex,
                     onClickManga = { navigator.push(MangaRoute(it)) },
-                    onContinueReadingClicked = { it: LibraryManga ->
-                        scope.launch {
-                            val chapter = viewModel.getNextUnreadChapter(it.manga)
-                            if (chapter != null) {
-                                context.startActivity(
-                                    ReaderActivity.newIntent(context, chapter.mangaId, chapter.id),
-                                )
-                            } else {
-                                snackbarHostState.showSnackbar(context.stringResource(MR.strings.no_next_chapter))
-                            }
-                        }
-                        Unit
-                    }.takeIf { state.showMangaContinueButton },
+                    onContinueReadingClicked = openNextChapter.takeIf { state.showMangaContinueButton },
                     onToggleSelection = viewModel::toggleSelection,
                     onToggleRangeSelection = { category, manga ->
                         viewModel.toggleRangeSelection(category, manga)
@@ -231,6 +231,13 @@ fun LibraryTab() {
                     getDisplayMode = { viewModel.getDisplayMode() },
                     getColumnsForOrientation = { viewModel.getColumnsForOrientation(it) },
                     getItemsForCategory = { state.getItemsForCategory(it) },
+                    activeFilterChips = state.activeFilterChips,
+                    onRemoveFilterChip = viewModel::clearFilterChip,
+                    onClearAllFilters = viewModel::clearAllFilters,
+                    continueReadingItems = state.continueReadingItems,
+                    showContinueReadingStrip = state.showContinueReadingStrip,
+                    onClickContinueStripItem = openNextChapter,
+                    showCoverReadingProgress = state.showCoverReadingProgress,
                 )
             }
         }

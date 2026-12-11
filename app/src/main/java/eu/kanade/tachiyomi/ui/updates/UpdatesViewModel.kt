@@ -226,13 +226,17 @@ class UpdatesViewModel(
         combine(
             hasActiveFilters,
             updatesPreferences.groupUpdatesByManga.changes(),
-            ::Pair,
+            getUpdatesItemPreferenceFlow(),
+            ::Triple,
         ),
-    ) { items, selectedIds, downloads, dialog, (hasActiveFilters, groupByManga) ->
+    ) { items, selectedIds, downloads, dialog, (hasActiveFilters, groupByManga, itemPrefs) ->
         State(
             isLoading = items == null,
             hasActiveFilters = hasActiveFilters,
             groupByManga = groupByManga,
+            filterUnread = itemPrefs.filterUnread,
+            filterDownloaded = itemPrefs.filterDownloaded,
+            filterBookmarked = itemPrefs.filterBookmarked,
             items = items.orEmpty().map { item ->
                 val downloadState = downloads[item.update.chapterId]
                 item.copy(
@@ -340,14 +344,70 @@ class UpdatesViewModel(
      */
     fun markUpdatesRead(updates: List<UpdatesItem>, read: Boolean) {
         appScope.launch {
+            val chapters = updates.mapNotNull { getChapter.await(it.update.chapterId) }
+            if (chapters.isEmpty()) return@launch
+            val previousStates = chapters.map {
+                ChapterReadSnapshot(
+                    chapterId = it.id,
+                    read = it.read,
+                    lastPageRead = it.lastPageRead,
+                )
+            }
             setReadStatus.await(
                 read = read,
-                chapters = updates
-                    .mapNotNull { getChapter.await(it.update.chapterId) }
-                    .toTypedArray(),
+                chapters = chapters.toTypedArray(),
             )
+            _events.send(Event.UpdatesReadToggled(previousStates = previousStates, markedRead = read))
         }
         toggleAllSelection(false)
+    }
+
+    fun restoreChapterReadStates(snapshots: List<ChapterReadSnapshot>) {
+        if (snapshots.isEmpty()) return
+        appScope.launch {
+            updateChapter.awaitAll(
+                snapshots.map { snap ->
+                    ChapterUpdate(snap.chapterId) {
+                        read = snap.read
+                        lastPageRead = snap.lastPageRead
+                    }
+                },
+            )
+        }
+    }
+
+    fun clearQuickFilters() {
+        updatesPreferences.filterUnread.set(TriState.DISABLED)
+        updatesPreferences.filterDownloaded.set(TriState.DISABLED)
+        updatesPreferences.filterBookmarked.set(TriState.DISABLED)
+        updatesPreferences.filterStarted.set(TriState.DISABLED)
+    }
+
+    fun toggleQuickUnread() {
+        val next = if (updatesPreferences.filterUnread.get() == TriState.ENABLED_IS) {
+            TriState.DISABLED
+        } else {
+            TriState.ENABLED_IS
+        }
+        updatesPreferences.filterUnread.set(next)
+    }
+
+    fun toggleQuickDownloaded() {
+        val next = if (updatesPreferences.filterDownloaded.get() == TriState.ENABLED_IS) {
+            TriState.DISABLED
+        } else {
+            TriState.ENABLED_IS
+        }
+        updatesPreferences.filterDownloaded.set(next)
+    }
+
+    fun toggleQuickBookmarked() {
+        val next = if (updatesPreferences.filterBookmarked.get() == TriState.ENABLED_IS) {
+            TriState.DISABLED
+        } else {
+            TriState.ENABLED_IS
+        }
+        updatesPreferences.filterBookmarked.set(next)
     }
 
     /**
@@ -534,6 +594,9 @@ class UpdatesViewModel(
         val isLoading: Boolean = true,
         val hasActiveFilters: Boolean = false,
         val groupByManga: Boolean = true,
+        val filterUnread: TriState = TriState.DISABLED,
+        val filterDownloaded: TriState = TriState.DISABLED,
+        val filterBookmarked: TriState = TriState.DISABLED,
         val items: List<UpdatesItem> = listOf(),
         val dialog: Dialog? = null,
     ) {
@@ -549,6 +612,13 @@ class UpdatesViewModel(
         }
     }
 
+    @Immutable
+    data class ChapterReadSnapshot(
+        val chapterId: Long,
+        val read: Boolean,
+        val lastPageRead: Int,
+    )
+
     sealed interface Dialog {
         data class DeleteConfirmation(val toDelete: List<UpdatesItem>) : Dialog
         data object FilterSheet : Dialog
@@ -557,6 +627,10 @@ class UpdatesViewModel(
     sealed interface Event {
         data object InternalError : Event
         data class LibraryUpdateTriggered(val started: Boolean) : Event
+        data class UpdatesReadToggled(
+            val previousStates: List<ChapterReadSnapshot>,
+            val markedRead: Boolean,
+        ) : Event
     }
 }
 
