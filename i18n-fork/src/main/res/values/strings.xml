@@ -479,4 +479,26 @@
     <string name="tracker_import_target_source_label">Target source</string>
     <string name="tracker_import_target_category_label">Destination category</string>
     <string name="tracker_import_selected_count">%1$d selected</string>
+    <string name="tracker_import_sources_selected_count">%1$d sources</string>
+    <string name="tracker_import_categories_selected_count">%1$d categories</string>
+    <string name="tracker_import_source_picker_title">Choose target sources</string>
+    <string name="tracker_import_source_picker_search">Search sources…</string>
+    <string name="tracker_import_source_picker_auto">Auto (top 6 sources)</string>
+    <string name="tracker_import_category_picker_title">Choose destination categories</string>
+    <string name="tracker_import_category_empty_hint">No custom categories in this profile. Imported titles will be placed in the default library.</string>
+    <string name="tracker_import_into_category">Import into: %1$s</string>
+    <string name="migration_migrate_all_action">Migrate all</string>
+    <string name="migration_selected_count">%1$d / %2$d selected</string>
+    <string name="migration_select_all">Select all</string>
+    <string name="migration_invert_selection">Invert selection</string>
+    <string name="migration_clear_selection">Clear selection</string>
+    <string name="migration_continue_count">Continue (%1$d)</string>
+    <string name="migration_config_title">Target sources (%1$d titles)</string>
+    <string name="migration_config_search_placeholder">Filter target sources…</string>
+    <string name="migration_config_select_source_hint">Select at least one target source first</string>
+    <string name="migration_filter_all">All (%1$d)</string>
+    <string name="migration_filter_matched">Matched (%1$d)</string>
+    <string name="migration_filter_not_found">Not found (%1$d)</string>
+    <string name="migration_filter_searching">Searching (%1$d)</string>
+    <string name="migration_skip_not_found">Skip not found</string>
 </resources>

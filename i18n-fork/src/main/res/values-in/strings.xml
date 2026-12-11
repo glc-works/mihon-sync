@@ -478,4 +478,26 @@
     <string name="tracker_import_target_source_label">Sumber target</string>
     <string name="tracker_import_target_category_label">Kategori tujuan</string>
     <string name="tracker_import_selected_count">%1$d dipilih</string>
+    <string name="tracker_import_sources_selected_count">%1$d sumber</string>
+    <string name="tracker_import_categories_selected_count">%1$d kategori</string>
+    <string name="tracker_import_source_picker_title">Pilih sumber target</string>
+    <string name="tracker_import_source_picker_search">Cari sumber…</string>
+    <string name="tracker_import_source_picker_auto">Otomatis (6 sumber teratas)</string>
+    <string name="tracker_import_category_picker_title">Pilih kategori tujuan</string>
+    <string name="tracker_import_category_empty_hint">Belum ada kategori khusus di profil ini. Judul yang diimpor akan masuk ke pustaka bawaan.</string>
+    <string name="tracker_import_into_category">Masuk kategori: %1$s</string>
+    <string name="migration_migrate_all_action">Migrasi semua</string>
+    <string name="migration_selected_count">%1$d / %2$d dipilih</string>
+    <string name="migration_select_all">Pilih semua</string>
+    <string name="migration_invert_selection">Balik pilihan</string>
+    <string name="migration_clear_selection">Bersihkan pilihan</string>
+    <string name="migration_continue_count">Lanjut (%1$d)</string>
+    <string name="migration_config_title">Sumber target (%1$d judul)</string>
+    <string name="migration_config_search_placeholder">Filter sumber target…</string>
+    <string name="migration_config_select_source_hint">Pilih minimal satu sumber target dulu</string>
+    <string name="migration_filter_all">Semua (%1$d)</string>
+    <string name="migration_filter_matched">Ketemu (%1$d)</string>
+    <string name="migration_filter_not_found">Tak ketemu (%1$d)</string>
+    <string name="migration_filter_searching">Mencari (%1$d)</string>
+    <string name="migration_skip_not_found">Lewati yg tak ketemu</string>
 </resources>

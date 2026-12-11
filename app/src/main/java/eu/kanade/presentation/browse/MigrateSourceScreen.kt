@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -56,6 +57,7 @@ fun MigrateSourceScreen(
     state: MigrateSourceViewModel.State,
     contentPadding: PaddingValues,
     onClickItem: (Source) -> Unit,
+    onMigrateAll: ((Source) -> Unit)? = null,
     onToggleSortingDirection: () -> Unit,
     onToggleSortingMode: () -> Unit,
     onOpenApkToPortable: (() -> Unit)? = null,
@@ -72,6 +74,7 @@ fun MigrateSourceScreen(
                 list = state.items,
                 contentPadding = contentPadding,
                 onClickItem = onClickItem,
+                onMigrateAll = onMigrateAll,
                 onLongClickItem = { source ->
                     val sourceId = source.id.toString()
                     context.copyToClipboard(sourceId, sourceId)
@@ -90,6 +93,7 @@ private fun MigrateSourceList(
     list: List<Pair<Source, Long>>,
     contentPadding: PaddingValues,
     onClickItem: (Source) -> Unit,
+    onMigrateAll: ((Source) -> Unit)?,
     onLongClickItem: (Source) -> Unit,
     sortingMode: SetMigrateSorting.Mode,
     onToggleSortingMode: () -> Unit,
@@ -195,6 +199,7 @@ private fun MigrateSourceList(
                 source = source,
                 count = count,
                 onClickItem = { onClickItem(source) },
+                onMigrateAll = onMigrateAll?.let { cb -> { cb(source) } },
                 onLongClickItem = { onLongClickItem(source) },
             )
         }
@@ -206,6 +211,7 @@ private fun MigrateSourceItem(
     source: Source,
     count: Long,
     onClickItem: () -> Unit,
+    onMigrateAll: (() -> Unit)?,
     onLongClickItem: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -217,8 +223,25 @@ private fun MigrateSourceItem(
         onLongClickItem = onLongClickItem,
         icon = { SourceIcon(source = source, modifier = Modifier.size(48.dp)) },
         action = {
-            BadgeGroup {
-                Badge(text = "$count")
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                BadgeGroup {
+                    Badge(text = "$count")
+                }
+                if (onMigrateAll != null && count > 0) {
+                    FilledTonalButton(
+                        onClick = onMigrateAll,
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                    ) {
+                        Text(
+                            text = androidx.compose.ui.res.stringResource(ForkR.string.migration_migrate_all_action),
+                            style = MaterialTheme.typography.labelMedium,
+                            maxLines = 1,
+                        )
+                    }
+                }
             }
         },
         content = { _, sourceLangString ->

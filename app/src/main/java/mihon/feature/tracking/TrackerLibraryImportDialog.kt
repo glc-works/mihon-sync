@@ -1,6 +1,5 @@
 package mihon.feature.tracking
 
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -49,6 +48,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -71,6 +71,8 @@ import mihon.core.navigation.GlobalSearchRoute
 import mihon.core.navigation.LocalNavigator
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.rounded.Close
+import mihon.icons.materialsymbols.rounded.Folder
+import mihon.icons.materialsymbols.rounded.Public
 import mihon.icons.materialsymbols.rounded.Search
 import mihon.icons.materialsymbols.rounded.SwapCalls
 import tachiyomi.domain.category.model.Category
@@ -125,11 +127,12 @@ fun TrackerLibraryImportDialog(
     var selectedRemoteIds by remember { mutableStateOf<Set<Long>>(emptySet()) }
 
     var eligibleSources by remember { mutableStateOf<List<Source>>(emptyList()) }
-    var selectedSourceId by remember { mutableStateOf<Long?>(null) }
+    var selectedSourceIds by remember { mutableStateOf<Set<Long>>(emptySet()) }
 
     var visibleCategories by remember { mutableStateOf<List<Category>>(emptyList()) }
-    var selectedCategoryId by remember { mutableStateOf<Long?>(null) }
-    var showTargetSettings by remember { mutableStateOf(false) }
+    var selectedCategoryIds by remember { mutableStateOf<Set<Long>>(emptySet()) }
+    var showSourcePicker by remember { mutableStateOf(false) }
+    var showCategoryPicker by remember { mutableStateOf(false) }
 
     var activeJob by remember { mutableStateOf<Job?>(null) }
     var isMatching by remember { mutableStateOf(false) }
@@ -159,7 +162,7 @@ fun TrackerLibraryImportDialog(
             .filter { profileState.isCategoryVisible(it.id) }
         visibleCategories = cats
         if (!profileState.activeProfile.isDefault && cats.isNotEmpty()) {
-            selectedCategoryId = cats.first().id
+            selectedCategoryIds = setOf(cats.first().id)
         }
     }
 
@@ -167,7 +170,8 @@ fun TrackerLibraryImportDialog(
         val tracker = selectedTracker ?: return@LaunchedEffect
         cancelActiveWork()
         step = ImportStep.PICK_TITLES
-        showTargetSettings = false
+        showSourcePicker = false
+        showCategoryPicker = false
         isLoadingRemote = true
         loadError = null
         remoteEntries = emptyList()
@@ -204,13 +208,17 @@ fun TrackerLibraryImportDialog(
             .take(TrackerLibraryImportService.MAX_BATCH_MATCH_ITEMS)
         if (picked.isEmpty()) return
 
-        val sourcesToSearch = selectedSourceId?.let { id ->
-            eligibleSources.filter { it.id == id }
-        } ?: eligibleSources
+        val explicitSources = selectedSourceIds.isNotEmpty()
+        val sourcesToSearch = if (explicitSources) {
+            eligibleSources.filter { it.id in selectedSourceIds }
+        } else {
+            eligibleSources
+        }
         if (sourcesToSearch.isEmpty()) return
 
         cancelActiveWork()
-        showTargetSettings = false
+        showSourcePicker = false
+        showCategoryPicker = false
         step = ImportStep.REVIEW_MATCHES
         matchResults = emptyList()
         importCheckedIds = emptySet()
@@ -223,6 +231,7 @@ fun TrackerLibraryImportDialog(
                 val finalSorted = importService.findSourceMatches(
                     entries = picked,
                     targetSources = sourcesToSearch,
+                    explicitSelection = explicitSources,
                     onProgress = { done, total ->
                         scope.launch(Dispatchers.Main.immediate) {
                             matchDone = done
@@ -270,7 +279,7 @@ fun TrackerLibraryImportDialog(
                 val summary = importService.importMatchedEntries(
                     tracker = tracker,
                     matches = picked,
-                    categoryId = selectedCategoryId,
+                    categoryIds = selectedCategoryIds.toList(),
                     onProgress = { done, total ->
                         scope.launch(Dispatchers.Main.immediate) {
                             importDone = done
@@ -504,120 +513,41 @@ fun TrackerLibraryImportDialog(
                                 }
                             }
 
-                            // Collapsible 1-line Target Source & Category Bar (zero clutter by default)
-                            val allSourcesLabel = stringResource(ForkR.string.tracker_import_source_all)
-                            val defaultCategoryLabel = stringResource(ForkR.string.tracker_import_category_default)
-                            val sourceSummary = selectedSourceId?.let { id ->
-                                eligibleSources.firstOrNull { it.id == id }?.name
-                            } ?: allSourcesLabel
-                            val categorySummary = selectedCategoryId?.let { id ->
-                                visibleCategories.firstOrNull { it.id == id }?.name
-                            } ?: defaultCategoryLabel
+                            // Always-visible labeled Target Source & Destination Category selector cards
+                            val sourceSummary = when {
+                                selectedSourceIds.isEmpty() -> stringResource(ForkR.string.tracker_import_source_all)
+                                selectedSourceIds.size == 1 ->
+                                    eligibleSources
+                                        .firstOrNull { it.id in selectedSourceIds }?.name
+                                        ?: stringResource(ForkR.string.tracker_import_source_all)
+                                else -> stringResource(
+                                    ForkR.string.tracker_import_sources_selected_count,
+                                    selectedSourceIds.size,
+                                )
+                            }
+                            val categorySummary = formatSelectedCategories(
+                                selectedCategoryIds = selectedCategoryIds,
+                                visibleCategories = visibleCategories,
+                            )
 
-                            Surface(
-                                shape = MaterialTheme.shapes.medium,
-                                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                            Row(
                                 modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
                             ) {
-                                Column(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(horizontal = 12.dp, vertical = 8.dp),
-                                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                                ) {
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                    ) {
-                                        Text(
-                                            text = stringResource(
-                                                ForkR.string.tracker_import_target_summary,
-                                                sourceSummary,
-                                                categorySummary,
-                                            ),
-                                            style = MaterialTheme.typography.labelMedium,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                            modifier = Modifier.weight(1f),
-                                        )
-                                        TextButton(
-                                            onClick = { showTargetSettings = !showTargetSettings },
-                                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
-                                            modifier = Modifier.heightIn(min = 32.dp),
-                                        ) {
-                                            Text(
-                                                text = if (showTargetSettings) {
-                                                    stringResource(ForkR.string.tracker_import_hide_target)
-                                                } else {
-                                                    stringResource(ForkR.string.tracker_import_change_target)
-                                                },
-                                                style = MaterialTheme.typography.labelMedium,
-                                            )
-                                        }
-                                    }
-
-                                    AnimatedVisibility(visible = showTargetSettings) {
-                                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                            Text(
-                                                text = stringResource(ForkR.string.tracker_import_target_source_label),
-                                                style = MaterialTheme.typography.labelSmall,
-                                                color = MaterialTheme.colorScheme.primary,
-                                            )
-                                            LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                                item(key = "src_all") {
-                                                    FilterChip(
-                                                        selected = selectedSourceId == null,
-                                                        onClick = { selectedSourceId = null },
-                                                        label = { Text(allSourcesLabel) },
-                                                    )
-                                                }
-                                                items(eligibleSources.take(15), key = { it.id }) { source ->
-                                                    FilterChip(
-                                                        selected = selectedSourceId == source.id,
-                                                        onClick = { selectedSourceId = source.id },
-                                                        label = {
-                                                            Text(
-                                                                source.name,
-                                                                maxLines = 1,
-                                                                overflow = TextOverflow.Ellipsis,
-                                                            )
-                                                        },
-                                                    )
-                                                }
-                                            }
-
-                                            if (visibleCategories.isNotEmpty()) {
-                                                Text(
-                                                    text = stringResource(
-                                                        ForkR.string.tracker_import_target_category_label,
-                                                    ),
-                                                    style = MaterialTheme.typography.labelSmall,
-                                                    color = MaterialTheme.colorScheme.primary,
-                                                )
-                                                LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                                    if (profileManager.activeProfile.isDefault) {
-                                                        item(key = "cat_default") {
-                                                            FilterChip(
-                                                                selected = selectedCategoryId == null,
-                                                                onClick = { selectedCategoryId = null },
-                                                                label = { Text(defaultCategoryLabel) },
-                                                            )
-                                                        }
-                                                    }
-                                                    items(visibleCategories, key = { it.id }) { cat ->
-                                                        FilterChip(
-                                                            selected = selectedCategoryId == cat.id,
-                                                            onClick = { selectedCategoryId = cat.id },
-                                                            label = { Text(cat.name) },
-                                                        )
-                                                    }
-                                                }
-                                            }
-                                        }
-                                    }
-                                }
+                                TargetSelectorCard(
+                                    modifier = Modifier.weight(1f),
+                                    icon = MaterialSymbols.Rounded.Public,
+                                    label = stringResource(ForkR.string.tracker_import_target_source_label),
+                                    value = sourceSummary,
+                                    onClick = { showSourcePicker = true },
+                                )
+                                TargetSelectorCard(
+                                    modifier = Modifier.weight(1f),
+                                    icon = MaterialSymbols.Rounded.Folder,
+                                    label = stringResource(ForkR.string.tracker_import_target_category_label),
+                                    value = categorySummary,
+                                    onClick = { showCategoryPicker = true },
+                                )
                             }
 
                             // Selection summary strip
@@ -766,6 +696,53 @@ fun TrackerLibraryImportDialog(
                         }
                     }
 
+                    if (!isImporting) {
+                        val step2CategorySummary = formatSelectedCategories(
+                            selectedCategoryIds = selectedCategoryIds,
+                            visibleCategories = visibleCategories,
+                        )
+                        Surface(
+                            shape = MaterialTheme.shapes.medium,
+                            color = MaterialTheme.colorScheme.surfaceContainerLow,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(MaterialTheme.shapes.medium)
+                                .clickable { showCategoryPicker = true },
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                Icon(
+                                    imageVector = MaterialSymbols.Rounded.Folder,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                                Text(
+                                    text = stringResource(
+                                        ForkR.string.tracker_import_into_category,
+                                        step2CategorySummary,
+                                    ),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                Text(
+                                    text = stringResource(ForkR.string.tracker_import_change_target),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.primary,
+                                    fontWeight = FontWeight.SemiBold,
+                                )
+                            }
+                        }
+                    }
+
                     LazyColumn(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -875,6 +852,361 @@ fun TrackerLibraryImportDialog(
                                 )
                             }
                         }
+                    }
+                }
+            }
+        }
+    }
+
+    if (showSourcePicker) {
+        ImportSourcePickerDialog(
+            sources = eligibleSources,
+            selectedIds = selectedSourceIds,
+            onToggleSource = { sourceId ->
+                selectedSourceIds = if (sourceId in selectedSourceIds) {
+                    selectedSourceIds - sourceId
+                } else {
+                    selectedSourceIds + sourceId
+                }
+            },
+            onSelectAuto = { selectedSourceIds = emptySet() },
+            onDismiss = { showSourcePicker = false },
+        )
+    }
+
+    if (showCategoryPicker) {
+        ImportCategoryPickerDialog(
+            categories = visibleCategories,
+            selectedIds = selectedCategoryIds,
+            allowDefault = profileManager.activeProfile.isDefault,
+            onToggleCategory = { catId ->
+                selectedCategoryIds = if (catId in selectedCategoryIds) {
+                    selectedCategoryIds - catId
+                } else {
+                    selectedCategoryIds + catId
+                }
+            },
+            onSelectDefault = { selectedCategoryIds = emptySet() },
+            onDismiss = { showCategoryPicker = false },
+        )
+    }
+}
+
+@Composable
+private fun formatSelectedCategories(
+    selectedCategoryIds: Set<Long>,
+    visibleCategories: List<Category>,
+): String {
+    val activeSelected = visibleCategories.filter { it.id in selectedCategoryIds }
+    return when {
+        activeSelected.isEmpty() -> stringResource(ForkR.string.tracker_import_category_default)
+        activeSelected.size == 1 -> activeSelected.first().name
+        else -> stringResource(ForkR.string.tracker_import_categories_selected_count, activeSelected.size)
+    }
+}
+
+@Composable
+private fun TargetSelectorCard(
+    icon: ImageVector,
+    label: String,
+    value: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Surface(
+        shape = MaterialTheme.shapes.medium,
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        modifier = modifier
+            .clip(MaterialTheme.shapes.medium)
+            .clickable(onClick = onClick),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 10.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(18.dp),
+            )
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(1.dp),
+            ) {
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    text = value,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun ImportSourcePickerDialog(
+    sources: List<Source>,
+    selectedIds: Set<Long>,
+    onToggleSource: (Long) -> Unit,
+    onSelectAuto: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    var query by remember { mutableStateOf("") }
+    val filtered = remember(sources, query) {
+        val q = query.trim().lowercase()
+        if (q.isEmpty()) {
+            sources
+        } else {
+            sources.filter { it.name.lowercase().contains(q) || it.lang.lowercase().contains(q) }
+        }
+    }
+
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false),
+    ) {
+        Surface(
+            modifier = Modifier
+                .fillMaxWidth(0.9f)
+                .fillMaxHeight(0.75f),
+            shape = MaterialTheme.shapes.extraLarge,
+            tonalElevation = 8.dp,
+            color = MaterialTheme.colorScheme.surface,
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(18.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Text(
+                    text = stringResource(ForkR.string.tracker_import_source_picker_title),
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                CompactSearchField(
+                    query = query,
+                    onQueryChange = { query = it },
+                    placeholder = stringResource(ForkR.string.tracker_import_source_picker_search),
+                )
+                Surface(
+                    shape = MaterialTheme.shapes.medium,
+                    color = if (selectedIds.isEmpty()) {
+                        MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f)
+                    } else {
+                        MaterialTheme.colorScheme.surfaceContainerLow
+                    },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(MaterialTheme.shapes.medium)
+                        .clickable(onClick = onSelectAuto),
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Text(
+                            text = stringResource(ForkR.string.tracker_import_source_picker_auto),
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.Medium,
+                        )
+                        Checkbox(checked = selectedIds.isEmpty(), onCheckedChange = { onSelectAuto() })
+                    }
+                }
+                LazyColumn(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    items(filtered, key = { it.id }) { source ->
+                        val checked = source.id in selectedIds
+                        Surface(
+                            shape = MaterialTheme.shapes.medium,
+                            color = if (checked) {
+                                MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.28f)
+                            } else {
+                                MaterialTheme.colorScheme.surfaceContainerLow
+                            },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(MaterialTheme.shapes.medium)
+                                .clickable { onToggleSource(source.id) },
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = source.name,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                    Text(
+                                        text = source.lang.uppercase(),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                                Checkbox(checked = checked, onCheckedChange = { onToggleSource(source.id) })
+                            }
+                        }
+                    }
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.End,
+                ) {
+                    Button(onClick = onDismiss) {
+                        Text(stringResource(ForkR.string.tracker_import_hide_target))
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ImportCategoryPickerDialog(
+    categories: List<Category>,
+    selectedIds: Set<Long>,
+    allowDefault: Boolean,
+    onToggleCategory: (Long) -> Unit,
+    onSelectDefault: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false),
+    ) {
+        Surface(
+            modifier = Modifier
+                .fillMaxWidth(0.88f)
+                .heightIn(max = 520.dp),
+            shape = MaterialTheme.shapes.extraLarge,
+            tonalElevation = 8.dp,
+            color = MaterialTheme.colorScheme.surface,
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(18.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Text(
+                    text = stringResource(ForkR.string.tracker_import_category_picker_title),
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                if (categories.isEmpty()) {
+                    Text(
+                        text = stringResource(ForkR.string.tracker_import_category_empty_hint),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                } else {
+                    LazyColumn(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .weight(1f, fill = false),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        if (allowDefault) {
+                            item(key = "cat_default_opt") {
+                                Surface(
+                                    shape = MaterialTheme.shapes.medium,
+                                    color = if (selectedIds.isEmpty()) {
+                                        MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f)
+                                    } else {
+                                        MaterialTheme.colorScheme.surfaceContainerLow
+                                    },
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(MaterialTheme.shapes.medium)
+                                        .clickable(onClick = onSelectDefault),
+                                ) {
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                    ) {
+                                        Text(
+                                            text = stringResource(ForkR.string.tracker_import_category_default),
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            fontWeight = FontWeight.Medium,
+                                        )
+                                        Checkbox(
+                                            checked = selectedIds.isEmpty(),
+                                            onCheckedChange = { onSelectDefault() },
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                        items(categories, key = { it.id }) { category ->
+                            val checked = category.id in selectedIds
+                            Surface(
+                                shape = MaterialTheme.shapes.medium,
+                                color = if (checked) {
+                                    MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.28f)
+                                } else {
+                                    MaterialTheme.colorScheme.surfaceContainerLow
+                                },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(MaterialTheme.shapes.medium)
+                                    .clickable { onToggleCategory(category.id) },
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                ) {
+                                    Text(
+                                        text = category.name,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                    Checkbox(checked = checked, onCheckedChange = { onToggleCategory(category.id) })
+                                }
+                            }
+                        }
+                    }
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.End,
+                ) {
+                    Button(onClick = onDismiss) {
+                        Text(stringResource(ForkR.string.tracker_import_hide_target))
                     }
                 }
             }

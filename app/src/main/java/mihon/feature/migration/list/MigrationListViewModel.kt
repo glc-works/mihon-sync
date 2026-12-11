@@ -16,10 +16,12 @@ import eu.kanade.tachiyomi.source.getNameForMangaInfo
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -31,6 +33,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
 import logcat.LogPriority
 import mihon.domain.migration.usecases.MigrateMangaUseCase
 import mihon.domain.source.interactor.UpdateMangaFromRemote
@@ -98,7 +101,12 @@ class MigrationListViewModel(
                 }
                 .awaitAll()
                 .filterNotNull()
-            state.update { it.copy(items = manga) }
+            state.update {
+                it.copy(
+                    items = manga,
+                    searchingCount = manga.size,
+                )
+            }
             runMigrations(manga)
         }
     }
@@ -128,62 +136,78 @@ class MigrationListViewModel(
         val sources = preferences.migrationSources.get()
             .mapNotNull { sourceManager.get(it) }
 
-        for (manga in mangas) {
-            if (!currentCoroutineContext().isActive) break
-            if (manga.manga.id !in state.value.mangaIds) continue
-            if (manga.searchResult.value != SearchResult.Searching) continue
-            if (!manga.migrationScope.isActive) continue
+        val mangaSemaphore = Semaphore(BATCH_SEARCH_CONCURRENCY)
 
-            val result = try {
-                manga.migrationScope.async {
-                    if (prioritizeByChapters) {
-                        val sourceSemaphore = Semaphore(5)
-                        sources.map { source ->
-                            async innerAsync@{
-                                sourceSemaphore.withPermit {
-                                    val result = searchSource(manga.manga, source, deepSearchMode)
-                                    if (result == null || result.second.chapterCount == 0) return@innerAsync null
-                                    result
+        coroutineScope {
+            mangas.map { manga ->
+                async {
+                    mangaSemaphore.withPermit {
+                        if (!currentCoroutineContext().isActive) return@withPermit
+                        if (manga.manga.id !in state.value.mangaIds) return@withPermit
+                        if (manga.searchResult.value != SearchResult.Searching) return@withPermit
+                        if (!manga.migrationScope.isActive) return@withPermit
+
+                        val result = try {
+                            manga.migrationScope.async {
+                                if (prioritizeByChapters) {
+                                    val sourceSemaphore = Semaphore(5)
+                                    sources.map { source ->
+                                        async innerAsync@{
+                                            sourceSemaphore.withPermit {
+                                                val result = searchSource(manga.manga, source, deepSearchMode)
+                                                if (result == null || result.second.chapterCount == 0) {
+                                                    return@innerAsync null
+                                                }
+                                                result
+                                            }
+                                        }
+                                    }
+                                        .mapNotNull { it.await() }
+                                        .maxByOrNull { it.second.latestChapter ?: 0.0 }
+                                } else {
+                                    sources.forEach { source ->
+                                        val result = searchSource(manga.manga, source, deepSearchMode)
+                                        if (result != null) return@async result
+                                    }
+                                    null
                                 }
                             }
+                                .await()
+                        } catch (_: CancellationException) {
+                            return@withPermit
                         }
-                            .mapNotNull { it.await() }
-                            .maxByOrNull { it.second.latestChapter ?: 0.0 }
-                    } else {
-                        sources.forEach { source ->
-                            val result = searchSource(manga.manga, source, deepSearchMode)
-                            if (result != null) return@async result
+
+                        if (result != null && result.first.thumbnailUrl == null) {
+                            try {
+                                withTimeout(SOURCE_SEARCH_TIMEOUT_MS) {
+                                    updateMangaFromRemote(
+                                        result.first,
+                                        fetchDetails = true,
+                                        manualFetch = true,
+                                    ).getOrThrow().manga
+                                }
+                            } catch (e: CancellationException) {
+                                if (e !is TimeoutCancellationException) throw e
+                            } catch (_: Exception) {
+                            }
                         }
-                        null
+
+                        manga.searchResult.value = result?.first?.toSuccessSearchResult() ?: SearchResult.NotFound
+
+                        if (result == null && hideUnmatched) {
+                            removeManga(manga)
+                        }
+                        if (result != null &&
+                            hideWithoutUpdates &&
+                            (result.second.latestChapter ?: 0.0) <= (manga.latestChapter ?: 0.0)
+                        ) {
+                            removeManga(manga)
+                        }
+
+                        updateMigrationProgress()
                     }
                 }
-                    .await()
-            } catch (_: CancellationException) {
-                continue
-            }
-
-            if (result != null && result.first.thumbnailUrl == null) {
-                try {
-                    updateMangaFromRemote(result.first, fetchDetails = true, manualFetch = true).getOrThrow().manga
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (_: Exception) {
-                }
-            }
-
-            manga.searchResult.value = result?.first?.toSuccessSearchResult() ?: SearchResult.NotFound
-
-            if (result == null && hideUnmatched) {
-                removeManga(manga)
-            }
-            if (result != null &&
-                hideWithoutUpdates &&
-                (result.second.latestChapter ?: 0.0) <= (manga.latestChapter ?: 0.0)
-            ) {
-                removeManga(manga)
-            }
-
-            updateMigrationProgress()
+            }.awaitAll()
         }
     }
 
@@ -193,21 +217,30 @@ class MigrationListViewModel(
         deepSearchMode: Boolean,
     ): Pair<Manga, ChapterInfo>? {
         return try {
-            val searchResult = if (deepSearchMode) {
-                smartSearchEngine.deepSearch(source, manga.title)
-            } else {
-                smartSearchEngine.regularSearch(source, manga.title)
-            }
+            withTimeout(SOURCE_SEARCH_TIMEOUT_MS) {
+                val searchResult = if (deepSearchMode) {
+                    smartSearchEngine.deepSearch(source, manga.title)
+                } else {
+                    smartSearchEngine.regularSearch(source, manga.title)
+                }
 
-            if (searchResult == null || (searchResult.url == manga.url && source.id == manga.source)) return null
+                if (searchResult == null || (searchResult.url == manga.url && source.id == manga.source)) {
+                    return@withTimeout null
+                }
 
-            val localManga = networkToLocalManga(searchResult)
-            try {
-                updateMangaFromRemote(localManga, fetchChapters = true).getOrThrow()
-            } catch (e: Exception) {
-                logcat(LogPriority.ERROR, e)
+                val localManga = networkToLocalManga(searchResult)
+                try {
+                    updateMangaFromRemote(localManga, fetchChapters = true).getOrThrow()
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    logcat(LogPriority.ERROR, e)
+                }
+                localManga to getChapterInfo(localManga.id)
             }
-            localManga to getChapterInfo(localManga.id)
+        } catch (e: TimeoutCancellationException) {
+            logcat(LogPriority.WARN, e) { "Migration source search timed out on ${source.name} for ${manga.title}" }
+            null
         } catch (e: CancellationException) {
             throw e
         } catch (_: Exception) {
@@ -216,24 +249,33 @@ class MigrationListViewModel(
     }
 
     private suspend fun updateMigrationProgress() {
-        state.update { state ->
-            state.copy(
-                finishedCount = items.count { it.searchResult.value != SearchResult.Searching },
-                migrationComplete = migrationComplete(),
+        var shouldNavigateBack = false
+        state.update { current ->
+            val currentItems = current.items
+            val matched = currentItems.count { it.searchResult.value is SearchResult.Success }
+            val notFound = currentItems.count { it.searchResult.value == SearchResult.NotFound }
+            val searching = currentItems.count { it.searchResult.value == SearchResult.Searching }
+            val finished = currentItems.size - searching
+            shouldNavigateBack = currentItems.isEmpty()
+            current.copy(
+                finishedCount = finished,
+                matchedCount = matched,
+                notFoundCount = notFound,
+                searchingCount = searching,
+                hasMatchedItems = matched > 0,
+                migrationComplete = searching == 0 && matched > 0,
             )
         }
-        if (items.isEmpty()) {
+        if (shouldNavigateBack) {
             navigateBack()
         }
     }
-
-    private fun migrationComplete() = items.all { it.searchResult.value != SearchResult.Searching } &&
-        items.any { it.searchResult.value is SearchResult.Success }
 
     fun useMangaForMigration(current: Long, target: Long, onMissingChapters: () -> Unit) {
         val migratingManga = items.find { it.manga.id == current } ?: return
         migratingManga.searchResult.value = SearchResult.Searching
         viewModelScope.launch(Dispatchers.IO) {
+            updateMigrationProgress()
             val result = migratingManga.migrationScope.async {
                 val manga = getManga.await(target) ?: return@async null
                 try {
@@ -247,11 +289,25 @@ class MigrationListViewModel(
 
             if (result == null) {
                 migratingManga.searchResult.value = SearchResult.NotFound
+                updateMigrationProgress()
                 withContext(Dispatchers.Main) { onMissingChapters() }
                 return@launch
             }
 
             migratingManga.searchResult.value = result.toSuccessSearchResult()
+            updateMigrationProgress()
+        }
+    }
+
+    fun skipAllNotFound() {
+        viewModelScope.launch(Dispatchers.IO) {
+            val toRemove = items.filter { it.searchResult.value == SearchResult.NotFound }
+            if (toRemove.isEmpty()) return@launch
+            val removeIds = toRemove.map { it.manga.id }.toSet()
+            state.update { current ->
+                current.copy(items = current.items.filterNot { it.manga.id in removeIds })
+            }
+            toRemove.forEach { it.migrationScope.cancel() }
             updateMigrationProgress()
         }
     }
@@ -267,27 +323,29 @@ class MigrationListViewModel(
     private fun migrateMangas(replace: Boolean) {
         migrateJob = viewModelScope.launch(Dispatchers.IO) {
             state.update { it.copy(dialog = Dialog.Progress(0f)) }
-            val items = items
+            val snapshot = items
+            snapshot.forEach { item ->
+                if (item.searchResult.value == SearchResult.Searching) {
+                    item.migrationScope.cancel()
+                }
+            }
+            val ready = snapshot.mapNotNull { manga ->
+                val target = (manga.searchResult.value as? SearchResult.Success)?.manga
+                if (target != null) manga to target else null
+            }
             try {
-                items.forEachIndexed { index, manga ->
-                    try {
-                        ensureActive()
-                        val target = manga.searchResult.value.let {
-                            if (it is SearchResult.Success) {
-                                it.manga
-                            } else {
-                                null
-                            }
-                        }
-                        if (target != null) {
+                if (ready.isNotEmpty()) {
+                    ready.forEachIndexed { index, (manga, target) ->
+                        try {
+                            ensureActive()
                             migrateManga(current = manga.manga, target = target, replace = replace)
+                        } catch (e: Exception) {
+                            if (e is CancellationException) throw e
+                            logcat(LogPriority.WARN, throwable = e)
                         }
-                    } catch (e: Exception) {
-                        if (e is CancellationException) throw e
-                        logcat(LogPriority.WARN, throwable = e)
-                    }
-                    state.update {
-                        it.copy(dialog = Dialog.Progress((index.toFloat() / items.size).coerceAtMost(1f)))
+                        state.update {
+                            it.copy(dialog = Dialog.Progress(((index + 1).toFloat() / ready.size).coerceAtMost(1f)))
+                        }
                     }
                 }
 
@@ -328,7 +386,9 @@ class MigrationListViewModel(
     }
 
     private fun removeManga(item: MigratingManga) {
-        state.update { it.copy(items = items.toMutableList().apply { remove(item) }) }
+        state.update { current ->
+            current.copy(items = current.items.filterNot { it.manga.id == item.manga.id })
+        }
     }
 
     override fun onCleared() {
@@ -338,12 +398,13 @@ class MigrationListViewModel(
     }
 
     fun showMigrateDialog(copy: Boolean) {
-        state.update { state ->
-            state.copy(
+        state.update { current ->
+            val currentItems = current.items
+            current.copy(
                 dialog = Dialog.Migrate(
                     copy = copy,
-                    totalCount = items.size,
-                    skippedCount = items.count { it.searchResult.value == SearchResult.NotFound },
+                    totalCount = currentItems.size,
+                    skippedCount = currentItems.count { it.searchResult.value !is SearchResult.Success },
                 ),
             )
         }
@@ -373,9 +434,18 @@ class MigrationListViewModel(
     data class State(
         val items: List<MigratingManga> = listOf(),
         val finishedCount: Int = 0,
+        val matchedCount: Int = 0,
+        val notFoundCount: Int = 0,
+        val searchingCount: Int = 0,
+        val hasMatchedItems: Boolean = false,
         val migrationComplete: Boolean = false,
         val dialog: Dialog? = null,
     ) {
         val mangaIds: List<Long> = items.map { it.manga.id }
+    }
+
+    companion object {
+        private const val BATCH_SEARCH_CONCURRENCY = 3
+        private const val SOURCE_SEARCH_TIMEOUT_MS = 12_000L
     }
 }

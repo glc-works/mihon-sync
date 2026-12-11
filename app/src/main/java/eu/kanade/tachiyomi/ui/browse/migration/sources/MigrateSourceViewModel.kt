@@ -18,12 +18,15 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.WhileSubscribed
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
 import logcat.LogPriority
 import tachiyomi.core.common.preference.getAndSet
 import tachiyomi.core.common.util.system.logcat
+import tachiyomi.domain.manga.interactor.GetFavorites
 import tachiyomi.domain.source.model.Source
 import kotlin.time.Duration.Companion.seconds
 
@@ -33,6 +36,7 @@ import kotlin.time.Duration.Companion.seconds
 class MigrateSourceViewModel(
     private val preferences: SourcePreferences,
     private val getSourcesWithFavoriteCount: GetSourcesWithFavoriteCount,
+    private val getFavorites: GetFavorites,
 ) : ViewModel() {
 
     private val _channel = Channel<Event>(Int.MAX_VALUE)
@@ -56,6 +60,20 @@ class MigrateSourceViewModel(
     }
         .flowOn(Dispatchers.IO)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5.seconds), State())
+
+    fun migrateAllFromSource(sourceId: Long) {
+        viewModelScope.launch(Dispatchers.IO) {
+            try {
+                val ids = getFavorites.subscribe(sourceId).first().map { it.id }
+                if (ids.isNotEmpty()) {
+                    _channel.send(Event.OpenBatchMigration(ids))
+                }
+            } catch (e: Exception) {
+                logcat(LogPriority.ERROR, e)
+                _channel.send(Event.FailedFetchingSourcesWithCount)
+            }
+        }
+    }
 
     fun toggleSortingMode() {
         preferences.migrationSortingMode.getAndSet { mode ->
@@ -87,5 +105,6 @@ class MigrateSourceViewModel(
 
     sealed interface Event {
         data object FailedFetchingSourcesWithCount : Event
+        data class OpenBatchMigration(val mangaIds: List<Long>) : Event
     }
 }

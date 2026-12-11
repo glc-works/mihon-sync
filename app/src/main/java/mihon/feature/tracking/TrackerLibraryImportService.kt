@@ -76,7 +76,7 @@ class TrackerLibraryImportService(
         sourceManager.getAll()
             .asSequence()
             .filterNot { it.isLocal() }
-            .filter { it.lang in enabledLanguages && "${it.id}" !in disabledSources }
+            .filter { (it.lang in enabledLanguages || it.lang == "all") && "${it.id}" !in disabledSources }
             .sortedWith(
                 compareBy(
                     { "${it.id}" !in pinnedSources },
@@ -137,11 +137,13 @@ class TrackerLibraryImportService(
     suspend fun findSourceMatches(
         entries: List<TrackerRemoteListEntry>,
         targetSources: List<Source>,
+        explicitSelection: Boolean = false,
         onProgress: (done: Int, total: Int) -> Unit = { _, _ -> },
         onItemResolved: (TrackerImportMatchResult) -> Unit = {},
     ): List<TrackerImportMatchResult> = withContext(Dispatchers.IO) {
         if (entries.isEmpty() || targetSources.isEmpty()) return@withContext emptyList()
-        val cappedSources = targetSources.take(MAX_SOURCES_PER_BATCH)
+        val cap = if (explicitSelection) MAX_EXPLICIT_SOURCES_PER_BATCH else MAX_SOURCES_PER_BATCH
+        val cappedSources = targetSources.take(cap)
         val total = entries.size
         val resolvedCount = AtomicInteger(0)
         val semaphore = Semaphore(MATCH_CONCURRENCY)
@@ -173,13 +175,13 @@ class TrackerLibraryImportService(
     }
 
     /**
-     * Adds each matched manga to the active profile's library, assigns the chosen category,
+     * Adds each matched manga to the active profile's library, assigns the chosen categories,
      * syncs chapters, marks chapters read up to the tracker's progress, and binds the tracker entry.
      */
     suspend fun importMatchedEntries(
         tracker: Tracker,
         matches: List<TrackerImportMatchResult>,
-        categoryId: Long?,
+        categoryIds: List<Long>,
         onProgress: (done: Int, total: Int) -> Unit = { _, _ -> },
     ): TrackerImportSummary = withContext(Dispatchers.IO) {
         val validMatches = matches.filter { it.selectedCandidate != null }
@@ -187,8 +189,9 @@ class TrackerLibraryImportService(
         if (total == 0) return@withContext TrackerImportSummary(0, 0, 0)
 
         val activeProfile = profileManager.state.value.activeProfile
+        val chosen = categoryIds.filter { it > 0L }.distinct()
         val effectiveCategoryIds = when {
-            categoryId != null && categoryId > 0L -> listOf(categoryId)
+            chosen.isNotEmpty() -> chosen
             !activeProfile.isDefault && activeProfile.categoryIds.isNotEmpty() -> {
                 listOf(activeProfile.categoryIds.first())
             }
@@ -375,6 +378,7 @@ class TrackerLibraryImportService(
         const val MIN_SOURCE_MATCH_CONFIDENCE = 0.65
         const val MAX_BATCH_MATCH_ITEMS = 30
         private const val MAX_SOURCES_PER_BATCH = 6
+        private const val MAX_EXPLICIT_SOURCES_PER_BATCH = 10
         private const val MATCH_CONCURRENCY = 3
         private const val IMPORT_CONCURRENCY = 2
         private const val SOURCE_SEARCH_TIMEOUT_MS = 10_000L

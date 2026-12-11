@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.Icon
 import androidx.compose.material3.SmallExtendedFloatingActionButton
 import androidx.compose.material3.Text
@@ -19,6 +20,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.zacsweers.metrox.viewmodel.assistedMetroViewModel
 import eu.kanade.presentation.components.AppBar
+import eu.kanade.presentation.components.AppBarActions
 import eu.kanade.presentation.manga.components.BaseMangaListItem
 import eu.kanade.tachiyomi.util.system.toast
 import kotlinx.coroutines.flow.collectLatest
@@ -27,15 +29,18 @@ import mihon.core.navigation.MangaRoute
 import mihon.core.navigation.MigrationConfigRoute
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.automirroredrounded.ArrowForward
+import mihon.icons.materialsymbols.rounded.Deselect
+import mihon.icons.materialsymbols.rounded.FlipToBack
+import mihon.icons.materialsymbols.rounded.SelectAll
 import tachiyomi.domain.manga.model.Manga
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.components.FastScrollLazyColumn
 import tachiyomi.presentation.core.components.material.Scaffold
-import tachiyomi.presentation.core.i18n.stringResource
 import tachiyomi.presentation.core.screens.EmptyScreen
 import tachiyomi.presentation.core.screens.LoadingScreen
 import tachiyomi.presentation.core.util.selectedBackground
 import tachiyomi.presentation.core.util.shouldExpandFAB
+import mihon.i18n.fork.R as ForkR
 
 @Composable
 fun MigrateMangaScreen(sourceId: Long) {
@@ -61,6 +66,15 @@ fun MigrateMangaScreen(sourceId: Long) {
         topBar = { scrollBehavior ->
             AppBar(
                 title = state.source!!.name,
+                subtitle = if (state.selectionMode) {
+                    androidx.compose.ui.res.stringResource(
+                        ForkR.string.migration_selected_count,
+                        state.selection.size,
+                        state.titles.size,
+                    )
+                } else {
+                    null
+                },
                 navigateUp = {
                     if (state.selectionMode) {
                         viewModel.clearSelection()
@@ -68,12 +82,53 @@ fun MigrateMangaScreen(sourceId: Long) {
                         navigator.pop()
                     }
                 },
+                actions = {
+                    if (state.titles.isNotEmpty()) {
+                        val actions = buildList {
+                            add(
+                                AppBar.Action(
+                                    title = androidx.compose.ui.res.stringResource(ForkR.string.migration_select_all),
+                                    icon = MaterialSymbols.Rounded.SelectAll,
+                                    onClick = viewModel::selectAll,
+                                ),
+                            )
+                            if (state.selectionMode) {
+                                add(
+                                    AppBar.Action(
+                                        title = androidx.compose.ui.res.stringResource(
+                                            ForkR.string.migration_invert_selection,
+                                        ),
+                                        icon = MaterialSymbols.Rounded.FlipToBack,
+                                        onClick = viewModel::invertSelection,
+                                    ),
+                                )
+                                add(
+                                    AppBar.Action(
+                                        title = androidx.compose.ui.res.stringResource(
+                                            ForkR.string.migration_clear_selection,
+                                        ),
+                                        icon = MaterialSymbols.Rounded.Deselect,
+                                        onClick = viewModel::clearSelection,
+                                    ),
+                                )
+                            }
+                        }
+                        AppBarActions(actions)
+                    }
+                },
                 scrollBehavior = scrollBehavior,
             )
         },
         floatingActionButton = {
             SmallExtendedFloatingActionButton(
-                text = { Text(text = stringResource(MR.strings.migrationConfigScreen_continueButtonText)) },
+                text = {
+                    Text(
+                        text = androidx.compose.ui.res.stringResource(
+                            ForkR.string.migration_continue_count,
+                            state.selection.size,
+                        ),
+                    )
+                },
                 icon = {
                     Icon(imageVector = MaterialSymbols.AutoMirroredRounded.ArrowForward, contentDescription = null)
                 },
@@ -130,7 +185,7 @@ private fun MigrateMangaContent(
         state = lazyListState,
         contentPadding = contentPadding,
     ) {
-        items(state.titles) { manga ->
+        items(state.titles, key = { it.id }) { manga ->
             MigrateMangaItem(
                 manga = manga,
                 isSelected = manga.id in state.selection,
@@ -154,5 +209,11 @@ private fun MigrateMangaItem(
         manga = manga,
         onClickItem = { onClickItem(manga) },
         onClickCover = { onClickCover(manga) },
+        actions = {
+            Checkbox(
+                checked = isSelected,
+                onCheckedChange = { onClickItem(manga) },
+            )
+        },
     )
 }
