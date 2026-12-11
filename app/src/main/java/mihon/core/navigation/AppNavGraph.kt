@@ -207,6 +207,9 @@ fun EntryProviderScope<NavKey>.appEntries() {
     entry<mihon.feature.migration.ApkToPortableMigrationScreen> {
         mihon.feature.migration.ApkToPortableMigrationScreen.Content()
     }
+    entry<mihon.feature.library.LibraryDuplicatesScreen> {
+        mihon.feature.library.LibraryDuplicatesScreen.Content()
+    }
     // <-- FORK
     entry<SettingsDownloadScreen> {
         SettingsDownloadScreen.Content()

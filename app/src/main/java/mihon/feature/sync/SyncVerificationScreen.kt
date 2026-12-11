@@ -820,12 +820,35 @@ fun CloudSyncTrackCard(
                                         scope.launch {
                                             isWorking = true
                                             try {
-                                                val count = verificationService.pushBehindTrackersForManga(mangaId)
-                                                if (count > 0) {
+                                                val result = verificationService.pushBehindTrackersLiveForManga(mangaId)
+                                                val toastText = when {
+                                                    result.failedTrackers.isNotEmpty() -> {
+                                                        val (name, err) = result.failedTrackers.first()
+                                                        context.getString(
+                                                            ForkR.string.sync_verify_push_failed_toast,
+                                                            name,
+                                                            err,
+                                                        )
+                                                    }
+                                                    result.cappedTrackers.isNotEmpty() -> {
+                                                        context.getString(
+                                                            ForkR.string.sync_verify_push_capped_toast,
+                                                            result.cappedTrackers.joinToString(", "),
+                                                        )
+                                                    }
+                                                    result.updatedCount > 0 -> {
+                                                        context.getString(
+                                                            ForkR.string.sync_verify_push_live_done_toast,
+                                                            result.updatedCount,
+                                                        )
+                                                    }
+                                                    else -> null
+                                                }
+                                                if (toastText != null) {
                                                     Toast.makeText(
                                                         context,
-                                                        context.getString(ForkR.string.sync_verify_push_toast, count),
-                                                        Toast.LENGTH_SHORT,
+                                                        toastText,
+                                                        Toast.LENGTH_LONG,
                                                     ).show()
                                                 }
                                                 refreshTick++

@@ -125,6 +125,9 @@ fun LibraryTab() {
                             }
                         }
                     },
+                    onClickFindDuplicates = {
+                        navigator.push(mihon.feature.library.LibraryDuplicatesScreen)
+                    },
                     searchQuery = state.searchQuery,
                     onSearchQueryChange = viewModel::search,
                     // For scroll overlay when no tab
