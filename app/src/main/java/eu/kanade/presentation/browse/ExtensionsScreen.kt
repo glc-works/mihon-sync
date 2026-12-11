@@ -71,8 +71,6 @@ import tachiyomi.presentation.core.components.material.PullRefresh
 import tachiyomi.presentation.core.components.material.padding
 import tachiyomi.presentation.core.components.material.topSmallPaddingValues
 import tachiyomi.presentation.core.i18n.stringResource
-import tachiyomi.presentation.core.screens.EmptyScreen
-import tachiyomi.presentation.core.screens.EmptyScreenAction
 import tachiyomi.presentation.core.screens.LoadingScreen
 import tachiyomi.presentation.core.theme.header
 import tachiyomi.presentation.core.util.plus
@@ -103,21 +101,28 @@ fun ExtensionScreen(
         when {
             state.isLoading -> LoadingScreen(Modifier.padding(contentPadding))
             state.isEmpty -> {
-                val msg = if (!searchQuery.isNullOrEmpty()) {
-                    MR.strings.no_results_found
-                } else {
-                    MR.strings.empty_screen
-                }
-                EmptyScreen(
-                    stringRes = msg,
-                    modifier = Modifier.padding(contentPadding),
-                    actions = listOf(
-                        EmptyScreenAction(
-                            stringRes = MR.strings.extensionStores,
-                            icon = MaterialSymbols.Rounded.Settings,
-                            onClick = { navigator.push(ExtensionStoresRoute) },
-                        ),
+                val isSearching = !searchQuery.isNullOrEmpty()
+                mihon.feature.common.ContextualEmptyState(
+                    icon = MaterialSymbols.Rounded.Settings,
+                    title = if (isSearching) {
+                        stringResource(MR.strings.no_results_found)
+                    } else {
+                        androidx.compose.ui.res.stringResource(
+                            mihon.i18n.fork.R.string.extensions_empty_no_repos_title,
+                        )
+                    },
+                    subtitle = if (isSearching) {
+                        null
+                    } else {
+                        androidx.compose.ui.res.stringResource(
+                            mihon.i18n.fork.R.string.extensions_empty_no_repos_subtitle,
+                        )
+                    },
+                    actionLabel = androidx.compose.ui.res.stringResource(
+                        mihon.i18n.fork.R.string.empty_library_add_repo_cta,
                     ),
+                    onAction = { navigator.push(ExtensionStoresRoute) },
+                    modifier = Modifier.padding(contentPadding),
                 )
             }
             else -> {

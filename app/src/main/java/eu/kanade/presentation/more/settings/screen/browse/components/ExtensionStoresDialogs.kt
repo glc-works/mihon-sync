@@ -56,12 +56,14 @@ fun ExtensionStoreCreateDialog(
                     Text(text = stringResource(MR.strings.extensionStoresScreen_addStoreInput_inputLabel))
                 },
                 supportingText = {
-                    val msgRes = if (storeAlreadyExists) {
-                        MR.strings.extensionStoresScreen_addStore_alreadyExists
-                    } else {
-                        MR.strings.information_required_plain
+                    val hintText = when {
+                        errorMessage != null -> errorMessage
+                        storeAlreadyExists -> stringResource(MR.strings.extensionStoresScreen_addStore_alreadyExists)
+                        else -> androidx.compose.ui.res.stringResource(
+                            mihon.i18n.fork.R.string.extension_stores_input_hint,
+                        )
                     }
-                    Text(text = errorMessage ?: stringResource(msgRes))
+                    Text(text = hintText)
                 },
                 isError = errorMessage != null || storeAlreadyExists,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),

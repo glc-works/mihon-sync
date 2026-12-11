@@ -43,6 +43,8 @@ fun HistoryTab() {
     val scope = androidx.compose.runtime.rememberCoroutineScope()
     var isMovingToProfile by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
 
+    val resultBus = androidx.navigation3.runtime.result.LocalResultEventBus.current
+
     HistoryScreen(
         state = state,
         snackbarHostState = snackbarHostState,
@@ -53,6 +55,11 @@ fun HistoryTab() {
         onClickFavorite = viewModel::addFavorite,
         onClickMoveToProfile = viewModel::openMoveToProfileDialog,
         onClickMoveAllToProfile = viewModel::openMoveAllHistoryToProfileDialog,
+        onOpenLibrary = {
+            resultBus.sendResult<eu.kanade.tachiyomi.ui.home.TabEvent>(
+                eu.kanade.tachiyomi.ui.home.TabEvent.Library(),
+            )
+        },
     )
 
     val onDismissRequest = { viewModel.setDialog(null) }

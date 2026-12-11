@@ -30,9 +30,13 @@ import eu.kanade.presentation.browse.components.BaseSourceItem
 import eu.kanade.tachiyomi.ui.browse.source.SourcesViewModel
 import eu.kanade.tachiyomi.ui.browse.source.browse.BrowseSourceViewModel.Listing
 import eu.kanade.tachiyomi.util.system.LocaleHelper
+import mihon.feature.common.ContextualEmptyState
+import mihon.feature.common.MihonHapticKind
+import mihon.feature.common.rememberMihonHaptics
 import mihon.feature.search.InlineSourceSearchPill
 import mihon.feature.search.SourceGroup
 import mihon.icons.materialsymbols.MaterialSymbols
+import mihon.icons.materialsymbols.rounded.Explore
 import mihon.icons.materialsymbols.rounded.Keep
 import mihon.icons.materialsymbols.roundedfilled.Keep
 import tachiyomi.domain.source.model.Pin
@@ -43,7 +47,6 @@ import tachiyomi.presentation.core.components.material.SECONDARY_ALPHA
 import tachiyomi.presentation.core.components.material.padding
 import tachiyomi.presentation.core.components.material.topSmallPaddingValues
 import tachiyomi.presentation.core.i18n.stringResource
-import tachiyomi.presentation.core.screens.EmptyScreen
 import tachiyomi.presentation.core.screens.LoadingScreen
 import tachiyomi.presentation.core.theme.header
 import tachiyomi.presentation.core.util.plus
@@ -61,8 +64,10 @@ fun SourcesScreen(
     sourceGroups: List<SourceGroup> = emptyList(),
     portableSourceIds: Set<Long> = emptySet(),
     onManageGroups: (() -> Unit)? = null,
+    onOpenExtensions: (() -> Unit)? = null,
 ) {
     val context = LocalContext.current
+    val haptics = rememberMihonHaptics()
     var searchQuery by rememberSaveable { mutableStateOf("") }
     var filterKey by rememberSaveable { mutableStateOf("ALL") }
 
@@ -108,8 +113,15 @@ fun SourcesScreen(
 
     when {
         state.isLoading -> LoadingScreen(Modifier.padding(contentPadding))
-        state.isEmpty -> EmptyScreen(
-            stringRes = MR.strings.source_empty_screen,
+        state.isEmpty -> ContextualEmptyState(
+            icon = MaterialSymbols.Rounded.Explore,
+            title = stringResource(MR.strings.source_empty_screen),
+            actionLabel = if (onOpenExtensions != null) {
+                androidStringResource(ForkR.string.empty_action_open_extensions)
+            } else {
+                null
+            },
+            onAction = onOpenExtensions,
             modifier = Modifier.padding(contentPadding),
         )
         else -> {
@@ -134,7 +146,10 @@ fun SourcesScreen(
                             item(key = "sf_all") {
                                 FilterChip(
                                     selected = filterKey == "ALL",
-                                    onClick = { filterKey = "ALL" },
+                                    onClick = {
+                                        haptics(MihonHapticKind.CHIP_TOGGLE)
+                                        filterKey = "ALL"
+                                    },
                                     label = { Text(stringResource(MR.strings.all)) },
                                 )
                             }
@@ -142,7 +157,10 @@ fun SourcesScreen(
                                 item(key = "sf_pinned") {
                                     FilterChip(
                                         selected = filterKey == "PINNED",
-                                        onClick = { filterKey = if (filterKey == "PINNED") "ALL" else "PINNED" },
+                                        onClick = {
+                                            haptics(MihonHapticKind.CHIP_TOGGLE)
+                                            filterKey = if (filterKey == "PINNED") "ALL" else "PINNED"
+                                        },
                                         label = { Text(stringResource(MR.strings.pinned_sources)) },
                                     )
                                 }
@@ -151,7 +169,10 @@ fun SourcesScreen(
                                 item(key = "sf_portable") {
                                     FilterChip(
                                         selected = filterKey == "PORTABLE",
-                                        onClick = { filterKey = if (filterKey == "PORTABLE") "ALL" else "PORTABLE" },
+                                        onClick = {
+                                            haptics(MihonHapticKind.CHIP_TOGGLE)
+                                            filterKey = if (filterKey == "PORTABLE") "ALL" else "PORTABLE"
+                                        },
                                         label = { Text(androidStringResource(ForkR.string.sources_filter_non_apk)) },
                                     )
                                 }

@@ -9,8 +9,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -21,6 +19,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import mihon.feature.common.GlobalSearchRowSkeleton
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.automirroredrounded.ArrowForward
 import mihon.icons.materialsymbols.roundedfilled.Error
@@ -62,7 +61,10 @@ fun GlobalSearchResultItem(
                 )
             }
             IconButton(onClick = onClick) {
-                Icon(imageVector = MaterialSymbols.AutoMirroredRounded.ArrowForward, contentDescription = null)
+                Icon(
+                    imageVector = MaterialSymbols.AutoMirroredRounded.ArrowForward,
+                    contentDescription = androidStringResource(ForkR.string.search_open_source_cd, title),
+                )
             }
         }
         content()
@@ -71,18 +73,7 @@ fun GlobalSearchResultItem(
 
 @Composable
 fun GlobalSearchLoadingResultItem() {
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(vertical = MaterialTheme.padding.medium),
-    ) {
-        CircularProgressIndicator(
-            modifier = Modifier
-                .size(16.dp)
-                .align(Alignment.Center),
-            strokeWidth = 2.dp,
-        )
-    }
+    GlobalSearchRowSkeleton()
 }
 
 @Composable

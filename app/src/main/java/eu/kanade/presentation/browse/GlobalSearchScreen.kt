@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SuggestionChip
 import androidx.compose.material3.Text
@@ -41,6 +40,7 @@ import mihon.feature.search.SourceGroup
 import mihon.feature.search.TagNormalizer
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.rounded.Close
+import mihon.icons.materialsymbols.rounded.TravelExplore
 import tachiyomi.domain.manga.model.Manga
 import tachiyomi.presentation.core.components.material.Scaffold
 import tachiyomi.presentation.core.components.material.padding
@@ -149,14 +149,106 @@ private fun GlobalSearchDiscoveryContent(
     onRemoveHistory: (SearchHistoryEntry) -> Unit,
     onClearHistory: () -> Unit,
 ) {
+    val haptics = mihon.feature.common.rememberMihonHaptics()
+
+    if (tagSuggestions.isEmpty() && recentSearches.isEmpty()) {
+        mihon.feature.common.ContextualEmptyState(
+            icon = mihon.icons.materialsymbols.MaterialSymbols.Rounded.TravelExplore,
+            title = androidStringResource(ForkR.string.search_discovery_empty_title),
+            subtitle = androidStringResource(ForkR.string.search_discovery_empty_subtitle),
+            modifier = Modifier.padding(contentPadding),
+        )
+        return
+    }
+
     LazyColumn(
         contentPadding = contentPadding,
         modifier = Modifier.padding(horizontal = MaterialTheme.padding.medium),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
+        if (recentSearches.isNotEmpty()) {
+            item(key = "recent_section") {
+                Column(modifier = Modifier.padding(top = MaterialTheme.padding.small)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = androidStringResource(ForkR.string.search_recent_title),
+                            style = MaterialTheme.typography.titleSmall,
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                        TextButton(
+                            onClick = {
+                                haptics(mihon.feature.common.MihonHapticKind.CHIP_TOGGLE)
+                                onClearHistory()
+                            },
+                        ) {
+                            Text(text = androidStringResource(ForkR.string.search_clear_all))
+                        }
+                    }
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        recentSearches.forEach { entry ->
+                            val label = buildString {
+                                if (entry.query.isNotBlank()) append(entry.query)
+                                val tagParts = buildList {
+                                    entry.includeTagIds.forEach { id ->
+                                        val name = tagCatalog[id]?.displayName
+                                            ?: TagNormalizer.displayNameFor(id, emptyList())
+                                        add("+$name")
+                                    }
+                                    entry.excludeTagIds.forEach { id ->
+                                        val name = tagCatalog[id]?.displayName
+                                            ?: TagNormalizer.displayNameFor(id, emptyList())
+                                        add("-$name")
+                                    }
+                                }
+                                if (tagParts.isNotEmpty()) {
+                                    if (isNotEmpty()) append(" · ")
+                                    append(tagParts.joinToString(" "))
+                                }
+                            }
+                            androidx.compose.material3.InputChip(
+                                selected = false,
+                                onClick = {
+                                    haptics(mihon.feature.common.MihonHapticKind.CHIP_TOGGLE)
+                                    onApplyHistory(entry)
+                                },
+                                label = {
+                                    Text(
+                                        text = label,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                },
+                                trailingIcon = {
+                                    Icon(
+                                        imageVector = MaterialSymbols.Rounded.Close,
+                                        contentDescription = androidStringResource(
+                                            ForkR.string.search_remove_recent_cd,
+                                        ),
+                                        modifier = Modifier
+                                            .clickable {
+                                                haptics(mihon.feature.common.MihonHapticKind.CHIP_TOGGLE)
+                                                onRemoveHistory(entry)
+                                            }
+                                            .padding(2.dp),
+                                    )
+                                },
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
         if (tagSuggestions.isNotEmpty()) {
             item(key = "recommended_tags") {
-                Column(modifier = Modifier.padding(top = MaterialTheme.padding.medium)) {
+                Column(modifier = Modifier.padding(top = MaterialTheme.padding.small)) {
                     val sectionTitleRes = if (isQueryTyped) {
                         ForkR.string.search_matching_tags
                     } else {
@@ -179,75 +271,13 @@ private fun GlobalSearchDiscoveryContent(
                     ) {
                         tagSuggestions.forEach { tag ->
                             SuggestionChip(
-                                onClick = { onSelectSuggestedTag(tag) },
+                                onClick = {
+                                    haptics(mihon.feature.common.MihonHapticKind.CHIP_TOGGLE)
+                                    onSelectSuggestedTag(tag)
+                                },
                                 label = {
                                     Text(text = "${tag.displayName} · ${tag.supportedSourceCount}")
                                 },
-                            )
-                        }
-                    }
-                }
-            }
-        }
-
-        if (recentSearches.isNotEmpty()) {
-            item(key = "recent_header") {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        text = androidStringResource(ForkR.string.search_recent_title),
-                        style = MaterialTheme.typography.titleSmall,
-                        color = MaterialTheme.colorScheme.primary,
-                    )
-                    TextButton(onClick = onClearHistory) {
-                        Text(text = androidStringResource(ForkR.string.search_clear_all))
-                    }
-                }
-            }
-
-            recentSearches.forEach { entry ->
-                item(key = "history_${entry.key()}") {
-                    val label = buildString {
-                        if (entry.query.isNotBlank()) append(entry.query)
-                        val tagParts = buildList {
-                            entry.includeTagIds.forEach { id ->
-                                val name = tagCatalog[id]?.displayName
-                                    ?: TagNormalizer.displayNameFor(id, emptyList())
-                                add("+$name")
-                            }
-                            entry.excludeTagIds.forEach { id ->
-                                val name = tagCatalog[id]?.displayName
-                                    ?: TagNormalizer.displayNameFor(id, emptyList())
-                                add("-$name")
-                            }
-                        }
-                        if (tagParts.isNotEmpty()) {
-                            if (isNotEmpty()) append(" · ")
-                            append(tagParts.joinToString(" "))
-                        }
-                    }
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable { onApplyHistory(entry) }
-                            .padding(vertical = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                    ) {
-                        Text(
-                            text = label,
-                            style = MaterialTheme.typography.bodyMedium,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f),
-                        )
-                        IconButton(onClick = { onRemoveHistory(entry) }) {
-                            Icon(
-                                imageVector = MaterialSymbols.Rounded.Close,
-                                contentDescription = null,
                             )
                         }
                     }

@@ -29,12 +29,12 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import eu.kanade.presentation.manga.components.MangaCover
+import mihon.feature.common.MihonHapticKind
+import mihon.feature.common.rememberMihonHaptics
 import mihon.feature.library.ActiveLibraryFilterChip
 import mihon.feature.library.LibraryFilterKey
 import mihon.feature.library.LibraryFlowInsights
@@ -55,7 +55,7 @@ internal fun LibraryActiveFilterBar(
     onClearAll: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val haptic = LocalHapticFeedback.current
+    val haptics = rememberMihonHaptics()
     AnimatedVisibility(visible = chips.isNotEmpty()) {
         LazyRow(
             modifier = modifier
@@ -78,7 +78,7 @@ internal fun LibraryActiveFilterBar(
                 InputChip(
                     selected = true,
                     onClick = {
-                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        haptics(MihonHapticKind.CHIP_TOGGLE)
                         onRemoveFilter(chip)
                     },
                     label = {
@@ -91,7 +91,7 @@ internal fun LibraryActiveFilterBar(
                     trailingIcon = {
                         Icon(
                             imageVector = MaterialSymbols.Rounded.Close,
-                            contentDescription = null,
+                            contentDescription = androidStringResource(ForkR.string.library_filter_remove_cd, label),
                             modifier = Modifier.size(16.dp),
                         )
                     },
@@ -101,7 +101,7 @@ internal fun LibraryActiveFilterBar(
                 item(key = "library_filter_clear_all") {
                     AssistChip(
                         onClick = {
-                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            haptics(MihonHapticKind.CHIP_TOGGLE)
                             onClearAll()
                         },
                         label = {
@@ -136,7 +136,7 @@ internal fun LibraryContinueReadingStrip(
     onContinueReading: (LibraryManga) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val haptic = LocalHapticFeedback.current
+    val haptics = rememberMihonHaptics()
     if (items.isEmpty()) return
 
     Column(
@@ -167,7 +167,7 @@ internal fun LibraryContinueReadingStrip(
                     color = MaterialTheme.colorScheme.surfaceContainerLow,
                     tonalElevation = 1.dp,
                     modifier = Modifier
-                        .width(228.dp)
+                        .width(236.dp)
                         .clip(RoundedCornerShape(14.dp))
                         .clickable { onClickManga(item.id) },
                 ) {
@@ -223,23 +223,23 @@ internal fun LibraryContinueReadingStrip(
                         }
                         Box(
                             modifier = Modifier
-                                .size(34.dp)
+                                .size(40.dp)
                                 .clip(CircleShape)
                                 .background(MaterialTheme.colorScheme.primaryContainer),
                             contentAlignment = Alignment.Center,
                         ) {
                             IconButton(
                                 onClick = {
-                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    haptics(MihonHapticKind.ACTION_CONFIRM)
                                     onContinueReading(item)
                                 },
-                                modifier = Modifier.size(34.dp),
+                                modifier = Modifier.size(40.dp),
                             ) {
                                 Icon(
                                     imageVector = MaterialSymbols.RoundedFilled.PlayArrow,
                                     contentDescription = stringResource(MR.strings.action_resume),
                                     tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                                    modifier = Modifier.size(18.dp),
+                                    modifier = Modifier.size(20.dp),
                                 )
                             }
                         }

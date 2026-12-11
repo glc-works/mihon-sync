@@ -11,10 +11,10 @@ import eu.kanade.presentation.more.stats.StatsScreenState
 import eu.kanade.tachiyomi.ui.home.TabEvent
 import mihon.core.navigation.GlobalSearchRoute
 import mihon.core.navigation.LocalNavigator
+import mihon.feature.common.StatsOverviewSkeleton
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.components.material.Scaffold
 import tachiyomi.presentation.core.i18n.stringResource
-import tachiyomi.presentation.core.screens.LoadingScreen
 
 @Composable
 fun StatsScreen() {
@@ -34,7 +34,7 @@ fun StatsScreen() {
         },
     ) { paddingValues ->
         if (state is StatsScreenState.Loading) {
-            LoadingScreen()
+            StatsOverviewSkeleton(contentPadding = paddingValues)
             return@Scaffold
         }
 
