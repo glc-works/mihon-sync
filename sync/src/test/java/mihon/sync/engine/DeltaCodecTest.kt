@@ -101,4 +101,28 @@ class DeltaCodecTest {
         compacted[1].opId shouldBe "4"
         compacted[1].type shouldBe SyncOpType.MANGA_MIGRATED
     }
+
+    @Test
+    fun `decodeGzipJsonl transparently decodes legacy gzipped JSON array payloads from older msync clients`() {
+        val legacyJsonArray = """
+            [
+              {"opId":"web-1","deviceId":"web-abc","seq":1,"timestamp":1700000000000,"type":"MANGA_FAVORITE","manga":{"source":1,"url":"/manga/solo"},"favorite":true},
+              {"opId":"web-2","deviceId":"web-abc","seq":2,"timestamp":1700000001000,"type":"CHAPTER_PROGRESS","manga":{"source":1,"url":"/manga/solo"},"chapter":{"url":"/ch/1","name":"Ch 1","chapterNumber":1.0},"read":true,"lastPageRead":15}
+            ]
+        """.trimIndent()
+        val gz = java.io.ByteArrayOutputStream().use { baos ->
+            java.util.zip.GZIPOutputStream(baos).use { it.write(legacyJsonArray.toByteArray(Charsets.UTF_8)) }
+            baos.toByteArray()
+        }
+
+        val decoded = DeltaCodec.decodeGzipJsonl(gz, json)
+        decoded shouldHaveSize 2
+        decoded[0].opId shouldBe "web-1"
+        decoded[0].type shouldBe SyncOpType.MANGA_FAVORITE
+        decoded[0].favorite shouldBe true
+        decoded[1].opId shouldBe "web-2"
+        decoded[1].type shouldBe SyncOpType.CHAPTER_PROGRESS
+        decoded[1].read shouldBe true
+        decoded[1].lastPageRead shouldBe 15
+    }
 }
