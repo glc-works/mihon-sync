@@ -73,11 +73,13 @@ import dev.zacsweers.metro.Inject
 import eu.kanade.domain.base.BasePreferences
 import eu.kanade.presentation.reader.DisplayRefreshHost
 import eu.kanade.presentation.reader.OrientationSelectDialog
+import eu.kanade.presentation.reader.ReaderChapterDrawerSheet
 import eu.kanade.presentation.reader.ReaderContentOverlay
 import eu.kanade.presentation.reader.ReaderNavigationOverlay
 import eu.kanade.presentation.reader.ReaderNavigationOverlayState
 import eu.kanade.presentation.reader.ReaderPageActionsDialog
 import eu.kanade.presentation.reader.ReaderPageIndicator
+import eu.kanade.presentation.reader.ReaderQuickDisplaySheet
 import eu.kanade.presentation.reader.ReadingModeSelectDialog
 import eu.kanade.presentation.reader.appbars.ReaderAppBars
 import eu.kanade.presentation.reader.components.ChapterNavigatorType
@@ -372,6 +374,26 @@ class ReaderActivity : BaseActivity() {
                                 requestStoragePermission.launch(LEGACY_STORAGE_PERMISSION)
                             }
                         },
+                    )
+                }
+                is ReaderViewModel.Dialog.ChapterDrawer -> {
+                    ReaderChapterDrawerSheet(
+                        chapters = state.drawerChapters,
+                        currentChapterId = state.currentChapter?.chapter?.id,
+                        onSelectChapter = { selectedChapter ->
+                            onDismissRequest()
+                            setMenuVisibility(false)
+                            loadChapterById(selectedChapter.id)
+                        },
+                        onDismissRequest = onDismissRequest,
+                    )
+                }
+                is ReaderViewModel.Dialog.QuickDisplay -> {
+                    ReaderQuickDisplaySheet(
+                        readerPreferences = readerPreferences,
+                        onShowMenus = { setMenuVisibility(true) },
+                        onHideMenus = { setMenuVisibility(false) },
+                        onDismissRequest = onDismissRequest,
                     )
                 }
                 null -> {}
@@ -688,6 +710,8 @@ class ReaderActivity : BaseActivity() {
         val verticalNavigatorOnLeft by readerPreferences.verticalNavigatorOnLeft.collectAsState()
         val verticalNavigatorHeight by readerPreferences.verticalNavigatorHeight.collectAsState()
         val autoScroll by readerPreferences.autoScroll.collectAsState()
+        val customBrightness by readerPreferences.customBrightness.collectAsState()
+        val colorFilter by readerPreferences.colorFilter.collectAsState()
 
         ReaderAppBars(
             visible = state.menuVisible,
@@ -750,6 +774,9 @@ class ReaderActivity : BaseActivity() {
                 menuToggleToast = toast(if (enabled) MR.strings.on else MR.strings.off)
             },
             onClickSettings = viewModel::openSettingsDialog,
+            onClickChapters = viewModel::openChapterDrawerDialog.takeIf { state.drawerChapters.isNotEmpty() },
+            onClickQuickDisplay = viewModel::openQuickDisplayDialog,
+            hasActiveDisplayTweaks = customBrightness || colorFilter || autoScroll,
         )
     }
 
@@ -887,6 +914,14 @@ class ReaderActivity : BaseActivity() {
         lifecycleScope.launch {
             viewModel.loadPreviousChapter()
             moveToPageIndex(0)
+        }
+    }
+
+    private fun loadChapterById(chapterId: Long) {
+        lifecycleScope.launch {
+            if (viewModel.loadChapterById(chapterId)) {
+                moveToPageIndex(0)
+            }
         }
     }
 

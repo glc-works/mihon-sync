@@ -183,6 +183,14 @@ fun MangaScreen(
         onChapterSelected = viewModel::toggleSelection,
         onAllChapterSelected = viewModel::toggleAllSelection,
         onInvertSelection = viewModel::invertSelection,
+        onSelectQuickScanlator = { selectedScanlator ->
+            val nextExcluded = mihon.feature.manga.MangaChapterInsights.toggleSingleScanlator(
+                availableScanlators = successState.availableScanlators,
+                currentExcluded = successState.excludedScanlators,
+                selectedScanlator = selectedScanlator,
+            )
+            viewModel.setExcludedScanlators(nextExcluded)
+        },
     )
 
     var showScanlatorsDialog by remember { mutableStateOf(false) }
