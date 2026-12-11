@@ -14,6 +14,8 @@ import eu.kanade.tachiyomi.source.Source
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import mihon.feature.search.SearchHistoryStore
+import mihon.feature.search.SourceGroupStore
+import mihon.feature.search.SourcePickerEntry
 import mihon.feature.search.SourceTagHandoff
 import mihon.feature.search.TagCatalogService
 import tachiyomi.domain.manga.interactor.GetManga
@@ -33,6 +35,7 @@ class GlobalSearchViewModel(
     preferences: SourcePreferences,
     override val tagCatalogService: TagCatalogService,
     override val searchHistoryStore: SearchHistoryStore,
+    private val sourceGroupStore: SourceGroupStore,
 ) : SearchViewModel(
     initialState = State(
         searchQuery = initialQuery,
@@ -64,8 +67,42 @@ class GlobalSearchViewModel(
     init {
         extensionFilter = initialExtensionFilter
         viewModelScope.launch {
+            val baseSources = getBaseEnabledSources()
+            val pickerEntries = baseSources.map { src ->
+                SourcePickerEntry(
+                    id = src.id,
+                    name = src.name,
+                    lang = src.lang,
+                    isPinned = "${src.id}" in pinnedSources,
+                )
+            }
+            val langs = baseSources
+                .mapNotNull { it.lang.takeIf { lang -> lang.isNotBlank() && lang != "other" } }
+                .distinct()
+                .sorted()
+            updateState {
+                it.copy(
+                    availableSources = pickerEntries,
+                    availableLanguages = langs,
+                )
+            }
+        }
+
+        viewModelScope.launch {
             searchHistoryStore.entries.collectLatest { history ->
                 updateState { it.copy(recentSearches = history) }
+            }
+        }
+        viewModelScope.launch {
+            sourceGroupStore.groups.collectLatest { groups ->
+                updateState { current ->
+                    val activeStillExists = current.activeSourceGroupId != null &&
+                        groups.any { it.id == current.activeSourceGroupId }
+                    current.copy(
+                        sourceGroups = groups,
+                        activeSourceGroupId = if (activeStillExists) current.activeSourceGroupId else null,
+                    )
+                }
             }
         }
         if (initialQuery.isNotBlank() || !initialExtensionFilter.isNullOrBlank()) {
@@ -82,6 +119,21 @@ class GlobalSearchViewModel(
         }
     }
 
+    fun saveSourceGroup(name: String, sourceIds: Set<Long>, existingId: String?) {
+        val saved = sourceGroupStore.saveGroup(name, sourceIds, existingId)
+        if (saved != null) {
+            selectSourceGroup(saved)
+        }
+    }
+
+    fun deleteSourceGroup(groupId: String) {
+        val wasActive = state.value.activeSourceGroupId == groupId
+        sourceGroupStore.deleteGroup(groupId)
+        if (wasActive) {
+            selectSourceGroup(null)
+        }
+    }
+
     fun prepareSourceHandoff(source: Source) {
         val current = state.value
         tagCatalogService.stashHandoff(
@@ -95,8 +147,17 @@ class GlobalSearchViewModel(
     }
 
     override suspend fun getEnabledSources(): List<Source> {
+        val current = state.value
         return super.getEnabledSources()
-            .filter { state.value.sourceFilter != SourceFilter.PinnedOnly || "${it.id}" in pinnedSources }
+            .filter { source ->
+                val matchesScope = if (current.selectedSourceIds.isNotEmpty()) {
+                    source.id in current.selectedSourceIds
+                } else {
+                    current.sourceFilter != SourceFilter.PinnedOnly || "${source.id}" in pinnedSources
+                }
+                val matchesLanguage = current.selectedLanguage == null || source.lang == current.selectedLanguage
+                matchesScope && matchesLanguage
+            }
     }
 
     companion object {

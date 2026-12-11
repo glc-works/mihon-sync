@@ -521,4 +521,25 @@
     <string name="sync_verify_push_live_done_toast">%1$d tracker diperbarui</string>
     <string name="sync_verify_push_capped_toast">Dibatasi total chapter di server tracker: %1$s</string>
     <string name="sync_verify_push_failed_toast">Gagal memperbarui %1$s: %2$s</string>
+    <string name="sources_segment_active">Aktif</string>
+    <string name="sources_segment_install_updates">Pasang &amp; update</string>
+    <string name="sources_segment_install_updates_count">Pasang &amp; update (%1$d)</string>
+    <string name="sources_search_placeholder">Cari sumber aktif…</string>
+    <string name="sources_filter_non_apk">Non-APK</string>
+    <string name="search_pick_sources_chip">Pilih sumber</string>
+    <string name="search_pick_sources_title">Pilih sumber untuk dicari</string>
+    <string name="search_pick_sources_clear">Reset</string>
+    <string name="search_pick_sources_apply">Cari di %1$d sumber</string>
+    <string name="search_language_all_chip">Semua bahasa</string>
+    <string name="search_sort_best_match">Terdekat dulu</string>
+    <string name="source_group_manager_title">Grup sumber</string>
+    <string name="source_group_editor_title">Edit grup sumber</string>
+    <string name="source_group_chip_manage">+ Grup</string>
+    <string name="source_group_new">Grup baru</string>
+    <string name="source_group_name_label">Nama grup</string>
+    <string name="source_group_name_placeholder">Misal: Manhwa, Indo, Manga EN</string>
+    <string name="source_group_save_preset">Simpan grup</string>
+    <string name="source_group_use_default">Pakai bawaan</string>
+    <string name="source_group_save_action">Simpan (%1$d)</string>
+    <string name="source_group_empty_hint">Buat grup sumber siap pakai (seperti Manhwa atau Indo) untuk memfilter Sumber dan Pencarian Global dalam 1 ketukan.</string>
 </resources>

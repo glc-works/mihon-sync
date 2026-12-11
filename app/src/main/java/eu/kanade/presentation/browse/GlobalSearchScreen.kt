@@ -37,6 +37,7 @@ import eu.kanade.tachiyomi.ui.browse.source.globalsearch.SourceFilter
 import eu.kanade.tachiyomi.util.system.LocaleHelper
 import mihon.feature.search.CanonicalTag
 import mihon.feature.search.SearchHistoryEntry
+import mihon.feature.search.SourceGroup
 import mihon.feature.search.TagNormalizer
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.rounded.Close
@@ -66,6 +67,11 @@ fun GlobalSearchScreen(
     onRemoveHistory: (SearchHistoryEntry) -> Unit = {},
     onClearHistory: () -> Unit = {},
     onRetrySource: (Source) -> Unit = {},
+    onOpenSourcePicker: (() -> Unit)? = null,
+    onCycleLanguage: (() -> Unit)? = null,
+    onSelectSourceGroup: ((SourceGroup) -> Unit)? = null,
+    onOpenGroupManager: (() -> Unit)? = null,
+    onToggleSortByRelevance: (() -> Unit)? = null,
 ) {
     Scaffold(
         topBar = { scrollBehavior ->
@@ -90,6 +96,17 @@ fun GlobalSearchScreen(
                 onSelectSuggestedTag = onSelectSuggestedTag,
                 onCycleActiveTag = onCycleActiveTag,
                 onClearTags = onClearTags,
+                selectedSourceCount = state.selectedSourceIds.size,
+                activeSourceGroupId = state.activeSourceGroupId,
+                selectedLanguage = state.selectedLanguage,
+                availableLanguages = state.availableLanguages,
+                sourceGroups = state.sourceGroups,
+                sortByRelevance = state.sortByRelevance,
+                onOpenSourcePicker = onOpenSourcePicker,
+                onCycleLanguage = onCycleLanguage,
+                onSelectSourceGroup = onSelectSourceGroup,
+                onOpenGroupManager = onOpenGroupManager,
+                onToggleSortByRelevance = onToggleSortByRelevance,
             )
         },
     ) { paddingValues ->

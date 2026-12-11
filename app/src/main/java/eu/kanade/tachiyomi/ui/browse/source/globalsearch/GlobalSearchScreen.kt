@@ -43,6 +43,10 @@ fun GlobalSearchScreen(
     val scope = androidx.compose.runtime.rememberCoroutineScope()
     val updateManga = remember { context.appGraph.updateManga }
 
+    var showSourcePicker by remember { mutableStateOf(false) }
+    var showGroupManager by remember { mutableStateOf(false) }
+    var groupPrefillIds by remember { mutableStateOf<Set<Long>?>(null) }
+
     if (showSingleLoadingScreen) {
         LoadingScreen()
 
@@ -95,6 +99,53 @@ fun GlobalSearchScreen(
             onRemoveHistory = viewModel::removeHistoryEntry,
             onClearHistory = viewModel::clearHistory,
             onRetrySource = viewModel::retrySource,
+            onOpenSourcePicker = { showSourcePicker = true },
+            onCycleLanguage = {
+                val langs = state.availableLanguages
+                if (langs.isNotEmpty()) {
+                    val currentIdx = langs.indexOf(state.selectedLanguage)
+                    val nextLang = when {
+                        state.selectedLanguage == null -> langs.first()
+                        currentIdx in 0 until langs.lastIndex -> langs[currentIdx + 1]
+                        else -> null
+                    }
+                    viewModel.setSelectedLanguage(nextLang)
+                }
+            },
+            onSelectSourceGroup = viewModel::selectSourceGroup,
+            onOpenGroupManager = {
+                groupPrefillIds = null
+                showGroupManager = true
+            },
+            onToggleSortByRelevance = viewModel::toggleSortByRelevance,
         )
+
+        if (showSourcePicker) {
+            mihon.feature.search.MultiSourcePickerDialog(
+                sources = state.availableSources,
+                initialSelectedIds = state.selectedSourceIds,
+                onApply = viewModel::setCustomSources,
+                onSaveAsGroup = { pickedIds ->
+                    showSourcePicker = false
+                    groupPrefillIds = pickedIds
+                    showGroupManager = true
+                },
+                onDismiss = { showSourcePicker = false },
+            )
+        }
+
+        if (showGroupManager) {
+            mihon.feature.search.SourceGroupManagerDialog(
+                groups = state.sourceGroups,
+                sources = state.availableSources,
+                prefillSourceIds = groupPrefillIds,
+                onSaveGroup = viewModel::saveSourceGroup,
+                onDeleteGroup = viewModel::deleteSourceGroup,
+                onDismiss = {
+                    showGroupManager = false
+                    groupPrefillIds = null
+                },
+            )
+        }
     }
 }
