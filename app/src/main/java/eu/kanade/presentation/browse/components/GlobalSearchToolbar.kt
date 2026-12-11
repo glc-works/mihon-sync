@@ -25,14 +25,19 @@ import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import eu.kanade.presentation.components.SearchToolbar
 import eu.kanade.tachiyomi.ui.browse.source.globalsearch.SourceFilter
+import eu.kanade.tachiyomi.util.system.LocaleHelper
 import mihon.feature.search.CanonicalTag
+import mihon.feature.search.SourceGroup
 import mihon.feature.search.TagNormalizer
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.rounded.DoneAll
 import mihon.icons.materialsymbols.rounded.FilterList
 import mihon.icons.materialsymbols.rounded.Keep
+import mihon.icons.materialsymbols.rounded.Public
+import mihon.icons.materialsymbols.rounded.TravelExplore
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.components.material.padding
 import tachiyomi.presentation.core.i18n.stringResource
@@ -61,7 +66,19 @@ fun GlobalSearchToolbar(
     onSelectSuggestedTag: (CanonicalTag) -> Unit = {},
     onCycleActiveTag: (String) -> Unit = {},
     onClearTags: () -> Unit = {},
+    selectedSourceCount: Int = 0,
+    activeSourceGroupId: String? = null,
+    selectedLanguage: String? = null,
+    availableLanguages: List<String> = emptyList(),
+    sourceGroups: List<SourceGroup> = emptyList(),
+    sortByRelevance: Boolean = true,
+    onOpenSourcePicker: (() -> Unit)? = null,
+    onCycleLanguage: (() -> Unit)? = null,
+    onSelectSourceGroup: ((SourceGroup) -> Unit)? = null,
+    onOpenGroupManager: (() -> Unit)? = null,
+    onToggleSortByRelevance: (() -> Unit)? = null,
 ) {
+    val context = LocalContext.current
     Column(modifier = Modifier.background(MaterialTheme.colorScheme.surface)) {
         Box {
             SearchToolbar(
@@ -98,8 +115,9 @@ fun GlobalSearchToolbar(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             if (!hideSourceFilter) {
+                val usingCustomOrGroup = selectedSourceCount > 0 || activeSourceGroupId != null
                 FilterChip(
-                    selected = sourceFilter == SourceFilter.PinnedOnly,
+                    selected = !usingCustomOrGroup && sourceFilter == SourceFilter.PinnedOnly,
                     onClick = { onChangeSearchFilter(SourceFilter.PinnedOnly) },
                     leadingIcon = {
                         Icon(
@@ -114,7 +132,7 @@ fun GlobalSearchToolbar(
                     },
                 )
                 FilterChip(
-                    selected = sourceFilter == SourceFilter.All,
+                    selected = !usingCustomOrGroup && sourceFilter == SourceFilter.All,
                     onClick = { onChangeSearchFilter(SourceFilter.All) },
                     leadingIcon = {
                         Icon(
@@ -128,6 +146,67 @@ fun GlobalSearchToolbar(
                         Text(text = stringResource(MR.strings.all))
                     },
                 )
+                if (onOpenSourcePicker != null) {
+                    val customPicked = selectedSourceCount > 0 && activeSourceGroupId == null
+                    FilterChip(
+                        selected = customPicked,
+                        onClick = onOpenSourcePicker,
+                        leadingIcon = {
+                            Icon(
+                                imageVector = MaterialSymbols.Rounded.TravelExplore,
+                                contentDescription = null,
+                                modifier = Modifier.size(FilterChipDefaults.IconSize),
+                            )
+                        },
+                        label = {
+                            Text(
+                                text = if (customPicked) {
+                                    androidStringResource(
+                                        ForkR.string.tracker_import_sources_selected_count,
+                                        selectedSourceCount,
+                                    )
+                                } else {
+                                    androidStringResource(ForkR.string.search_pick_sources_chip)
+                                },
+                            )
+                        },
+                    )
+                }
+                if (availableLanguages.size > 1 && onCycleLanguage != null) {
+                    FilterChip(
+                        selected = selectedLanguage != null,
+                        onClick = onCycleLanguage,
+                        leadingIcon = {
+                            Icon(
+                                imageVector = MaterialSymbols.Rounded.Public,
+                                contentDescription = null,
+                                modifier = Modifier.size(FilterChipDefaults.IconSize),
+                            )
+                        },
+                        label = {
+                            Text(
+                                text = selectedLanguage?.let {
+                                    LocaleHelper.getSourceDisplayName(it, context)
+                                } ?: androidStringResource(ForkR.string.search_language_all_chip),
+                            )
+                        },
+                    )
+                }
+                if (onSelectSourceGroup != null) {
+                    sourceGroups.forEach { group ->
+                        FilterChip(
+                            selected = activeSourceGroupId == group.id,
+                            onClick = { onSelectSourceGroup(group) },
+                            label = { Text("${group.name} (${group.sourceIds.size})") },
+                        )
+                    }
+                }
+                if (onOpenGroupManager != null) {
+                    AssistChip(
+                        onClick = onOpenGroupManager,
+                        label = { Text(androidStringResource(ForkR.string.source_group_chip_manage)) },
+                    )
+                }
 
                 VerticalDivider(modifier = Modifier.height(FilterChipDefaults.Height))
             }
@@ -147,6 +226,15 @@ fun GlobalSearchToolbar(
                     Text(text = stringResource(MR.strings.has_results))
                 },
             )
+            if (onToggleSortByRelevance != null) {
+                FilterChip(
+                    selected = sortByRelevance,
+                    onClick = onToggleSortByRelevance,
+                    label = {
+                        Text(text = androidStringResource(ForkR.string.search_sort_best_match))
+                    },
+                )
+            }
         }
 
         if (includeTagIds.isNotEmpty() || excludeTagIds.isNotEmpty()) {

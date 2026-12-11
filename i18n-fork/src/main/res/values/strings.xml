@@ -522,4 +522,25 @@
     <string name="sync_verify_push_live_done_toast">Updated %1$d tracker(s)</string>
     <string name="sync_verify_push_capped_toast">Limited by tracker chapter cap: %1$s</string>
     <string name="sync_verify_push_failed_toast">%1$s update failed: %2$s</string>
+    <string name="sources_segment_active">Active</string>
+    <string name="sources_segment_install_updates">Install &amp; updates</string>
+    <string name="sources_segment_install_updates_count">Install &amp; updates (%1$d)</string>
+    <string name="sources_search_placeholder">Filter active sources…</string>
+    <string name="sources_filter_non_apk">Non-APK</string>
+    <string name="search_pick_sources_chip">Pick sources</string>
+    <string name="search_pick_sources_title">Pick sources to search</string>
+    <string name="search_pick_sources_clear">Clear</string>
+    <string name="search_pick_sources_apply">Search %1$d sources</string>
+    <string name="search_language_all_chip">All languages</string>
+    <string name="search_sort_best_match">Best match</string>
+    <string name="source_group_manager_title">Source groups</string>
+    <string name="source_group_editor_title">Edit source group</string>
+    <string name="source_group_chip_manage">+ Group</string>
+    <string name="source_group_new">New group</string>
+    <string name="source_group_name_label">Group name</string>
+    <string name="source_group_name_placeholder">e.g. Manhwa, Indo, Manga EN</string>
+    <string name="source_group_save_preset">Save group</string>
+    <string name="source_group_use_default">Use default</string>
+    <string name="source_group_save_action">Save (%1$d)</string>
+    <string name="source_group_empty_hint">Create reusable source groups (like Manhwa or Indo) to filter Sources and Global Search in 1 tap.</string>
 </resources>

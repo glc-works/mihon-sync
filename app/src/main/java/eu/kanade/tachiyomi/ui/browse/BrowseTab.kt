@@ -4,15 +4,18 @@ import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation3.runtime.result.ResultEffect
 import dev.zacsweers.metrox.viewmodel.metroViewModel
 import eu.kanade.presentation.components.TabbedScreen
 import eu.kanade.tachiyomi.ui.browse.extension.ExtensionsViewModel
-import eu.kanade.tachiyomi.ui.browse.extension.extensionsTab
 import eu.kanade.tachiyomi.ui.browse.migration.sources.migrateSourceTab
-import eu.kanade.tachiyomi.ui.browse.source.sourcesTab
+import eu.kanade.tachiyomi.ui.browse.source.SourcesTabSegment
+import eu.kanade.tachiyomi.ui.browse.source.unifiedSourcesTab
 import eu.kanade.tachiyomi.ui.home.TopLevelRoute
 import eu.kanade.tachiyomi.ui.main.MainActivity
 import mihon.core.navigation.GlobalSearchRoute
@@ -26,16 +29,25 @@ fun BrowseTab() {
     val context = LocalContext.current
     val navigator = LocalNavigator.current
 
-    // Hoisted for extensions tab's search bar
+    // Hoisted for unified Sources -> Install & Updates segment's search bar
     val extensionsViewModel = metroViewModel<ExtensionsViewModel>()
     val extensionsSearchQuery by extensionsViewModel.searchQuery.collectAsStateWithLifecycle()
     val forYouViewModel = metroViewModel<ForYouViewModel>()
+    var sourcesSegment by rememberSaveable { mutableStateOf(SourcesTabSegment.ACTIVE) }
 
     val tabs = listOf(
-        sourcesTab(),
-        extensionsTab(extensionsViewModel),
-        migrateSourceTab(),
+        unifiedSourcesTab(
+            extensionsViewModel = extensionsViewModel,
+            activeSegment = sourcesSegment,
+            onSelectSegment = { next ->
+                if (next != SourcesTabSegment.EXTENSIONS && extensionsSearchQuery != null) {
+                    extensionsViewModel.search(null)
+                }
+                sourcesSegment = next
+            },
+        ),
         forYouTab(forYouViewModel),
+        migrateSourceTab(),
     )
 
     val state = rememberPagerState { tabs.size }
@@ -53,14 +65,15 @@ fun BrowseTab() {
     }
 
     ResultEffect<BrowseShowExtensionsEvent> {
-        state.scrollToPage(1)
+        sourcesSegment = SourcesTabSegment.EXTENSIONS
+        state.scrollToPage(0)
     }
 
     ResultEffect<BrowseShowForYouEvent> { event ->
         if (event.genreFilter != null) {
             forYouViewModel.selectGenre(event.genreFilter)
         }
-        state.scrollToPage(3)
+        state.scrollToPage(1)
     }
 
     ResultEffect<Unit>(resultKey = TopLevelRoute.Browse.reselectEventKey) {

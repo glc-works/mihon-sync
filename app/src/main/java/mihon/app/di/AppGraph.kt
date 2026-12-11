@@ -123,6 +123,7 @@ interface AppGraph : ViewModelGraph, SyncWorkerInjector {
     val fallbackSourceBindingStore: mihon.feature.migration.FallbackSourceBindingStore
     val portablePluginManager: mihon.feature.portable.PortablePluginManager
     val savedSearchStore: mihon.feature.search.SavedSearchStore
+    val sourceGroupStore: mihon.feature.search.SourceGroupStore
     val mangaRecommendationsService: mihon.feature.manga.MangaRecommendationsService
     val updateManga: eu.kanade.domain.manga.interactor.UpdateManga
     val msyncCloudClient: mihon.feature.social.MsyncCloudClient

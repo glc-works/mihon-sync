@@ -1,12 +1,16 @@
 package eu.kanade.presentation.browse
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.AssistChip
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LocalTextStyle
@@ -14,6 +18,11 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
@@ -21,6 +30,8 @@ import eu.kanade.presentation.browse.components.BaseSourceItem
 import eu.kanade.tachiyomi.ui.browse.source.SourcesViewModel
 import eu.kanade.tachiyomi.ui.browse.source.browse.BrowseSourceViewModel.Listing
 import eu.kanade.tachiyomi.util.system.LocaleHelper
+import mihon.feature.search.InlineSourceSearchPill
+import mihon.feature.search.SourceGroup
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.rounded.Keep
 import mihon.icons.materialsymbols.roundedfilled.Keep
@@ -37,6 +48,8 @@ import tachiyomi.presentation.core.screens.LoadingScreen
 import tachiyomi.presentation.core.theme.header
 import tachiyomi.presentation.core.util.plus
 import tachiyomi.source.local.isLocal
+import androidx.compose.ui.res.stringResource as androidStringResource
+import mihon.i18n.fork.R as ForkR
 
 @Composable
 fun SourcesScreen(
@@ -45,7 +58,54 @@ fun SourcesScreen(
     onClickItem: (Source, Listing) -> Unit,
     onClickPin: (Source) -> Unit,
     onLongClickItem: (Source) -> Unit,
+    sourceGroups: List<SourceGroup> = emptyList(),
+    portableSourceIds: Set<Long> = emptySet(),
+    onManageGroups: (() -> Unit)? = null,
 ) {
+    val context = LocalContext.current
+    var searchQuery by rememberSaveable { mutableStateOf("") }
+    var filterKey by rememberSaveable { mutableStateOf("ALL") }
+
+    val allSourceItems = remember(state.items) {
+        state.items.mapNotNull { (it as? SourceUiModel.Item)?.source }.distinctBy { it.id }
+    }
+    val availableLanguages = remember(allSourceItems) {
+        allSourceItems
+            .mapNotNull { it.lang.takeIf { lang -> lang.isNotBlank() && lang != "other" } }
+            .distinct()
+            .sorted()
+    }
+    val hasPinned = remember(allSourceItems) { allSourceItems.any { Pin.Pinned in it.pin } }
+    val hasPortable = remember(allSourceItems, portableSourceIds) {
+        allSourceItems.any { it.id in portableSourceIds }
+    }
+
+    val filteredModels = remember(state.items, searchQuery, filterKey, sourceGroups, portableSourceIds) {
+        val q = searchQuery.trim().lowercase()
+        val isFiltered = q.isNotEmpty() || filterKey != "ALL"
+        if (!isFiltered) {
+            state.items
+        } else {
+            val activeGroup = filterKey.removePrefix("GROUP:").takeIf { filterKey.startsWith("GROUP:") }
+                ?.let { gid -> sourceGroups.firstOrNull { it.id == gid } }
+            val activeLang = filterKey.removePrefix("LANG:").takeIf { filterKey.startsWith("LANG:") }
+            val matching = allSourceItems.filter { source ->
+                val matchesQuery = q.isEmpty() ||
+                    source.name.lowercase().contains(q) ||
+                    source.lang.lowercase().contains(q)
+                val matchesFilter = when {
+                    filterKey == "PINNED" -> Pin.Pinned in source.pin
+                    filterKey == "PORTABLE" -> source.id in portableSourceIds
+                    activeGroup != null -> source.id in activeGroup.sourceIds
+                    activeLang != null -> source.lang == activeLang
+                    else -> true
+                }
+                matchesQuery && matchesFilter
+            }
+            matching.map { SourceUiModel.Item(it) }
+        }
+    }
+
     when {
         state.isLoading -> LoadingScreen(Modifier.padding(contentPadding))
         state.isEmpty -> EmptyScreen(
@@ -56,8 +116,78 @@ fun SourcesScreen(
             ScrollbarLazyColumn(
                 contentPadding = contentPadding + topSmallPaddingValues,
             ) {
+                if (allSourceItems.size > 2) {
+                    item(key = "sources_quick_search") {
+                        InlineSourceSearchPill(
+                            query = searchQuery,
+                            onQueryChange = { searchQuery = it },
+                            placeholder = androidStringResource(ForkR.string.sources_search_placeholder),
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+                        )
+                    }
+                    item(key = "sources_quick_filters") {
+                        LazyRow(
+                            modifier = Modifier.fillMaxWidth(),
+                            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            item(key = "sf_all") {
+                                FilterChip(
+                                    selected = filterKey == "ALL",
+                                    onClick = { filterKey = "ALL" },
+                                    label = { Text(stringResource(MR.strings.all)) },
+                                )
+                            }
+                            if (hasPinned) {
+                                item(key = "sf_pinned") {
+                                    FilterChip(
+                                        selected = filterKey == "PINNED",
+                                        onClick = { filterKey = if (filterKey == "PINNED") "ALL" else "PINNED" },
+                                        label = { Text(stringResource(MR.strings.pinned_sources)) },
+                                    )
+                                }
+                            }
+                            if (hasPortable) {
+                                item(key = "sf_portable") {
+                                    FilterChip(
+                                        selected = filterKey == "PORTABLE",
+                                        onClick = { filterKey = if (filterKey == "PORTABLE") "ALL" else "PORTABLE" },
+                                        label = { Text(androidStringResource(ForkR.string.sources_filter_non_apk)) },
+                                    )
+                                }
+                            }
+                            items(sourceGroups, key = { "sf_grp_${it.id}" }) { group ->
+                                val key = "GROUP:${group.id}"
+                                FilterChip(
+                                    selected = filterKey == key,
+                                    onClick = { filterKey = if (filterKey == key) "ALL" else key },
+                                    label = { Text("${group.name} (${group.sourceIds.size})") },
+                                )
+                            }
+                            if (availableLanguages.size > 1) {
+                                items(availableLanguages, key = { "sf_lang_$it" }) { lang ->
+                                    val key = "LANG:$lang"
+                                    FilterChip(
+                                        selected = filterKey == key,
+                                        onClick = { filterKey = if (filterKey == key) "ALL" else key },
+                                        label = { Text(LocaleHelper.getSourceDisplayName(lang, context)) },
+                                    )
+                                }
+                            }
+                            if (onManageGroups != null) {
+                                item(key = "sf_add_group") {
+                                    AssistChip(
+                                        onClick = onManageGroups,
+                                        label = { Text(androidStringResource(ForkR.string.source_group_chip_manage)) },
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
                 items(
-                    items = state.items,
+                    items = filteredModels,
                     contentType = {
                         when (it) {
                             is SourceUiModel.Header -> "header"

@@ -27,8 +27,11 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import mihon.domain.manga.model.toDomainManga
 import mihon.feature.search.CanonicalTag
+import mihon.feature.search.GlobalSearchRelevanceScorer
 import mihon.feature.search.SearchHistoryEntry
 import mihon.feature.search.SearchHistoryStore
+import mihon.feature.search.SourceGroup
+import mihon.feature.search.SourcePickerEntry
 import mihon.feature.search.SourceTagIndexer
 import mihon.feature.search.TagCatalogService
 import mihon.feature.search.TagMatchCompatibility
@@ -73,12 +76,17 @@ abstract class SearchViewModel(
 
     private var lastQuery: String? = null
     private var lastSourceFilter: SourceFilter? = null
+    private var lastSelectedSourceIds: Set<Long> = emptySet()
+    private var lastSelectedLanguage: String? = null
     private var lastIncludeTags: List<String> = emptyList()
     private var lastExcludeTags: List<String> = emptyList()
 
     protected var extensionFilter: String? = null
 
     open val sortComparator = { map: Map<Source, SearchItemResult> ->
+        val currentState = state.value
+        val activeQuery = currentState.searchQuery
+        val useRelevance = currentState.sortByRelevance && !activeQuery.isNullOrBlank()
         compareBy<Source>(
             {
                 when (val r = map[it]) {
@@ -87,6 +95,21 @@ abstract class SearchViewModel(
                     is SearchItemResult.Error -> 2
                     is SearchItemResult.UnsupportedTags -> 3
                     null -> 3
+                }
+            },
+            {
+                if (!useRelevance) {
+                    0.0
+                } else {
+                    val r = map[it] as? SearchItemResult.Success
+                    if (r == null || r.isEmpty) {
+                        0.0
+                    } else {
+                        -GlobalSearchRelevanceScorer.scoreSourceResult(
+                            query = activeQuery,
+                            titles = r.result.map { manga -> manga.title },
+                        )
+                    }
                 }
             },
             { "${it.id}" !in pinnedSources },
@@ -134,7 +157,24 @@ abstract class SearchViewModel(
 
     open suspend fun getEnabledSources(): List<Source> {
         return sourceManager.getAll()
-            .filter { (it.lang in enabledLanguages || it.isLocal()) && "${it.id}" !in disabledSources }
+            .filter {
+                (it.lang in enabledLanguages || it.lang == "all" || it.isLocal()) &&
+                    "${it.id}" !in disabledSources
+            }
+            .sortedWith(
+                compareBy(
+                    { "${it.id}" !in pinnedSources },
+                    { "${it.name.lowercase()} (${it.lang})" },
+                ),
+            )
+    }
+
+    protected suspend fun getBaseEnabledSources(): List<Source> {
+        return sourceManager.getAll()
+            .filter {
+                (it.lang in enabledLanguages || it.lang == "all" || it.isLocal()) &&
+                    "${it.id}" !in disabledSources
+            }
             .sortedWith(
                 compareBy(
                     { "${it.id}" !in pinnedSources },
@@ -171,9 +211,60 @@ abstract class SearchViewModel(
     }
 
     fun setSourceFilter(filter: SourceFilter) {
-        state.update { it.copy(sourceFilter = filter) }
+        state.update {
+            it.copy(
+                sourceFilter = filter,
+                selectedSourceIds = emptySet(),
+                activeSourceGroupId = null,
+            )
+        }
         refreshTagCatalog()
         search()
+    }
+
+    fun setCustomSources(sourceIds: Set<Long>) {
+        state.update {
+            it.copy(
+                selectedSourceIds = sourceIds,
+                activeSourceGroupId = null,
+            )
+        }
+        refreshTagCatalog()
+        search()
+    }
+
+    fun selectSourceGroup(group: SourceGroup?) {
+        state.update { current ->
+            if (group == null || current.activeSourceGroupId == group.id) {
+                current.copy(
+                    activeSourceGroupId = null,
+                    selectedSourceIds = emptySet(),
+                )
+            } else {
+                current.copy(
+                    activeSourceGroupId = group.id,
+                    selectedSourceIds = group.sourceIds,
+                )
+            }
+        }
+        refreshTagCatalog()
+        search()
+    }
+
+    fun setSelectedLanguage(language: String?) {
+        state.update { it.copy(selectedLanguage = language) }
+        refreshTagCatalog()
+        search()
+    }
+
+    fun toggleSortByRelevance() {
+        state.update { current ->
+            val next = current.copy(sortByRelevance = !current.sortByRelevance)
+            next
+        }
+        state.update { current ->
+            current.copy(items = current.items.sorted())
+        }
     }
 
     fun toggleFilterResults() {
@@ -331,6 +422,8 @@ abstract class SearchViewModel(
         val current = state.value
         val query = current.searchQuery.orEmpty().trim()
         val sourceFilter = current.sourceFilter
+        val selectedSourceIds = current.selectedSourceIds
+        val selectedLanguage = current.selectedLanguage
         val includeTags = current.includeTagIds
         val excludeTags = current.excludeTagIds
 
@@ -339,10 +432,15 @@ abstract class SearchViewModel(
         val sameCriteria = this.lastQuery == query &&
             this.lastIncludeTags == includeTags &&
             this.lastExcludeTags == excludeTags
-        if (!force && sameCriteria && this.lastSourceFilter == sourceFilter) return
+        val sameScope = this.lastSourceFilter == sourceFilter &&
+            this.lastSelectedSourceIds == selectedSourceIds &&
+            this.lastSelectedLanguage == selectedLanguage
+        if (!force && sameCriteria && sameScope) return
 
         this.lastQuery = query
         this.lastSourceFilter = sourceFilter
+        this.lastSelectedSourceIds = selectedSourceIds
+        this.lastSelectedLanguage = selectedLanguage
         this.lastIncludeTags = includeTags
         this.lastExcludeTags = excludeTags
 
@@ -502,6 +600,13 @@ abstract class SearchViewModel(
         val from: Manga? = null,
         val searchQuery: String? = null,
         val sourceFilter: SourceFilter = SourceFilter.PinnedOnly,
+        val selectedSourceIds: Set<Long> = emptySet(),
+        val selectedLanguage: String? = null,
+        val activeSourceGroupId: String? = null,
+        val sortByRelevance: Boolean = true,
+        val availableSources: List<SourcePickerEntry> = emptyList(),
+        val availableLanguages: List<String> = emptyList(),
+        val sourceGroups: List<SourceGroup> = emptyList(),
         val onlyShowHasResults: Boolean = false,
         val items: Map<Source, SearchItemResult> = mapOf(),
         val dialog: Dialog? = null,
