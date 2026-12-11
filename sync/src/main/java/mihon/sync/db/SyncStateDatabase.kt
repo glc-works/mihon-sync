@@ -264,6 +264,40 @@ class SyncStateDatabase(
         }
     }
 
+    /**
+     * Deletes historical pushed outbox rows up to [maxSeq] whose [seq] was superseded during compaction,
+     * keeping the minimal [keepSeqs] needed for future snapshot compaction and custom-profile removal tracking.
+     */
+    suspend fun pruneSupersededPushedOutbox(maxSeq: Long, keepSeqs: Set<Long>): Int = withDbLock {
+        val conn = openLocked()
+        val staleSeqs = mutableListOf<Long>()
+        conn.prepare("SELECT seq FROM sync_outbox WHERE seq <= ? AND pushed_at IS NOT NULL").use { stmt ->
+            stmt.bindLong(1, maxSeq)
+            while (stmt.step()) {
+                val seq = stmt.getLong(0)
+                if (seq !in keepSeqs) {
+                    staleSeqs += seq
+                }
+            }
+        }
+        if (staleSeqs.isEmpty()) return@withDbLock 0
+        conn.execSQL("BEGIN IMMEDIATE")
+        try {
+            conn.prepare("DELETE FROM sync_outbox WHERE seq = ?").use { del ->
+                for (seq in staleSeqs) {
+                    del.reset()
+                    del.bindLong(1, seq)
+                    del.step()
+                }
+            }
+            conn.execSQL("COMMIT")
+        } catch (e: Exception) {
+            runCatching { conn.execSQL("ROLLBACK") }
+            throw e
+        }
+        staleSeqs.size
+    }
+
     suspend fun getPeerCursor(deviceId: String): PeerCursor? = withDbLock {
         val conn = openLocked()
         conn.prepare(

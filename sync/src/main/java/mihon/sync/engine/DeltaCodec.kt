@@ -62,16 +62,23 @@ object DeltaCodec {
 
     fun decodeGzipJsonl(bytes: ByteArray, json: Json): List<SyncOperation> {
         if (bytes.isEmpty()) return emptyList()
-        val result = mutableListOf<SyncOperation>()
-        BoundedInputStream(GZIPInputStream(ByteArrayInputStream(bytes)), MAX_DECOMPRESSED_BYTES)
+        val text = BoundedInputStream(GZIPInputStream(ByteArrayInputStream(bytes)), MAX_DECOMPRESSED_BYTES)
             .bufferedReader(Charsets.UTF_8)
-            .useLines { lines ->
-                for (line in lines) {
-                    val trimmed = line.trim()
-                    if (trimmed.isEmpty()) continue
-                    result += json.decodeFromString(SyncOperation.serializer(), trimmed)
-                }
-            }
+            .use { it.readText() }
+        val trimmedAll = text.trim()
+        if (trimmedAll.isEmpty()) return emptyList()
+        if (trimmedAll.startsWith("[")) {
+            return json.decodeFromString(
+                kotlinx.serialization.builtins.ListSerializer(SyncOperation.serializer()),
+                trimmedAll,
+            )
+        }
+        val result = mutableListOf<SyncOperation>()
+        for (line in trimmedAll.lineSequence()) {
+            val trimmed = line.trim()
+            if (trimmed.isEmpty()) continue
+            result += json.decodeFromString(SyncOperation.serializer(), trimmed)
+        }
         return result
     }
 

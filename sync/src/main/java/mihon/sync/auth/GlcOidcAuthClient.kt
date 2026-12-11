@@ -269,6 +269,7 @@ class GlcOidcAuthClient(
 
     suspend fun revokeCurrentDevice() = withContext(Dispatchers.IO) {
         credentialStore.remove(SyncCredentialStore.KEY_OIDC_ACCESS_TOKEN)
+        credentialStore.remove(SyncCredentialStore.KEY_OIDC_REFRESH_TOKEN)
         val token = credentialStore.getSecret(SyncCredentialStore.KEY_WEBDAV_PASSWORD) ?: return@withContext
         val panelUrl = SyncPreferences.DEFAULT_GLC_PANEL_URL.trim().trimEnd('/')
         val request = Request.Builder()
