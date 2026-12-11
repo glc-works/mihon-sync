@@ -468,6 +468,9 @@ class SyncEngine(
             syncDb.setMeta(SyncStateDatabase.META_HEAD_SEQ, endSeq.toString())
             syncDb.markOutboxPushed(endSeq, System.currentTimeMillis())
 
+            val keepSeqs = DeltaCodec.compactOperations(allOps).mapTo(HashSet()) { it.seq }
+            runCatching { syncDb.pruneSupersededPushedOutbox(endSeq, keepSeqs) }
+
             // Clean up old op batches and previous snapshot after head.json points to the new snapshot.
             obsoleteOpFiles.forEach { rel -> runCatching { storage.delete("$deviceDir/$rel") } }
             if (oldSnapshot != null && oldSnapshot != newSnapshotName) {

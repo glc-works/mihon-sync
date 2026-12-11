@@ -41,6 +41,7 @@ import mihon.feature.social.CloudWorkSummary
 import mihon.sync.model.CanonicalMetadataMapper
 import tachiyomi.domain.manga.model.Manga
 import tachiyomi.presentation.core.util.collectAsState
+import androidx.compose.runtime.collectAsState as collectFlowAsState
 import mihon.i18n.fork.R as ForkR
 
 /**
@@ -53,7 +54,8 @@ fun MangaFallbackSourceBanner(
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
-    val activeProfileId = remember { context.appGraph.profileManager.activeProfile.profileId }
+    val profileState by context.appGraph.profileManager.state.collectFlowAsState()
+    val activeProfileId = profileState.activeProfile.profileId
     val primaryFallback = remember(activeProfileId, mangaId) {
         val bindings = context.appGraph.fallbackSourceBindingStore.getBindings(activeProfileId, mangaId)
         FallbackSourceResolver.selectPrimaryFallback(bindings)
@@ -100,7 +102,8 @@ fun MangaCommunitySection(
 ) {
     val context = LocalContext.current
     val enabled by context.appGraph.syncPreferences.communityCatalogEnabled.collectAsState()
-    val isVaultProfile = remember { context.appGraph.profileManager.activeProfile.isNsfwVault }
+    val profileState by context.appGraph.profileManager.state.collectFlowAsState()
+    val isVaultProfile = profileState.activeProfile.isNsfwVault
     if (!enabled || isVaultProfile) return
 
     val client = remember { context.appGraph.msyncCloudClient }
