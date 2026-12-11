@@ -35,6 +35,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
+import mihon.app.di.appGraph
 import mihon.core.navigation.AboutRoute
 import mihon.core.navigation.CategoryRoute
 import mihon.core.navigation.DownloadQueueRoute
@@ -46,6 +47,8 @@ import mihon.feature.profile.ProfileConfig
 import mihon.feature.profile.ProfileManager
 import mihon.feature.profile.ProfilePinDialog
 import mihon.feature.profile.ProfilesScreen
+import mihon.feature.sync.GlcSyncAuthLauncher
+import mihon.feature.sync.SettingsSyncScreen
 import mihon.presentation.core.util.isTabletUi
 import mihon.i18n.fork.R as ForkR
 
@@ -58,6 +61,8 @@ fun MoreTab() {
     val viewModel = metroViewModel<MoreViewModel>()
     val downloadQueueState by viewModel.downloadQueueState.collectAsState()
     val profileState by viewModel.profileState.collectAsState()
+    val syncCoordinator = remember(context) { context.appGraph.syncCoordinator }
+    val syncStatus by syncCoordinator.status.collectAsState()
     val activeProfile = profileState.activeProfile
     var showPinDialog by remember { mutableStateOf(false) }
 
@@ -139,6 +144,24 @@ fun MoreTab() {
             viewModel.lockVault()
             Toast.makeText(context, context.getString(ForkR.string.profile_locked_toast), Toast.LENGTH_SHORT).show()
         },
+        syncStatus = syncStatus,
+        onClickSignInGlc = {
+            GlcSyncAuthLauncher.startSignIn(context, syncCoordinator)
+        },
+        onClickSyncNow = {
+            scope.launch {
+                val res = syncCoordinator.syncNow()
+                res.onFailure { e ->
+                    val reason = e.message?.takeIf { it.isNotBlank() } ?: "Sync failed"
+                    Toast.makeText(
+                        context,
+                        context.getString(ForkR.string.sync_error_prefix, reason),
+                        Toast.LENGTH_LONG,
+                    ).show()
+                }
+            }
+        },
+        onClickCloudSync = { navigator.push(SettingsSyncScreen) },
     )
 
     if (showPinDialog) {

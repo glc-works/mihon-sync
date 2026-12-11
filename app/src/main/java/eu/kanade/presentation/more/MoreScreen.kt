@@ -81,6 +81,10 @@ fun MoreScreen(
     onClickPinUnlock: () -> Unit = {},
     onClickProfiles: () -> Unit = {},
     onClickLockVault: () -> Unit = {},
+    syncStatus: mihon.sync.model.SyncStatus? = null,
+    onClickSignInGlc: () -> Unit = {},
+    onClickSyncNow: () -> Unit = {},
+    onClickCloudSync: () -> Unit = {},
 ) {
     val uriHandler = LocalUriHandler.current
 
@@ -88,8 +92,18 @@ fun MoreScreen(
         ScrollbarLazyColumn(contentPadding = contentPadding) {
             item {
                 LogoHeader(
-                    iconPadding = PaddingValues(vertical = 28.dp),
+                    iconPadding = PaddingValues(vertical = 24.dp),
                 )
+            }
+            if (syncStatus != null) {
+                item(key = "more_account_sync_card") {
+                    mihon.feature.sync.MoreAccountSyncCard(
+                        status = syncStatus,
+                        onClickSignInGlc = onClickSignInGlc,
+                        onClickSyncNow = onClickSyncNow,
+                        onClickOpenSyncSettings = onClickCloudSync,
+                    )
+                }
             }
             item {
                 Surface(

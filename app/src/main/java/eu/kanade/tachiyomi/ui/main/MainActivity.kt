@@ -357,6 +357,8 @@ class MainActivity : BaseActivity() {
                     resultEventBus = resultEventBus,
                 )
 
+                mihon.feature.sync.GlobalGlcMailboxPickerHost()
+
                 if (!isBenchmarkBuildType) {
                     if (isLaunch) CheckForUpdates()
                     ShowOnboarding()
