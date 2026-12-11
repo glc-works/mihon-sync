@@ -337,8 +337,10 @@ private fun LazyItemScope.SourceItemContainer(
         key = key(source),
         enabled = dragEnabled,
     ) { _ ->
-        ElevatedCard(
+        androidx.compose.material3.Surface(
             shape = shape,
+            color = MaterialTheme.colorScheme.surfaceContainerLow,
+            tonalElevation = mihon.feature.common.MsyncDesignTokens.CardTonalElevation,
             modifier = Modifier
                 .padding(horizontal = MaterialTheme.padding.medium)
                 .animateItem(),

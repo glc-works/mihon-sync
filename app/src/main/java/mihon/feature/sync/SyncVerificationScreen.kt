@@ -151,31 +151,21 @@ data object SyncVerificationScreen : NavKey {
             },
         ) { contentPadding ->
             if (isLoading) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(contentPadding),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    CircularProgressIndicator()
-                }
+                mihon.feature.common.ListRowSkeleton(contentPadding = contentPadding)
                 return@Scaffold
             }
 
             LazyColumn(
                 contentPadding = PaddingValues(
-                    start = 16.dp,
-                    end = 16.dp,
+                    start = mihon.feature.common.MsyncDesignTokens.ScreenHorizontalPadding,
+                    end = mihon.feature.common.MsyncDesignTokens.ScreenHorizontalPadding,
                     top = contentPadding.calculateTopPadding() + 8.dp,
                     bottom = contentPadding.calculateBottomPadding() + 24.dp,
                 ),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
+                verticalArrangement = Arrangement.spacedBy(mihon.feature.common.MsyncDesignTokens.CardSpacing),
             ) {
                 item(key = "summary_card") {
-                    Surface(
-                        shape = RoundedCornerShape(18.dp),
-                        color = MaterialTheme.colorScheme.surfaceContainerLow,
-                        tonalElevation = 1.dp,
+                    mihon.feature.common.MsyncHeroCard(
                         modifier = Modifier.fillMaxWidth(),
                     ) {
                         Column(

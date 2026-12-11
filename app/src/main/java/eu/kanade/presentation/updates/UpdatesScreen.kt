@@ -104,7 +104,7 @@ fun UpdateScreen(
         snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
     ) { contentPadding ->
         when {
-            state.isLoading -> LoadingScreen(Modifier.padding(contentPadding))
+            state.isLoading -> mihon.feature.common.ListRowSkeleton(contentPadding = contentPadding)
             else -> {
                 var isRefreshing by remember { mutableStateOf(false) }
 

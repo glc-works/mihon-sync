@@ -154,6 +154,7 @@ fun LibraryContent(
                 showCoverReadingProgress = showCoverReadingProgress,
                 scrollToTopPage = scrollToTopPage,
                 scrollToTopTrigger = scrollToTopTrigger,
+                onClearAllFilters = onClearAllFilters,
             )
         }
 

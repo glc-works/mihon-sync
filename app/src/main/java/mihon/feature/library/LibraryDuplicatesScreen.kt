@@ -338,7 +338,7 @@ private fun DuplicateGroupCard(
                                     .width(44.dp)
                                     .aspectRatio(2f / 3f)
                                     .clip(MaterialTheme.shapes.small)
-                                    .background(MaterialTheme.colorScheme.surfaceVariant)
+                                    .background(MaterialTheme.colorScheme.surfaceContainerHigh)
                                     .clickable { onOpenManga(item.mangaId) },
                             ) {
                                 AsyncImage(

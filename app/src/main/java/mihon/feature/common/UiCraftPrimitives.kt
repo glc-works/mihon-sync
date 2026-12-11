@@ -369,7 +369,7 @@ fun StatsOverviewSkeleton(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(112.dp),
-                shape = RoundedCornerShape(18.dp),
+                shape = MsyncDesignTokens.HeroCardShape,
                 brush = brush,
             )
         }
@@ -384,14 +384,14 @@ fun StatsOverviewSkeleton(
                             modifier = Modifier
                                 .weight(1f)
                                 .height(84.dp),
-                            shape = RoundedCornerShape(16.dp),
+                            shape = MsyncDesignTokens.CardShape,
                             brush = brush,
                         )
                         ShimmerBox(
                             modifier = Modifier
                                 .weight(1f)
                                 .height(84.dp),
-                            shape = RoundedCornerShape(16.dp),
+                            shape = MsyncDesignTokens.CardShape,
                             brush = brush,
                         )
                     }
@@ -399,9 +399,7 @@ fun StatsOverviewSkeleton(
             }
         }
         item(key = "stats_sk_bars") {
-            Surface(
-                shape = RoundedCornerShape(16.dp),
-                color = MaterialTheme.colorScheme.surfaceContainerLow,
+            MsyncCard(
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Column(
@@ -419,10 +417,65 @@ fun StatsOverviewSkeleton(
                             modifier = Modifier
                                 .fillMaxWidth(fraction)
                                 .height(18.dp),
-                            shape = RoundedCornerShape(9.dp),
+                            shape = MsyncDesignTokens.PillShape,
                             brush = brush,
                         )
                     }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun ListRowSkeleton(
+    contentPadding: PaddingValues,
+    rowCount: Int = 8,
+    modifier: Modifier = Modifier,
+) {
+    val brush = rememberShimmerBrush()
+    LazyColumn(
+        contentPadding = PaddingValues(
+            start = MsyncDesignTokens.ScreenHorizontalPadding,
+            end = MsyncDesignTokens.ScreenHorizontalPadding,
+            top = contentPadding.calculateTopPadding() + 12.dp,
+            bottom = contentPadding.calculateBottomPadding() + 24.dp,
+        ),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
+        userScrollEnabled = false,
+        modifier = modifier.fillMaxSize(),
+    ) {
+        items(rowCount) { idx ->
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                ShimmerBox(
+                    modifier = Modifier
+                        .width(44.dp)
+                        .aspectRatio(2f / 3f),
+                    shape = MsyncDesignTokens.ThumbShape,
+                    brush = brush,
+                )
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(7.dp),
+                ) {
+                    ShimmerBox(
+                        modifier = Modifier
+                            .fillMaxWidth(if (idx % 2 == 0) 0.72f else 0.58f)
+                            .height(14.dp),
+                        shape = RoundedCornerShape(4.dp),
+                        brush = brush,
+                    )
+                    ShimmerBox(
+                        modifier = Modifier
+                            .fillMaxWidth(if (idx % 2 == 0) 0.44f else 0.52f)
+                            .height(11.dp),
+                        shape = RoundedCornerShape(4.dp),
+                        brush = brush,
+                    )
                 }
             }
         }
@@ -437,23 +490,21 @@ fun DuplicateGroupListSkeleton(
     val brush = rememberShimmerBrush()
     LazyColumn(
         contentPadding = PaddingValues(
-            start = 16.dp,
-            end = 16.dp,
+            start = MsyncDesignTokens.ScreenHorizontalPadding,
+            end = MsyncDesignTokens.ScreenHorizontalPadding,
             top = contentPadding.calculateTopPadding() + 12.dp,
             bottom = contentPadding.calculateBottomPadding() + 24.dp,
         ),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+        verticalArrangement = Arrangement.spacedBy(MsyncDesignTokens.CardSpacing),
         userScrollEnabled = false,
         modifier = modifier.fillMaxSize(),
     ) {
         items(3) {
-            Surface(
-                shape = RoundedCornerShape(16.dp),
-                color = MaterialTheme.colorScheme.surfaceContainerLow,
+            MsyncCard(
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Column(
-                    modifier = Modifier.padding(14.dp),
+                    modifier = Modifier.padding(MsyncDesignTokens.CardContentPadding),
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
                     ShimmerBox(

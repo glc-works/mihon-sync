@@ -21,7 +21,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
-import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
@@ -31,6 +30,8 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -174,20 +175,21 @@ private fun TasteFeedHeader(
     onSelectGenre: (String?) -> Unit,
     onResetDismissed: () -> Unit,
 ) {
+    val haptics = mihon.feature.common.rememberMihonHaptics()
     Column(
         modifier = Modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        ElevatedCard(
+        mihon.feature.common.MsyncCard(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp),
-            shape = MaterialTheme.shapes.large,
+                .padding(horizontal = mihon.feature.common.MsyncDesignTokens.ScreenHorizontalPadding),
+            containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f),
+            tonalElevation = 0.dp,
         ) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f))
                     .padding(horizontal = 14.dp, vertical = 12.dp),
                 verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
@@ -230,7 +232,10 @@ private fun TasteFeedHeader(
                     item(key = "chip_all") {
                         FilterChip(
                             selected = selectedGenre == null,
-                            onClick = { onSelectGenre(null) },
+                            onClick = {
+                                haptics(mihon.feature.common.MihonHapticKind.CHIP_TOGGLE)
+                                onSelectGenre(null)
+                            },
                             label = { Text(stringResource(ForkR.string.for_you_chip_all)) },
                         )
                     }
@@ -241,6 +246,7 @@ private fun TasteFeedHeader(
                         FilterChip(
                             selected = selectedGenre.equals(genre, ignoreCase = true),
                             onClick = {
+                                haptics(mihon.feature.common.MihonHapticKind.CHIP_TOGGLE)
                                 if (selectedGenre.equals(genre, ignoreCase = true)) {
                                     onSelectGenre(null)
                                 } else {
@@ -306,10 +312,13 @@ private fun ForYouRecommendationCard(
     onClick: () -> Unit,
     onDismiss: () -> Unit,
 ) {
+    var coverLoading by androidx.compose.runtime.remember(rec.coverUrl) {
+        androidx.compose.runtime.mutableStateOf(!rec.coverUrl.isNullOrBlank())
+    }
     Column(
         modifier = Modifier
             .width(120.dp)
-            .clip(MaterialTheme.shapes.medium)
+            .clip(mihon.feature.common.MsyncDesignTokens.SubCardShape)
             .clickable(onClick = onClick),
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
@@ -317,13 +326,21 @@ private fun ForYouRecommendationCard(
             modifier = Modifier
                 .fillMaxWidth()
                 .aspectRatio(2f / 3f)
-                .clip(MaterialTheme.shapes.medium)
-                .background(MaterialTheme.colorScheme.surfaceVariant),
+                .clip(mihon.feature.common.MsyncDesignTokens.SubCardShape),
         ) {
+            if (coverLoading) {
+                Box(
+                    modifier = Modifier
+                        .matchParentSize()
+                        .background(mihon.feature.common.rememberShimmerBrush()),
+                )
+            }
             AsyncImage(
                 model = rec.coverUrl,
                 contentDescription = rec.title,
                 contentScale = ContentScale.Crop,
+                onSuccess = { coverLoading = false },
+                onError = { coverLoading = false },
                 modifier = Modifier.fillMaxSize(),
             )
 
@@ -396,7 +413,7 @@ private fun VaultBlockedNotice(
             .padding(24.dp),
         contentAlignment = Alignment.Center,
     ) {
-        ElevatedCard(shape = MaterialTheme.shapes.large) {
+        mihon.feature.common.MsyncCard {
             Column(
                 modifier = Modifier.padding(24.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
@@ -468,11 +485,10 @@ private fun EmptyFilteredCard(
     onClearGenre: () -> Unit,
     onResetDismissed: () -> Unit,
 ) {
-    ElevatedCard(
+    mihon.feature.common.MsyncCard(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp),
-        shape = MaterialTheme.shapes.large,
+            .padding(horizontal = mihon.feature.common.MsyncDesignTokens.ScreenHorizontalPadding),
     ) {
         Column(
             modifier = Modifier

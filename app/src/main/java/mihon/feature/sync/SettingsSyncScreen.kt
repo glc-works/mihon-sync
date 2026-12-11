@@ -187,10 +187,7 @@ data object SettingsSyncScreen : NavKey {
                         else -> MaterialTheme.colorScheme.onSurfaceVariant
                     }
 
-                    Surface(
-                        shape = RoundedCornerShape(20.dp),
-                        color = MaterialTheme.colorScheme.surfaceContainerLow,
-                        tonalElevation = 1.dp,
+                    mihon.feature.common.MsyncHeroCard(
                         modifier = Modifier.fillMaxWidth(),
                     ) {
                         Column(

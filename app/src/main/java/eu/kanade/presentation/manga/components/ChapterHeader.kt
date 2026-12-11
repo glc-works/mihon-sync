@@ -60,7 +60,7 @@ fun ChapterHeader(
     isScanlatorFilterActive: Boolean = false,
     onSelectScanlator: ((String?) -> Unit)? = null,
 ) {
-    val haptic = LocalHapticFeedback.current
+    val haptics = mihon.feature.common.rememberMihonHaptics()
     Column(
         modifier = modifier
             .fillMaxWidth()
@@ -98,7 +98,7 @@ fun ChapterHeader(
             if (enabled && onToggleSearch != null && (chapterCount ?: 0) > 1) {
                 IconButton(
                     onClick = {
-                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        haptics(mihon.feature.common.MihonHapticKind.CHIP_TOGGLE)
                         onToggleSearch()
                     },
                 ) {
@@ -230,7 +230,7 @@ fun ChapterHeader(
                     FilterChip(
                         selected = allSelected,
                         onClick = {
-                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            haptics(mihon.feature.common.MihonHapticKind.CHIP_TOGGLE)
                             onSelectScanlator(null)
                         },
                         label = {
@@ -261,7 +261,7 @@ fun ChapterHeader(
                     FilterChip(
                         selected = selected,
                         onClick = {
-                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            haptics(mihon.feature.common.MihonHapticKind.CHIP_TOGGLE)
                             onSelectScanlator(scanlator)
                         },
                         label = {

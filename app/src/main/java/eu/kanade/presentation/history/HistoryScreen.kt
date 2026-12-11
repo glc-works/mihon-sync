@@ -116,7 +116,7 @@ fun HistoryScreen(
     ) { contentPadding ->
         state.list.let {
             if (it == null) {
-                LoadingScreen(Modifier.padding(contentPadding))
+                mihon.feature.common.ListRowSkeleton(contentPadding = contentPadding)
             } else if (it.isEmpty()) {
                 val isSearching = !state.searchQuery.isNullOrEmpty()
                 mihon.feature.common.ContextualEmptyState(
@@ -239,14 +239,16 @@ private fun HistoryContinueHeroCard(
     onClickCover: () -> Unit,
     onClickResume: () -> Unit,
 ) {
-    val haptic = LocalHapticFeedback.current
-    Surface(
-        shape = RoundedCornerShape(18.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+    val haptics = mihon.feature.common.rememberMihonHaptics()
+    mihon.feature.common.MsyncHeroCard(
+        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
         tonalElevation = 2.dp,
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 10.dp),
+            .padding(
+                horizontal = mihon.feature.common.MsyncDesignTokens.ScreenHorizontalPadding,
+                vertical = 10.dp,
+            ),
     ) {
         Row(
             modifier = Modifier
@@ -260,7 +262,7 @@ private fun HistoryContinueHeroCard(
                 data = history.coverData,
                 modifier = Modifier
                     .height(76.dp)
-                    .clip(RoundedCornerShape(10.dp)),
+                    .clip(mihon.feature.common.MsyncDesignTokens.ThumbShape),
             )
             Column(
                 modifier = Modifier.weight(1f),
@@ -296,7 +298,7 @@ private fun HistoryContinueHeroCard(
             }
             FilledTonalButton(
                 onClick = {
-                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    haptics(mihon.feature.common.MihonHapticKind.ACTION_CONFIRM)
                     onClickResume()
                 },
                 contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),

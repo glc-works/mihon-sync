@@ -112,7 +112,7 @@ fun SourcesScreen(
     }
 
     when {
-        state.isLoading -> LoadingScreen(Modifier.padding(contentPadding))
+        state.isLoading -> mihon.feature.common.ListRowSkeleton(contentPadding = contentPadding)
         state.isEmpty -> ContextualEmptyState(
             icon = MaterialSymbols.Rounded.Explore,
             title = stringResource(MR.strings.source_empty_screen),
