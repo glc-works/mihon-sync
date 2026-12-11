@@ -569,4 +569,20 @@
     <string name="manga_chapter_search_action">Search chapters</string>
     <string name="manga_chapter_search_matches">%1$d matching</string>
     <string name="manga_scanlator_all_chip">All scanlators</string>
+    <string name="library_display_continue_reading_strip">Show Continue Reading strip</string>
+    <string name="library_display_cover_progress_bar">Show cover reading progress bar</string>
+    <string name="library_continue_reading_title">Continue reading</string>
+    <string name="library_continue_reading_meta">%1$d / %2$d · %3$d left</string>
+    <string name="library_filter_clear_all">Clear all</string>
+    <string name="library_filter_chip_exclude">Not %1$s</string>
+    <string name="updates_quick_filter_all">All</string>
+    <string name="updates_quick_filter_unread">Unread</string>
+    <string name="updates_quick_filter_downloaded">Downloaded</string>
+    <string name="updates_quick_filter_bookmarked">Bookmarked</string>
+    <string name="updates_marked_read_snackbar">Marked %1$d chapter(s) as read</string>
+    <string name="updates_marked_unread_snackbar">Marked %1$d chapter(s) as unread</string>
+    <string name="history_continue_hero_badge">Continue reading</string>
+    <string name="history_continue_hero_resume">Resume</string>
+    <string name="history_entry_removed_snackbar">Removed from history</string>
+    <string name="action_undo_snackbar">Undo</string>
 </resources>

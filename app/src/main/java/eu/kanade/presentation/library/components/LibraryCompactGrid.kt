@@ -3,9 +3,12 @@ package eu.kanade.presentation.library.components
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Modifier
 import eu.kanade.tachiyomi.ui.library.LibraryItem
+import mihon.feature.library.LibraryFlowInsights
 import tachiyomi.domain.library.model.LibraryManga
 import tachiyomi.domain.manga.model.MangaCover
 
@@ -21,11 +24,21 @@ internal fun LibraryCompactGrid(
     onClickContinueReading: ((LibraryManga) -> Unit)?,
     searchQuery: String?,
     onGlobalSearchClicked: () -> Unit,
+    showCoverReadingProgress: Boolean = false,
+    scrollToTopTrigger: Int = 0,
 ) {
+    val gridState = rememberLazyGridState()
+    LaunchedEffect(scrollToTopTrigger) {
+        if (scrollToTopTrigger > 0) {
+            gridState.animateScrollToItem(0)
+        }
+    }
+
     LazyLibraryGrid(
         modifier = Modifier.fillMaxSize(),
         columns = columns,
         contentPadding = contentPadding,
+        state = gridState,
     ) {
         globalSearchItem(searchQuery, onGlobalSearchClicked)
 
@@ -59,6 +72,11 @@ internal fun LibraryCompactGrid(
                 onClick = { onClick(libraryItem.libraryManga) },
                 onClickContinueReading = if (onClickContinueReading != null && libraryItem.unreadCount > 0) {
                     { onClickContinueReading(libraryItem.libraryManga) }
+                } else {
+                    null
+                },
+                progressFraction = if (showCoverReadingProgress) {
+                    LibraryFlowInsights.computeCoverProgressFraction(libraryItem.libraryManga)
                 } else {
                     null
                 },

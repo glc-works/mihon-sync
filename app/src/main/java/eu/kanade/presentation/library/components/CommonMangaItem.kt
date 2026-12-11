@@ -79,6 +79,7 @@ fun MangaCompactGridItem(
     coverAlpha: Float = 1f,
     coverBadgeStart: @Composable (RowScope.() -> Unit)? = null,
     coverBadgeEnd: @Composable (RowScope.() -> Unit)? = null,
+    progressFraction: Float? = null,
 ) {
     GridItemSelectable(
         isSelected = isSelected,
@@ -112,7 +113,31 @@ fun MangaCompactGridItem(
                             .align(Alignment.BottomEnd),
                     )
                 }
+                if (progressFraction != null) {
+                    CoverReadingProgressOverlay(progressFraction = progressFraction)
+                }
             },
+        )
+    }
+}
+
+@Composable
+private fun BoxScope.CoverReadingProgressOverlay(
+    progressFraction: Float,
+) {
+    val clamped = progressFraction.coerceIn(0f, 1f)
+    Box(
+        modifier = Modifier
+            .align(Alignment.BottomStart)
+            .fillMaxWidth()
+            .height(3.dp)
+            .background(Color.Black.copy(alpha = 0.35f)),
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth(clamped)
+                .fillMaxHeight()
+                .background(MaterialTheme.colorScheme.primary),
         )
     }
 }
@@ -185,6 +210,7 @@ fun MangaComfortableGridItem(
     coverBadgeStart: (@Composable RowScope.() -> Unit)? = null,
     coverBadgeEnd: (@Composable RowScope.() -> Unit)? = null,
     onClickContinueReading: (() -> Unit)? = null,
+    progressFraction: Float? = null,
 ) {
     GridItemSelectable(
         isSelected = isSelected,
@@ -213,6 +239,9 @@ fun MangaComfortableGridItem(
                                 .padding(ContinueReadingButtonGridPadding)
                                 .align(Alignment.BottomEnd),
                         )
+                    }
+                    if (progressFraction != null) {
+                        CoverReadingProgressOverlay(progressFraction = progressFraction)
                     }
                 },
             )

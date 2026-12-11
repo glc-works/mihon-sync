@@ -121,25 +121,29 @@ class LibraryViewModel(
         libraryPreferences.categoryTabs.changes(),
         libraryPreferences.categoryNumberOfItems.changes(),
         libraryPreferences.showContinueReadingButton.changes(),
+        libraryPreferences.showContinueReadingStrip.changes(),
+        libraryPreferences.showCoverReadingProgress.changes(),
         ::DisplayPreferences,
     )
 
-    private val hasActiveFilters = combine(
+    private val activeFilterChips = combine(
         getLibraryItemPreferencesFlow(),
         getTrackingFiltersFlow(),
     ) { prefs, trackFilters ->
-        listOf(
-            prefs.filterDownloaded,
-            prefs.filterUnread,
-            prefs.filterStarted,
-            prefs.filterBookmarked,
-            prefs.filterCompleted,
-            prefs.filterIntervalCustom,
-            prefs.filterCloudSync,
-            prefs.filterNsfw,
-            *trackFilters.values.toTypedArray(),
+        val trackerNameById = trackerManager.loggedInTrackers().associate { it.id to it.name }
+        mihon.feature.library.LibraryFlowInsights.collectActiveFilters(
+            filterDownloaded = prefs.filterDownloaded,
+            filterUnread = prefs.filterUnread,
+            filterStarted = prefs.filterStarted,
+            filterBookmarked = prefs.filterBookmarked,
+            filterCompleted = prefs.filterCompleted,
+            filterIntervalCustom = prefs.filterIntervalCustom,
+            filterCloudSync = prefs.filterCloudSync,
+            filterNsfw = prefs.filterNsfw,
+            trackerFilters = trackFilters.entries.map { (id, state) ->
+                Triple(id.toInt(), trackerNameById[id] ?: "Tracker", state)
+            },
         )
-            .any { it != TriState.DISABLED }
     }
         .distinctUntilChanged()
 
@@ -244,16 +248,19 @@ class LibraryViewModel(
     val state: StateFlow<State> = combine(
         library,
         combine(searchQuery, selection, dialog, ::Triple),
-        combine(activeCategoryIndex, displayPreferences, hasActiveFilters, ::Triple),
-    ) { library, (searchQuery, selection, dialog), (activeCategoryIndex, display, hasActiveFilters) ->
+        combine(activeCategoryIndex, displayPreferences, activeFilterChips, ::Triple),
+    ) { library, (searchQuery, selection, dialog), (activeCategoryIndex, display, activeChips) ->
         State(
             isLoading = library == null,
             searchQuery = searchQuery,
             selection = selection,
-            hasActiveFilters = hasActiveFilters,
+            hasActiveFilters = activeChips.isNotEmpty(),
+            activeFilterChips = activeChips,
             showCategoryTabs = display.showCategoryTabs,
             showMangaCount = display.showMangaCount,
             showMangaContinueButton = display.showMangaContinueButton,
+            showContinueReadingStrip = display.showContinueReadingStrip,
+            showCoverReadingProgress = display.showCoverReadingProgress,
             dialog = dialog,
             libraryData = library?.data ?: LibraryData(),
             activeCategoryIndex = activeCategoryIndex,
@@ -262,10 +269,52 @@ class LibraryViewModel(
     }
         .stateIn(viewModelScope + subscriberGate, subscriberGate.whileSubscribed(5.seconds), State())
 
+    fun clearFilterChip(chip: mihon.feature.library.ActiveLibraryFilterChip) {
+        when (chip.key) {
+            mihon.feature.library.LibraryFilterKey.DOWNLOADED -> libraryPreferences.filterDownloaded.set(
+                TriState.DISABLED,
+            )
+            mihon.feature.library.LibraryFilterKey.UNREAD -> libraryPreferences.filterUnread.set(TriState.DISABLED)
+            mihon.feature.library.LibraryFilterKey.STARTED -> libraryPreferences.filterStarted.set(TriState.DISABLED)
+            mihon.feature.library.LibraryFilterKey.BOOKMARKED -> libraryPreferences.filterBookmarked.set(
+                TriState.DISABLED,
+            )
+            mihon.feature.library.LibraryFilterKey.COMPLETED -> libraryPreferences.filterCompleted.set(
+                TriState.DISABLED,
+            )
+            mihon.feature.library.LibraryFilterKey.INTERVAL_CUSTOM ->
+                libraryPreferences.filterIntervalCustom.set(TriState.DISABLED)
+            mihon.feature.library.LibraryFilterKey.CLOUD_SYNC -> libraryPreferences.filterCloudSync.set(
+                TriState.DISABLED,
+            )
+            mihon.feature.library.LibraryFilterKey.NSFW -> libraryPreferences.filterNsfw.set(TriState.DISABLED)
+            mihon.feature.library.LibraryFilterKey.TRACKER -> {
+                val id = chip.trackerId ?: return
+                libraryPreferences.filterTracking(id).set(TriState.DISABLED)
+            }
+        }
+    }
+
+    fun clearAllFilters() {
+        libraryPreferences.filterDownloaded.set(TriState.DISABLED)
+        libraryPreferences.filterUnread.set(TriState.DISABLED)
+        libraryPreferences.filterStarted.set(TriState.DISABLED)
+        libraryPreferences.filterBookmarked.set(TriState.DISABLED)
+        libraryPreferences.filterCompleted.set(TriState.DISABLED)
+        libraryPreferences.filterIntervalCustom.set(TriState.DISABLED)
+        libraryPreferences.filterCloudSync.set(TriState.DISABLED)
+        libraryPreferences.filterNsfw.set(TriState.DISABLED)
+        trackerManager.loggedInTrackers().forEach { tracker ->
+            libraryPreferences.filterTracking(tracker.id.toInt()).set(TriState.DISABLED)
+        }
+    }
+
     private data class DisplayPreferences(
         val showCategoryTabs: Boolean,
         val showMangaCount: Boolean,
         val showMangaContinueButton: Boolean,
+        val showContinueReadingStrip: Boolean,
+        val showCoverReadingProgress: Boolean,
     )
 
     private data class Library(
@@ -946,15 +995,24 @@ class LibraryViewModel(
         val searchQuery: String? = null,
         val selection: Set</* Manga */ Long> = setOf(),
         val hasActiveFilters: Boolean = false,
+        val activeFilterChips: List<mihon.feature.library.ActiveLibraryFilterChip> = emptyList(),
         val showCategoryTabs: Boolean = false,
         val showMangaCount: Boolean = false,
         val showMangaContinueButton: Boolean = false,
+        val showContinueReadingStrip: Boolean = false,
+        val showCoverReadingProgress: Boolean = false,
         val dialog: Dialog? = null,
         val libraryData: LibraryData = LibraryData(),
         private val activeCategoryIndex: Int = 0,
         private val groupedFavorites: Map<Category, List</* LibraryItem */ Long>> = emptyMap(),
     ) {
         val displayedCategories: List<Category> = groupedFavorites.keys.toList()
+
+        val continueReadingItems: List<LibraryManga> by lazy {
+            mihon.feature.library.LibraryFlowInsights.selectContinueReadingItems(
+                libraryData.favorites.map { it.libraryManga },
+            )
+        }
 
         val recommendedTags: List<CanonicalTag> by lazy {
             if (searchQuery == null || libraryData.normalizedTagCatalog.isEmpty()) {

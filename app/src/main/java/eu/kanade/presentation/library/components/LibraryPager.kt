@@ -42,6 +42,9 @@ fun LibraryPager(
     onClickManga: (Category, LibraryManga) -> Unit,
     onLongClickManga: (Category, LibraryManga) -> Unit,
     onClickContinueReading: ((LibraryManga) -> Unit)?,
+    showCoverReadingProgress: Boolean = false,
+    scrollToTopPage: Int = -1,
+    scrollToTopTrigger: Int = 0,
 ) {
     HorizontalPager(
         modifier = Modifier.fillMaxSize(),
@@ -77,6 +80,7 @@ fun LibraryPager(
 
         val onClickManga: (LibraryManga) -> Unit = { onClickManga(category, it) }
         val onLongClickManga: (LibraryManga) -> Unit = { onLongClickManga(category, it) }
+        val pageScrollTrigger = if (page == scrollToTopPage) scrollToTopTrigger else 0
 
         when (displayMode) {
             LibraryDisplayMode.List -> {
@@ -89,6 +93,7 @@ fun LibraryPager(
                     onClickContinueReading = onClickContinueReading,
                     searchQuery = searchQuery,
                     onGlobalSearchClicked = onGlobalSearchClicked,
+                    scrollToTopTrigger = pageScrollTrigger,
                 )
             }
             LibraryDisplayMode.CompactGrid, LibraryDisplayMode.CoverOnlyGrid -> {
@@ -103,6 +108,8 @@ fun LibraryPager(
                     onClickContinueReading = onClickContinueReading,
                     searchQuery = searchQuery,
                     onGlobalSearchClicked = onGlobalSearchClicked,
+                    showCoverReadingProgress = showCoverReadingProgress,
+                    scrollToTopTrigger = pageScrollTrigger,
                 )
             }
             LibraryDisplayMode.ComfortableGrid -> {
@@ -116,6 +123,8 @@ fun LibraryPager(
                     onClickContinueReading = onClickContinueReading,
                     searchQuery = searchQuery,
                     onGlobalSearchClicked = onGlobalSearchClicked,
+                    showCoverReadingProgress = showCoverReadingProgress,
+                    scrollToTopTrigger = pageScrollTrigger,
                 )
             }
         }

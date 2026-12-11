@@ -568,4 +568,20 @@
     <string name="manga_chapter_search_action">Cari chapter</string>
     <string name="manga_chapter_search_matches">%1$d cocok</string>
     <string name="manga_scanlator_all_chip">Semua scanlator</string>
+    <string name="library_display_continue_reading_strip">Tampilkan strip Lanjut Baca</string>
+    <string name="library_display_cover_progress_bar">Tampilkan bilah progres baca di sampul</string>
+    <string name="library_continue_reading_title">Lanjut baca</string>
+    <string name="library_continue_reading_meta">%1$d / %2$d · sisa %3$d</string>
+    <string name="library_filter_clear_all">Hapus semua</string>
+    <string name="library_filter_chip_exclude">Bukan %1$s</string>
+    <string name="updates_quick_filter_all">Semua</string>
+    <string name="updates_quick_filter_unread">Belum dibaca</string>
+    <string name="updates_quick_filter_downloaded">Terunduh</string>
+    <string name="updates_quick_filter_bookmarked">Ditandai</string>
+    <string name="updates_marked_read_snackbar">%1$d chapter ditandai dibaca</string>
+    <string name="updates_marked_unread_snackbar">%1$d chapter ditandai belum dibaca</string>
+    <string name="history_continue_hero_badge">Lanjut membaca</string>
+    <string name="history_continue_hero_resume">Lanjutkan</string>
+    <string name="history_entry_removed_snackbar">Dihapus dari riwayat</string>
+    <string name="action_undo_snackbar">Urungkan</string>
 </resources>
