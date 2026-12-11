@@ -101,6 +101,77 @@
             </div>
           </div>
 
+          <figure class="flagship-stage" style="margin-inline: 0; margin-bottom: 0;">
+            <div class="flagship-bar">
+              <div class="flagship-bar-left">
+                <span class="terminal-dots" aria-hidden="true"><i></i><i></i><i></i></span>
+                <span>MSync Desktop / Web PWA · msync-core v0.5.1 · Master-Detail Library</span>
+              </div>
+              <a class="btn btn-ghost btn-sm" href="https://glc-works.github.io/msync/" target="_blank" rel="noopener" data-i18n="hero_try_pwa">
+                Coba Langsung di Browser ↗
+              </a>
+            </div>
+            <div class="flagship-img-wrap">
+              <img
+                src="./assets/msync-flagship.webp"
+                alt="MSync Desktop and Web PWA real interface showing Library grid, canonical tag filters, Master-Detail right inspector, and Rust WASM status"
+                width="1425"
+                height="860"
+                fetchpriority="high"
+              />
+            </div>
+            <figcaption class="flagship-caption">
+              <span data-i18n="hero_flagship_cap">Tangkapan layar asli MSync Web/Desktop — tersinkron otomatis 2 arah dengan Mihon Sync Android lewat Sync v1.</span>
+              <a href="./download.html#desktop" style="color: var(--ink); font-weight: 600;" data-i18n="hero_flagship_dl">Unduh untuk Linux · macOS · Windows →</a>
+            </figcaption>
+          </figure>
+        </div>
+      </section>
+
+      <section class="section" id="storage">
+        <div class="wrap">
+          <div class="section-head">
+            <p class="kicker" data-i18n="stor_kicker">BRING YOUR OWN STORAGE</p>
+            <h2 data-i18n="stor_h2">Pakai storage milikmu sendiri. Nol server perantara.</h2>
+            <p data-i18n="stor_sub">
+              Setiap perangkat hanya menulis ke foldernya sendiri (<code class="inline-code">devices/&lt;id&gt;/</code>) sehingga bebas race condition, hemat kuota, dan data bacamu tidak pernah mampir ke server pihak ketiga.
+            </p>
+          </div>
+
+          <div class="storage-grid">
+            <article class="storage-tile">
+              <div>
+                <h3>GLC Drive</h3>
+                <p data-i18n="stor_glc">Login 1-klik lewat OIDC PKCE dengan pemilihan mailbox dan pencabutan token otomatis saat keluar.</p>
+              </div>
+              <div class="storage-cmd">oidc · account.glcode.id</div>
+            </article>
+
+            <article class="storage-tile">
+              <div>
+                <h3>Custom WebDAV</h3>
+                <p data-i18n="stor_webdav">Cocok dengan Nextcloud, Koofr, Synology NAS, atau server WebDAV pribadi dengan lazy MKCOL.</p>
+              </div>
+              <div class="storage-cmd">https://dav.example/msync/</div>
+            </article>
+
+            <article class="storage-tile">
+              <div>
+                <h3>S3 / Cloudflare R2</h3>
+                <p data-i18n="stor_s3">Mendukung AWS SigV4 penuh untuk Cloudflare R2, MinIO, AWS S3, dan Backblaze B2.</p>
+              </div>
+              <div class="storage-cmd">s3://my-bucket/msync-v1/</div>
+            </article>
+
+            <article class="storage-tile">
+              <div>
+                <h3>Suwayomi &amp; Komga</h3>
+                <p data-i18n="stor_servers">Klien Desktop &amp; Web PWA langsung terhubung ke server bacaan self-hosted melalui bridge native tanpa CORS.</p>
+              </div>
+              <div class="storage-cmd">graphql / rest · native_fetch</div>
+            </article>
+          </div>
+
           <div class="sync-stage" aria-label="Interactive Zero-Server Delta Sync Preview">
             <div class="stage-bar">
               <div class="stage-title">
@@ -198,52 +269,6 @@
                 </div>
               </div>
             </div>
-          </div>
-        </div>
-      </section>
-
-      <section class="section" id="storage">
-        <div class="wrap">
-          <div class="section-head">
-            <p class="kicker" data-i18n="stor_kicker">BRING YOUR OWN STORAGE</p>
-            <h2 data-i18n="stor_h2">Pakai storage milikmu sendiri. Nol server perantara.</h2>
-            <p data-i18n="stor_sub">
-              Setiap perangkat hanya menulis ke foldernya sendiri (<code class="inline-code">devices/&lt;id&gt;/</code>) sehingga bebas race condition, hemat kuota, dan data bacamu tidak pernah mampir ke server pihak ketiga.
-            </p>
-          </div>
-
-          <div class="storage-grid">
-            <article class="storage-tile">
-              <div>
-                <h3>GLC Drive</h3>
-                <p data-i18n="stor_glc">Login 1-klik lewat OIDC PKCE dengan pemilihan mailbox dan pencabutan token otomatis saat keluar.</p>
-              </div>
-              <div class="storage-cmd">oidc · account.glcode.id</div>
-            </article>
-
-            <article class="storage-tile">
-              <div>
-                <h3>Custom WebDAV</h3>
-                <p data-i18n="stor_webdav">Cocok dengan Nextcloud, Koofr, Synology NAS, atau server WebDAV pribadi dengan lazy MKCOL.</p>
-              </div>
-              <div class="storage-cmd">https://dav.example/msync/</div>
-            </article>
-
-            <article class="storage-tile">
-              <div>
-                <h3>S3 / Cloudflare R2</h3>
-                <p data-i18n="stor_s3">Mendukung AWS SigV4 penuh untuk Cloudflare R2, MinIO, AWS S3, dan Backblaze B2.</p>
-              </div>
-              <div class="storage-cmd">s3://my-bucket/msync-v1/</div>
-            </article>
-
-            <article class="storage-tile">
-              <div>
-                <h3>Suwayomi &amp; Komga</h3>
-                <p data-i18n="stor_servers">Klien Desktop &amp; Web PWA langsung terhubung ke server bacaan self-hosted melalui bridge native tanpa CORS.</p>
-              </div>
-              <div class="storage-cmd">graphql / rest · native_fetch</div>
-            </article>
           </div>
 
           <div class="guarantee-strip">

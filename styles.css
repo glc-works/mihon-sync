@@ -478,9 +478,63 @@ h3 {
   user-select: none;
 }
 
+/* ==================== Flagship Real App Showcase ==================== */
+.flagship-stage {
+  margin-top: 46px;
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--inner-highlight), var(--shadow-lg);
+  overflow: hidden;
+}
+
+.flagship-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 18px;
+  border-bottom: 1px solid var(--border);
+  background: var(--bg-subtle);
+}
+
+.flagship-bar-left {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  color: var(--ink-secondary);
+}
+
+.flagship-img-wrap {
+  background: #131315;
+  line-height: 0;
+}
+
+.flagship-img-wrap img {
+  width: 100%;
+  height: auto;
+  display: block;
+}
+
+.flagship-caption {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 18px;
+  padding: 12px 18px;
+  border-top: 1px solid var(--border);
+  background: var(--bg-subtle);
+  font-size: 13px;
+  color: var(--ink-secondary);
+}
+
 /* ==================== Interactive Dual-Device Sync Stage ==================== */
 .sync-stage {
-  margin-top: 52px;
+  margin-top: 34px;
   background: var(--bg-elevated);
   border: 1px solid var(--border-strong);
   border-radius: var(--radius-lg);
