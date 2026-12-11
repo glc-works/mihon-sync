@@ -501,4 +501,25 @@
     <string name="migration_filter_not_found">Not found (%1$d)</string>
     <string name="migration_filter_searching">Searching (%1$d)</string>
     <string name="migration_skip_not_found">Skip not found</string>
+    <string name="library_duplicates_title">Find duplicates</string>
+    <string name="library_duplicates_group_count">%1$d duplicate groups</string>
+    <string name="library_duplicates_rescan">Rescan</string>
+    <string name="library_duplicates_scanning">Scanning active profile library for duplicates…</string>
+    <string name="library_duplicates_empty">No duplicate titles found in this profile library.</string>
+    <string name="library_duplicates_fallback_toggle">Save removed sources as Fallback Source</string>
+    <string name="library_duplicates_fallback_subtitle">When merging, keep backup source links on the kept title without duplicate library cards.</string>
+    <string name="library_duplicates_reason_tracker">Shared tracker ID</string>
+    <string name="library_duplicates_reason_exact_title">Same title</string>
+    <string name="library_duplicates_reason_similar_title">Similar title</string>
+    <string name="library_duplicates_ignore">Ignore</string>
+    <string name="library_duplicates_recommended">Best</string>
+    <string name="library_duplicates_meta_with_read">Ch. %1$s read · %2$d/%3$d ch · %4$d trackers</string>
+    <string name="library_duplicates_meta_no_read">0 read · %1$d ch · %2$d trackers</string>
+    <string name="library_duplicates_merge_action">Merge &amp; keep</string>
+    <string name="library_duplicates_keep_only_action">Remove others</string>
+    <string name="library_duplicates_merged_toast">Removed %1$d duplicate(s) · %2$d ch synced · %3$d tracker(s) moved</string>
+    <string name="library_duplicates_removed_toast">Removed %1$d duplicate(s) from library</string>
+    <string name="sync_verify_push_live_done_toast">Updated %1$d tracker(s)</string>
+    <string name="sync_verify_push_capped_toast">Limited by tracker chapter cap: %1$s</string>
+    <string name="sync_verify_push_failed_toast">%1$s update failed: %2$s</string>
 </resources>

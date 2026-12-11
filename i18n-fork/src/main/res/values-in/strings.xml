@@ -500,4 +500,25 @@
     <string name="migration_filter_not_found">Tak ketemu (%1$d)</string>
     <string name="migration_filter_searching">Mencari (%1$d)</string>
     <string name="migration_skip_not_found">Lewati yg tak ketemu</string>
+    <string name="library_duplicates_title">Cari duplikat</string>
+    <string name="library_duplicates_group_count">%1$d grup duplikat</string>
+    <string name="library_duplicates_rescan">Pindai ulang</string>
+    <string name="library_duplicates_scanning">Memindai duplikat di pustaka profil aktif…</string>
+    <string name="library_duplicates_empty">Tidak ada judul duplikat di pustaka profil ini.</string>
+    <string name="library_duplicates_fallback_toggle">Simpan sumber lain sebagai Fallback Source</string>
+    <string name="library_duplicates_fallback_subtitle">Saat menggabungkan, simpan tautan sumber cadangan di judul utama tanpa kartu ganda di pustaka.</string>
+    <string name="library_duplicates_reason_tracker">ID tracker sama</string>
+    <string name="library_duplicates_reason_exact_title">Judul sama</string>
+    <string name="library_duplicates_reason_similar_title">Judul mirip</string>
+    <string name="library_duplicates_ignore">Lewati</string>
+    <string name="library_duplicates_recommended">Terbaik</string>
+    <string name="library_duplicates_meta_with_read">Terbaca Ch. %1$s · %2$d/%3$d ch · %4$d tracker</string>
+    <string name="library_duplicates_meta_no_read">Belum dibaca · %1$d ch · %2$d tracker</string>
+    <string name="library_duplicates_merge_action">Gabung &amp; simpan</string>
+    <string name="library_duplicates_keep_only_action">Hapus lainnya</string>
+    <string name="library_duplicates_merged_toast">%1$d duplikat dihapus · %2$d ch disamakan · %3$d tracker dipindah</string>
+    <string name="library_duplicates_removed_toast">%1$d duplikat dihapus dari pustaka</string>
+    <string name="sync_verify_push_live_done_toast">%1$d tracker diperbarui</string>
+    <string name="sync_verify_push_capped_toast">Dibatasi total chapter di server tracker: %1$s</string>
+    <string name="sync_verify_push_failed_toast">Gagal memperbarui %1$s: %2$s</string>
 </resources>

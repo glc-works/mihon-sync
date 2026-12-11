@@ -114,6 +114,7 @@ interface AppGraph : ViewModelGraph, SyncWorkerInjector {
     val profileManager: ProfileManager
     val profileTransferManager: mihon.feature.profile.ProfileTransferManager
     val libraryUpdateDiagnosticsStore: mihon.feature.library.LibraryUpdateDiagnosticsStore
+    val libraryDuplicateResolverService: mihon.feature.library.LibraryDuplicateResolverService
     val domainVerificationQueue: mihon.feature.library.DomainVerificationQueue
     val trackerSyncOutbox: mihon.feature.tracking.TrackerSyncOutbox
     val trackerAutoSyncService: mihon.feature.tracking.TrackerAutoSyncService

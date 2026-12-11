@@ -99,6 +99,12 @@ data class RemoteTrackerVerifyResult(
     val failedCount: Int,
 )
 
+data class LiveTrackerPushResult(
+    val updatedCount: Int,
+    val cappedTrackers: List<String>,
+    val failedTrackers: List<Pair<String, String>>,
+)
+
 @Inject
 @SingleIn(AppScope::class)
 class MangaSyncVerificationService(
@@ -217,6 +223,103 @@ class MangaSyncVerificationService(
     suspend fun pushBehindTrackersForManga(mangaId: Long): Int = withContext(Dispatchers.IO) {
         val item = auditManga(mangaId) ?: return@withContext 0
         pushAllBehindTrackers(listOf(item))
+    }
+
+    /**
+     * Immediately pushes behind/pending trackers for a single manga directly to each tracker's API
+     * (instead of only enqueueing a delayed background job), reporting server-side chapter caps
+     * (e.g. Kitsu entries whose `chapterCount` is lower than local progress) and exact API errors.
+     */
+    suspend fun pushBehindTrackersLiveForManga(mangaId: Long): LiveTrackerPushResult = withContext(Dispatchers.IO) {
+        val activeProfileId = profileManager.state.value.activeProfile.profileId
+        val chapters = chapterRepository.getChapterByMangaId(mangaId)
+        val localMaxRead = chapters
+            .asSequence()
+            .filter { it.read && it.chapterNumber >= 0.0 }
+            .maxOfOrNull { it.chapterNumber }
+            ?: 0.0
+        val tracks = trackRepository.getTracksByMangaId(mangaId)
+        val maxLoggedInRemote = tracks.mapNotNull { t ->
+            val svc = trackerManager.get(t.trackerId)
+            if (svc != null && svc.isLoggedIn) t.lastChapterRead else null
+        }.maxOrNull() ?: 0.0
+        val targetChapter = maxOf(localMaxRead, maxLoggedInRemote)
+        if (targetChapter <= 0.0) {
+            return@withContext LiveTrackerPushResult(0, emptyList(), emptyList())
+        }
+
+        var updatedCount = 0
+        val cappedTrackers = mutableListOf<String>()
+        val failedTrackers = mutableListOf<Pair<String, String>>()
+        val now = System.currentTimeMillis()
+
+        for (track in tracks) {
+            val tracker = trackerManager.get(track.trackerId) ?: continue
+            if (!tracker.isLoggedIn) continue
+            if (track.lastChapterRead >= targetChapter - CHAPTER_EPSILON) continue
+
+            try {
+                val baseDbTrack = try {
+                    tracker.refresh(track.toDbTrack())
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    track.toDbTrack()
+                }
+
+                val maxAllowed = baseDbTrack.total_chapters
+                val effectiveTarget = if (maxAllowed > 0L && targetChapter > maxAllowed.toDouble()) {
+                    cappedTrackers.add("${tracker.name} (max Ch. $maxAllowed)")
+                    maxAllowed.toDouble()
+                } else {
+                    targetChapter
+                }
+
+                if (effectiveTarget <= baseDbTrack.last_chapter_read + CHAPTER_EPSILON) {
+                    val refreshedDomain = baseDbTrack.toDomainTrack(idRequired = false)
+                    if (refreshedDomain != null) {
+                        trackRepository.upsert(refreshedDomain.copy(id = track.id, mangaId = track.mangaId))
+                    }
+                    continue
+                }
+
+                baseDbTrack.last_chapter_read = effectiveTarget
+                val updatedDb = tracker.update(baseDbTrack, didReadChapter = true)
+                val updatedDomain = updatedDb.toDomainTrack(idRequired = false)
+                    ?.copy(id = track.id, mangaId = track.mangaId)
+                    ?: track.copy(lastChapterRead = effectiveTarget)
+                trackRepository.upsert(updatedDomain)
+                trackerSyncOutbox.removeIfCovered(
+                    profileId = activeProfileId,
+                    mangaId = mangaId,
+                    trackerId = tracker.id,
+                    coveredChapterNumber = updatedDomain.lastChapterRead,
+                )
+                updatedCount++
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                logcat(LogPriority.WARN, e) { "Live tracker push failed for ${tracker.name} on mangaId=$mangaId" }
+                failedTrackers.add(tracker.name to (e.message?.take(80) ?: e::class.simpleName.orEmpty()))
+                trackerSyncOutbox.enqueue(
+                    PendingTrackerUpdate(
+                        profileId = activeProfileId,
+                        mangaId = mangaId,
+                        trackerId = tracker.id,
+                        trackId = track.id,
+                        lastChapterRead = targetChapter,
+                        updatedAtMs = now,
+                    ),
+                )
+                DelayedTrackingUpdateWorker.setupTask(context)
+            }
+        }
+
+        LiveTrackerPushResult(
+            updatedCount = updatedCount,
+            cappedTrackers = cappedTrackers,
+            failedTrackers = failedTrackers,
+        )
     }
 
     suspend fun pushAllBehindTrackers(items: List<MangaSyncAuditItem>): Int = withContext(Dispatchers.IO) {
