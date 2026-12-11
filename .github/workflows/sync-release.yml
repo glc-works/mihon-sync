@@ -217,16 +217,28 @@ jobs:
 
           # Publish static stable.json feed so clients & landing pages bypass GitHub API rate limits.
           if [ "$PRERELEASE" != "true" ]; then
+            gh api "repos/${GITHUB_REPOSITORY}/releases?per_page=60" \
+              --jq '[.[] | select(.draft == false and .prerelease == false and .tag_name != "update-feed") | {
+                tag_name: .tag_name,
+                published_at: .published_at,
+                body: (.body // "")
+              }][0:25]' > dist/recent_releases.json || printf '[]\n' > dist/recent_releases.json
+
             gh release view "$TAG" --json tagName,name,publishedAt,body,url,assets \
-              --jq '{
-                channel: "stable",
-                tag_name: .tagName,
-                name: .name,
-                published_at: .publishedAt,
-                body: .body,
-                html_url: .url,
-                assets: [.assets[] | { name: .name, size: .size, browser_download_url: .url }]
-              }' > dist/stable.json
+              | jq --slurpfile recent dist/recent_releases.json '
+                . as $cur |
+                ([{ tag_name: $cur.tagName, published_at: $cur.publishedAt, body: ($cur.body // "") }]
+                  + (($recent[0] // []) | map(select(.tag_name != $cur.tagName))))[0:25] as $merged_recent |
+                {
+                  channel: "stable",
+                  tag_name: $cur.tagName,
+                  name: $cur.name,
+                  published_at: $cur.publishedAt,
+                  body: $cur.body,
+                  html_url: $cur.url,
+                  assets: [$cur.assets[] | { name: .name, size: .size, browser_download_url: .url }],
+                  recent_releases: $merged_recent
+                }' > dist/stable.json
 
             if ! gh release view update-feed >/dev/null 2>&1; then
               gh release create update-feed \

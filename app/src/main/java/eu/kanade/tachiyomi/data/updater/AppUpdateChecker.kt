@@ -238,11 +238,19 @@ data class StaticUpdateFeedAsset(
 )
 
 @Serializable
+data class StaticUpdateFeedReleaseNote(
+    @SerialName("tag_name") val tagName: String,
+    @SerialName("published_at") val publishedAt: String = "",
+    val body: String = "",
+)
+
+@Serializable
 data class StaticUpdateFeedPayload(
     @SerialName("tag_name") val tagName: String,
     val body: String = "",
     @SerialName("html_url") val htmlUrl: String = "",
     val assets: List<StaticUpdateFeedAsset> = emptyList(),
+    @SerialName("recent_releases") val recentReleases: List<StaticUpdateFeedReleaseNote> = emptyList(),
 )
 
 /**
@@ -251,6 +259,9 @@ data class StaticUpdateFeedPayload(
  */
 object AppUpdateStaticFeedParser {
     private val json = Json { ignoreUnknownKeys = true }
+    private val WHATS_CHANGED_HEADER_REGEX = Regex("^#{1,3}\\s+what'?s\\s+changed\\s*$", RegexOption.IGNORE_CASE)
+    private val FULL_CHANGELOG_LINE_REGEX = Regex("^\\*{0,2}full\\s+changelog\\*{0,2}\\s*:.*$", RegexOption.IGNORE_CASE)
+    private val EXCESS_BLANK_LINES_REGEX = Regex("\\n{3,}")
 
     fun resolveFeedResult(
         feedJson: String,
@@ -306,14 +317,95 @@ object AppUpdateStaticFeedParser {
             .takeIf { it.startsWith("https://") }
             ?: "https://github.com/$repository/releases/tag/$tag"
 
+        val changelogInfo = if (isNightly) {
+            feed.body.trim()
+        } else {
+            buildCumulativeChangelog(
+                latestTag = tag,
+                latestBody = feed.body,
+                recentReleases = feed.recentReleases,
+                currentVersionName = currentVersionName,
+                repository = repository,
+            )
+        }
+
         return GetApplicationRelease.Result.NewUpdate(
             Release(
                 version = tag,
-                info = feed.body.trim(),
+                info = changelogInfo,
                 releaseLink = releaseLink,
                 downloadLink = downloadLink,
             ),
         )
+    }
+
+    fun buildCumulativeChangelog(
+        latestTag: String,
+        latestBody: String,
+        recentReleases: List<StaticUpdateFeedReleaseNote>,
+        currentVersionName: String,
+        repository: String,
+    ): String {
+        val normalizedLatestTag = latestTag.trim()
+        val trimmedLatestBody = latestBody.trim()
+        if (recentReleases.isEmpty()) {
+            return trimmedLatestBody
+        }
+
+        val entriesByTag = LinkedHashMap<String, String>()
+        entriesByTag[normalizedLatestTag] = trimmedLatestBody
+        for (release in recentReleases) {
+            val relTag = release.tagName.trim()
+            if (relTag.isEmpty()) continue
+            val existing = entriesByTag[relTag]
+            if (existing == null || existing.isEmpty()) {
+                entriesByTag[relTag] = release.body.trim()
+            }
+        }
+
+        val newerEntries = entriesByTag.entries
+            .filter { (relTag, _) ->
+                val cmpCurrent = AppUpdateFallbackResolver.compareStableVersions(relTag, currentVersionName)
+                val cmpLatest = AppUpdateFallbackResolver.compareStableVersions(relTag, normalizedLatestTag)
+                cmpCurrent != null && cmpCurrent > 0 && cmpLatest != null && cmpLatest <= 0
+            }
+            .sortedWith { a, b ->
+                AppUpdateFallbackResolver.compareStableVersions(b.key, a.key) ?: 0
+            }
+
+        if (newerEntries.size <= 1) {
+            return trimmedLatestBody
+        }
+
+        val sections = newerEntries.mapNotNull { (relTag, rawBody) ->
+            val cleaned = cleanReleaseBodyForCumulativeSection(rawBody)
+            val content = cleaned.ifBlank { rawBody.trim() }
+            if (content.isBlank()) {
+                null
+            } else {
+                "## $relTag\n$content"
+            }
+        }
+        if (sections.size <= 1) {
+            return trimmedLatestBody
+        }
+
+        val baseTag = "v${currentVersionName.trim().removePrefix("v")}"
+        val compareFooter = "**Full Changelog**: https://github.com/$repository/compare/$baseTag...$normalizedLatestTag"
+        return (sections + compareFooter).joinToString(separator = "\n\n")
+    }
+
+    internal fun cleanReleaseBodyForCumulativeSection(rawBody: String): String {
+        return rawBody
+            .replace("\r\n", "\n")
+            .lineSequence()
+            .filterNot { line ->
+                val trimmed = line.trim()
+                WHATS_CHANGED_HEADER_REGEX.matches(trimmed) || FULL_CHANGELOG_LINE_REGEX.matches(trimmed)
+            }
+            .joinToString("\n")
+            .replace(EXCESS_BLANK_LINES_REGEX, "\n\n")
+            .trim()
     }
 }
 
@@ -339,17 +431,20 @@ object AppUpdateFallbackResolver {
         return tag.takeIf { it.isNotEmpty() && '/' !in it }
     }
 
-    fun isNewerStableVersion(remoteTag: String, currentVersionName: String): Boolean {
-        val (remoteUpstream, remoteSync) = stableParts(remoteTag) ?: return false
-        val (currentUpstream, currentSync) = stableParts(currentVersionName) ?: return false
-        val upstreamSize = maxOf(remoteUpstream.size, currentUpstream.size)
-        val remoteList = remoteUpstream + List(upstreamSize - remoteUpstream.size) { 0 } + remoteSync
-        val currentList = currentUpstream + List(upstreamSize - currentUpstream.size) { 0 } + currentSync
-        val cmp = remoteList.zip(currentList)
-            .firstOrNull { (a, b) -> a != b }
-            ?.let { (a, b) -> a.compareTo(b) }
+    fun compareStableVersions(a: String, b: String): Int? {
+        val (aUpstream, aSync) = stableParts(a) ?: return null
+        val (bUpstream, bSync) = stableParts(b) ?: return null
+        val upstreamSize = maxOf(aUpstream.size, bUpstream.size)
+        val aList = aUpstream + List(upstreamSize - aUpstream.size) { 0 } + aSync
+        val bList = bUpstream + List(upstreamSize - bUpstream.size) { 0 } + bSync
+        return aList.zip(bList)
+            .firstOrNull { (x, y) -> x != y }
+            ?.let { (x, y) -> x.compareTo(y) }
             ?: 0
-        return cmp > 0
+    }
+
+    fun isNewerStableVersion(remoteTag: String, currentVersionName: String): Boolean {
+        return (compareStableVersions(remoteTag, currentVersionName) ?: return false) > 0
     }
 
     fun buildAssetDownloadUrl(
