@@ -21,10 +21,26 @@ const COPY = {
     nav_download: "Unduh",
     nav_docs: "Panduan",
     nav_changelogs: "Changelog",
-    home_kicker: "OPEN-SOURCE MIHON FORK + RUST MSYNC-CORE ECOSYSTEM",
+    home_kicker: "OPEN-SOURCE MIHON FORK + RUST MSYNC-CORE",
     home_h1: "Satu pustaka. Semua layar. Tanpa server sync.",
     home_lead:
       "Sinkronkan riwayat baca, halaman terakhir, kategori, tracker, dan multi-profile encrypted vault langsung ke GLC Drive, WebDAV, atau S3 milikmu—tetap 100% kompatibel ekstensi & backup Mihon.",
+    st_zero: "ZERO SERVER!",
+    st_delta: "DELTA < 2 KB",
+    st_ext: "100% EKSTENSI MIHON",
+    hero_bubble: "Baca di kereta pakai HP, lanjut di laptop tepat di halaman terakhir!",
+    showcase_title: "LIVE PREVIEW · DESKTOP + ANDROID",
+    showcase_badge: "SAMA PERSIS DI SEMUA LAYAR",
+    comic_kicker: "CARA KERJA · 3 PANEL",
+    comic_h2: "Dari komuter pagi sampai santai malam, ceritamu tidak pernah putus.",
+    comic_sub:
+      "Bukan sihir server rahasia—hanya file delta mungil yang meluncur aman lewat cloud storage milikmu sendiri.",
+    c1_t: "Di Jalan · Android (Mihon Sync)",
+    c1_b: "Baca bebas pakai ekstensi Mihon favoritmu. Begitu tutup bab, halaman terakhir langsung dicatat.",
+    c2_t: "Meluncur < 2 KB · Cloud Milikmu",
+    c2_b: "Delta Gzipped JSONL (atau vault terenkripsi .mse2) dikirim langsung ke GLC Drive, WebDAV, atau S3/R2.",
+    c3_t: "Di Rumah · Desktop & Web PWA",
+    c3_b: "Buka laptop atau iPad—pustaka, cover, kategori, dan halaman terakhirmu sudah rapi menunggu.",
     home_cta_dl: "Unduh untuk Android",
     home_cta_pwa: "Buka Web PWA ↗",
     home_cta_docs: "Baca Panduan",
@@ -241,10 +257,26 @@ const COPY = {
     nav_download: "Download",
     nav_docs: "Docs",
     nav_changelogs: "Changelogs",
-    home_kicker: "OPEN-SOURCE MIHON FORK + RUST MSYNC-CORE ECOSYSTEM",
+    home_kicker: "OPEN-SOURCE MIHON FORK + RUST MSYNC-CORE",
     home_h1: "One library. Every screen. Zero sync server.",
     home_lead:
       "Sync reading history, page position, categories, trackers, and multi-profile encrypted vaults directly to your own GLC Drive, WebDAV, or S3—keeping 100% Mihon extension & backup compatibility.",
+    st_zero: "ZERO SERVER!",
+    st_delta: "DELTA < 2 KB",
+    st_ext: "100% MIHON EXTENSIONS",
+    hero_bubble: "Read on the train on Android, pick up on your laptop at the exact page!",
+    showcase_title: "LIVE PREVIEW · DESKTOP + ANDROID",
+    showcase_badge: "IN SYNC ACROSS EVERY SCREEN",
+    comic_kicker: "HOW IT WORKS · 3 PANELS",
+    comic_h2: "From the morning train to late-night desk reading, your story never breaks.",
+    comic_sub:
+      "No mysterious third-party server—just tiny delta packets gliding straight through your own cloud storage.",
+    c1_t: "On the Go · Android (Mihon Sync)",
+    c1_b: "Read with your favorite Mihon extensions. The moment you turn a page, progress is queued locally.",
+    c2_t: "Glides < 2 KB · Your Own Cloud",
+    c2_b: "A tiny Gzipped JSONL delta (or E2E-encrypted .mse2 vault) lands straight in your GLC Drive, WebDAV, or S3/R2.",
+    c3_t: "Back Home · Desktop & Web PWA",
+    c3_b: "Open your laptop or iPad—your library, covers, categories, and exact last page are already waiting.",
     home_cta_dl: "Download for Android",
     home_cta_pwa: "Open Web PWA ↗",
     home_cta_docs: "Read the Docs",
@@ -1075,18 +1107,18 @@ function initDocsTools() {
 }
 
 function initThemeAndNav() {
-  const saved = localStorage.getItem("mihon_sync_theme") || "dark";
-  document.documentElement.setAttribute("data-theme", saved === "light" ? "light" : "dark");
+  const saved = localStorage.getItem("mihon_sync_theme") || "light";
+  document.documentElement.setAttribute("data-theme", saved === "dark" ? "dark" : "light");
 
   const themeBtn = document.getElementById("theme-toggle");
   const syncThemeLabel = () => {
-    const isDark = document.documentElement.getAttribute("data-theme") !== "light";
-    if (themeBtn) themeBtn.textContent = isDark ? "Light" : "Dark";
+    const isDark = document.documentElement.getAttribute("data-theme") === "dark";
+    if (themeBtn) themeBtn.textContent = isDark ? "Paper" : "Dark";
   };
   syncThemeLabel();
 
   themeBtn?.addEventListener("click", () => {
-    const isDark = document.documentElement.getAttribute("data-theme") !== "light";
+    const isDark = document.documentElement.getAttribute("data-theme") === "dark";
     const next = isDark ? "light" : "dark";
     document.documentElement.setAttribute("data-theme", next);
     localStorage.setItem("mihon_sync_theme", next);

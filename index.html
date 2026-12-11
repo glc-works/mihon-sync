@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="id" data-theme="dark">
+<html lang="id" data-theme="light">
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
@@ -20,7 +20,7 @@
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
-      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@700;800&display=swap"
+      href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Space+Grotesk:wght@600;700&display=swap"
       rel="stylesheet"
     />
     <link rel="stylesheet" href="./styles.css" />
@@ -30,7 +30,7 @@
       <div class="wrap header-inner">
         <div class="brand-group">
           <a class="brand" href="./">
-            <img src="./favicon.svg" alt="Mihon Sync" width="28" height="28" />
+            <img src="./favicon.svg" alt="Mihon Sync" width="30" height="30" />
             <span>Mihon Sync</span>
           </a>
           <a class="version-chip" href="./changelogs.html" data-live-version>v0.21.3-sync.42</a>
@@ -47,7 +47,7 @@
 
         <div class="header-controls">
           <button id="lang-toggle" class="ctrl-btn" type="button" aria-label="Switch language">EN</button>
-          <button id="theme-toggle" class="ctrl-btn" type="button" aria-label="Switch theme">Light</button>
+          <button id="theme-toggle" class="ctrl-btn" type="button" aria-label="Switch theme">Dark</button>
           <button id="menu-toggle" class="ctrl-btn menu-toggle" type="button" aria-expanded="false" aria-controls="mobile-drawer" aria-label="Toggle menu">☰</button>
         </div>
       </div>
@@ -67,38 +67,72 @@
     <main>
       <section class="hero">
         <div class="wrap">
-          <div class="hero-top">
-            <p class="kicker" data-i18n="home_kicker">OPEN-SOURCE MIHON FORK + RUST MSYNC-CORE ECOSYSTEM</p>
-            <h1 data-i18n="home_h1">Satu pustaka. Semua layar. Tanpa server sync.</h1>
-            <p class="lead" data-i18n="home_lead">
-              Sinkronkan riwayat baca, halaman terakhir, kategori, tracker, dan multi-profile encrypted vault langsung ke GLC Drive, WebDAV, atau S3 milikmu—tetap 100% kompatibel ekstensi &amp; backup Mihon.
+          <div class="hero-split">
+            <div class="hero-copy">
+              <p class="kicker">
+                <span class="jp-tag" aria-hidden="true">コミック · 同期</span>
+                <span data-i18n="home_kicker">OPEN-SOURCE MIHON FORK + RUST MSYNC-CORE</span>
+              </p>
+              <h1 data-i18n="home_h1">Satu pustaka. Semua layar. Tanpa server sync.</h1>
+              <p class="lead" data-i18n="home_lead">
+                Sinkronkan riwayat baca, halaman terakhir, kategori, tracker, dan multi-profile encrypted vault langsung ke GLC Drive, WebDAV, atau S3 milikmu—tetap 100% kompatibel ekstensi &amp; backup Mihon.
+              </p>
+
+              <div class="sticker-row" aria-label="Highlights">
+                <span class="comic-sticker gold" data-i18n="st_zero">ZERO SERVER!</span>
+                <span class="comic-sticker teal" data-i18n="st_delta">DELTA &lt; 2 KB</span>
+                <span class="comic-sticker red" data-i18n="st_ext">100% EKSTENSI MIHON</span>
+              </div>
+
+              <div class="hero-actions">
+                <a class="btn btn-primary" href="./download.html" id="hero-primary-cta">
+                  <span data-i18n="home_cta_dl">Unduh untuk Android</span>
+                  <span class="inline-code" style="background: rgba(24,22,20,0.22); border-color: rgba(255,255,255,0.25); color: #fff;" data-live-version>v0.21.3-sync.42</span>
+                </a>
+                <a class="btn btn-secondary" href="https://glc-works.github.io/msync/" target="_blank" rel="noopener" data-i18n="home_cta_pwa">
+                  Buka Web PWA ↗
+                </a>
+                <a class="btn btn-ghost" href="./docs.html" data-i18n="home_cta_docs">
+                  Baca Panduan
+                </a>
+              </div>
+
+              <div class="platform-strip">
+                <span data-i18n="home_platforms_label">Tersedia di:</span>
+                <a href="./download.html#android">Android ARM64</a>
+                <span class="platform-sep">·</span>
+                <a href="./download.html#android">Huawei No-GMS / Clean</a>
+                <span class="platform-sep">·</span>
+                <a href="./download.html#desktop">Linux</a>
+                <span class="platform-sep">·</span>
+                <a href="./download.html#desktop">macOS</a>
+                <span class="platform-sep">·</span>
+                <a href="./download.html#desktop">Windows</a>
+                <span class="platform-sep">·</span>
+                <a href="https://glc-works.github.io/msync/" target="_blank" rel="noopener">iOS / Web PWA</a>
+              </div>
+            </div>
+
+            <div class="hero-art-panel">
+              <img
+                src="./assets/manga-hero.webp"
+                alt="Original manga illustration of a happy reader wearing headphones with smartphone and laptop surrounded by floating comic panels"
+                width="1100"
+                height="825"
+                fetchpriority="high"
+              />
+              <div class="speech-bubble" data-i18n="hero_bubble">
+                Baca di kereta pakai HP, lanjut di laptop tepat di halaman terakhir!
+              </div>
+            </div>
+          </div>
+
+          <div class="showcase-heading">
+            <p class="kicker" style="margin: 0;">
+              <span class="jp-tag" aria-hidden="true">実機画面</span>
+              <span data-i18n="showcase_title">LIVE PREVIEW · DESKTOP + ANDROID</span>
             </p>
-            <div class="hero-actions">
-              <a class="btn btn-primary" href="./download.html" id="hero-primary-cta">
-                <span data-i18n="home_cta_dl">Unduh untuk Android</span>
-                <span class="inline-code" style="background: rgba(0,0,0,0.22); border-color: transparent; color: #fff;" data-live-version>v0.21.3-sync.42</span>
-              </a>
-              <a class="btn btn-secondary" href="https://glc-works.github.io/msync/" target="_blank" rel="noopener" data-i18n="home_cta_pwa">
-                Buka Web PWA ↗
-              </a>
-              <a class="btn btn-ghost" href="./docs.html" data-i18n="home_cta_docs">
-                Baca Panduan
-              </a>
-            </div>
-            <div class="platform-strip">
-              <span data-i18n="home_platforms_label">Tersedia di:</span>
-              <a href="./download.html#android">Android ARM64</a>
-              <span class="platform-sep">·</span>
-              <a href="./download.html#android">Huawei No-GMS / Clean</a>
-              <span class="platform-sep">·</span>
-              <a href="./download.html#desktop">Linux</a>
-              <span class="platform-sep">·</span>
-              <a href="./download.html#desktop">macOS</a>
-              <span class="platform-sep">·</span>
-              <a href="./download.html#desktop">Windows</a>
-              <span class="platform-sep">·</span>
-              <a href="https://glc-works.github.io/msync/" target="_blank" rel="noopener">iOS / Web PWA</a>
-            </div>
+            <span class="comic-sticker gold" data-i18n="showcase_badge">SAMA PERSIS DI SEMUA LAYAR</span>
           </div>
 
           <div class="flagship-dual" aria-label="Desktop and Android Synced Library Showcase">
@@ -118,12 +152,11 @@
                   alt="MSync Desktop and Web PWA real interface showing illustrated Library grid, canonical tag filters, Master-Detail right inspector, and sticky sync status bar"
                   width="1425"
                   height="860"
-                  fetchpriority="high"
                 />
               </div>
               <figcaption class="flagship-caption">
                 <span data-i18n="hero_flagship_cap">MSync Desktop &amp; Web PWA — pustaka &amp; progres bab sinkron 2 arah.</span>
-                <a href="./download.html#desktop" style="color: var(--ink); font-weight: 600;" data-i18n="hero_flagship_dl">Linux · macOS · Windows →</a>
+                <a href="./download.html#desktop" style="color: var(--ink); font-weight: 700;" data-i18n="hero_flagship_dl">Linux · macOS · Windows →</a>
               </figcaption>
             </figure>
 
@@ -188,10 +221,56 @@
         </div>
       </section>
 
-      <section class="section" id="storage">
+      <section class="section" id="how-it-works">
         <div class="wrap">
           <div class="section-head">
-            <p class="kicker" data-i18n="stor_kicker">BRING YOUR OWN STORAGE</p>
+            <p class="kicker">
+              <span class="jp-tag" aria-hidden="true">第1話</span>
+              <span data-i18n="comic_kicker">CARA KERJA · 3 PANEL</span>
+            </p>
+            <h2 data-i18n="comic_h2">Dari komuter pagi sampai santai malam, ceritamu tidak pernah putus.</h2>
+            <p data-i18n="comic_sub">
+              Bukan sihir server rahasia—hanya file delta mungil yang meluncur aman lewat cloud storage milikmu sendiri.
+            </p>
+          </div>
+
+          <div class="comic-strip-frame">
+            <img
+              src="./assets/manga-strip.webp"
+              alt="Three-panel original manga comic strip showing a reader reading on a train on smartphone, progress gliding across clouds as a paper plane, and continuing seamlessly on a laptop at home"
+              width="1344"
+              height="756"
+              loading="lazy"
+            />
+          </div>
+
+          <div class="comic-captions">
+            <article class="comic-caption-card">
+              <span class="comic-step-num">PANEL 01</span>
+              <h3 data-i18n="c1_t">Di Jalan · Android (Mihon Sync)</h3>
+              <p data-i18n="c1_b">Baca bebas pakai ekstensi Mihon favoritmu. Begitu tutup bab, halaman terakhir langsung dicatat.</p>
+            </article>
+            <article class="comic-caption-card">
+              <span class="comic-step-num">PANEL 02</span>
+              <h3 data-i18n="c2_t">Meluncur &lt; 2 KB · Cloud Milikmu</h3>
+              <p data-i18n="c2_b">Delta Gzipped JSONL (atau vault terenkripsi .mse2) dikirim langsung ke GLC Drive, WebDAV, atau S3/R2.</p>
+            </article>
+            <article class="comic-caption-card">
+              <span class="comic-step-num">PANEL 03</span>
+              <h3 data-i18n="c3_t">Di Rumah · Desktop &amp; Web PWA</h3>
+              <p data-i18n="c3_b">Buka laptop atau iPad—pustaka, cover, kategori, dan halaman terakhirmu sudah rapi menunggu.</p>
+            </article>
+          </div>
+        </div>
+      </section>
+
+      <section class="section section-halftone" id="storage">
+        <div class="wrap">
+          <div class="section-head">
+            <p class="kicker">
+              <span class="jp-tag" aria-hidden="true">保存先</span>
+              <span data-i18n="stor_kicker">BRING YOUR OWN STORAGE</span>
+            </p>
             <h2 data-i18n="stor_h2">Pakai storage milikmu sendiri. Nol server perantara.</h2>
             <p data-i18n="stor_sub">
               Setiap perangkat hanya menulis ke foldernya sendiri (<code class="inline-code">devices/&lt;id&gt;/</code>) sehingga bebas race condition, hemat kuota, dan data bacamu tidak pernah mampir ke server pihak ketiga.
@@ -342,7 +421,10 @@
       <section class="section" id="vaults">
         <div class="wrap split-grid">
           <div>
-            <p class="kicker" data-i18n="vault_kicker">MULTI-PROFILE ENCRYPTED VAULTS</p>
+            <p class="kicker">
+              <span class="jp-tag" aria-hidden="true">暗号金庫</span>
+              <span data-i18n="vault_kicker">MULTI-PROFILE ENCRYPTED VAULTS</span>
+            </p>
             <h2 data-i18n="vault_h2">Profil tak terbatas. Vault rahasia terenkripsi penuh.</h2>
             <p class="lead" data-i18n="vault_lead">
               Pisahkan pustaka utama dari koleksi pribadi dengan routing Stealth PIN. Profil privat dienkripsi ujung-ke-ujung dengan Argon2id + XChaCha20-Poly1305 sebelum menyentuh cloud.
@@ -388,10 +470,13 @@
         </div>
       </section>
 
-      <section class="section" id="capabilities">
+      <section class="section section-halftone" id="capabilities">
         <div class="wrap">
           <div class="section-head">
-            <p class="kicker" data-i18n="cap_kicker">BUILT BEYOND UPSTREAM MIHON</p>
+            <p class="kicker">
+              <span class="jp-tag" aria-hidden="true">特別機能</span>
+              <span data-i18n="cap_kicker">BUILT BEYOND UPSTREAM MIHON</span>
+            </p>
             <h2 data-i18n="cap_h2">Alat pustaka modern untuk koleksi ratusan hingga ribuan judul.</h2>
             <p data-i18n="cap_sub">
               Semua peningkatan fork hidup terisolasi di layer fitur tanpa mengubah <code class="inline-code">:source-api</code> maupun format backup <code class="inline-code">.tachibk</code>.
@@ -436,7 +521,10 @@
       <section class="section" id="architecture">
         <div class="wrap split-grid reverse">
           <div>
-            <p class="kicker" data-i18n="arch_kicker">OPEN ARCHITECTURE · INSPECT &amp; FORK IT</p>
+            <p class="kicker">
+              <span class="jp-tag" aria-hidden="true">設計</span>
+              <span data-i18n="arch_kicker">OPEN ARCHITECTURE · INSPECT &amp; FORK IT</span>
+            </p>
             <h2 data-i18n="arch_h2">Satu inti Rust. Terbuka untuk diaudit dan di-fork.</h2>
             <p class="lead" data-i18n="arch_lead">
               Seluruh protokol sinkronisasi, kriptografi vault, normalisasi bab, dan sandbox plugin dikompilasi dari satu codebase Rust (<code class="inline-code">msync-core</code>) ke Android JNI (UniFFI) dan Browser/Desktop WebAssembly (3.9 MB).
@@ -476,10 +564,13 @@ msync-remote/
         </div>
       </section>
 
-      <section class="section" id="compare">
+      <section class="section section-halftone" id="compare">
         <div class="wrap">
           <div class="section-head">
-            <p class="kicker" data-i18n="cmp_kicker">SIDE-BY-SIDE COMPARISON</p>
+            <p class="kicker">
+              <span class="jp-tag" aria-hidden="true">比較表</span>
+              <span data-i18n="cmp_kicker">SIDE-BY-SIDE COMPARISON</span>
+            </p>
             <h2 data-i18n="cmp_h2">Mihon Resmi vs Mihon Sync</h2>
             <p data-i18n="cmp_sub">
               Keduanya dapat dipasang berdampingan di HP yang sama dengan database terpisah, dan migrasi dari Mihon resmi hanya butuh satu file <code class="inline-code">.tachibk</code>.
