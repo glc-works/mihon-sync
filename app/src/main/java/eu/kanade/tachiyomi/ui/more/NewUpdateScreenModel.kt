@@ -3,6 +3,7 @@ package eu.kanade.tachiyomi.ui.more
 import androidx.compose.runtime.Immutable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.mikepenz.markdown.model.parseMarkdownFlow
 import dev.zacsweers.metro.AppScope
 import dev.zacsweers.metro.Assisted
 import dev.zacsweers.metro.AssistedFactory
@@ -12,10 +13,16 @@ import dev.zacsweers.metrox.viewmodel.ManualViewModelAssistedFactory
 import dev.zacsweers.metrox.viewmodel.ManualViewModelAssistedFactoryKey
 import eu.kanade.domain.base.BasePreferences
 import eu.kanade.tachiyomi.data.updater.AppUpdateDownloader
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
+import org.intellij.markdown.flavours.gfm.GFMFlavourDescriptor
+import com.mikepenz.markdown.model.State as MarkdownState
 
 @AssistedInject
 class NewUpdateScreenModel(
@@ -25,6 +32,25 @@ class NewUpdateScreenModel(
     private val downloader: AppUpdateDownloader,
     private val preferences: BasePreferences,
 ) : ViewModel() {
+
+    /**
+     * Parses cumulative release notes off the main thread and caches the parsed AST across
+     * configuration changes so scroll position restores cleanly without re-parsing on the UI thread.
+     */
+    val releaseNotes: StateFlow<MarkdownState> = flow {
+        emitAll(
+            parseMarkdownFlow(
+                content = changelogInfo.trimIndent(),
+                flavour = GFMFlavourDescriptor(),
+            ),
+        )
+    }
+        .flowOn(Dispatchers.Default)
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.Eagerly,
+            initialValue = MarkdownState.Loading(),
+        )
 
     val state: StateFlow<State> = downloader.state
         .map { dl -> dl.toUiState(changelogInfo) }

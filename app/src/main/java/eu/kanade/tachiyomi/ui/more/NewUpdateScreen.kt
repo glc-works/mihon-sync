@@ -25,12 +25,13 @@ fun NewUpdateScreen(
         }
 
     val state by viewModel.state.collectAsState()
+    val releaseNotes by viewModel.releaseNotes.collectAsState()
 
     NewUpdateScreen(
         versionName = versionName,
         stage = state.stage,
         downloadProgress = { state.downloadProgress },
-        changelogInfo = state.changelogInfo,
+        releaseNotes = releaseNotes,
         errorMessage = state.errorMessage,
         currentVersionName = RELEASE_TAG,
         onOpenInBrowser = { context.openInBrowser(releaseLink) },
