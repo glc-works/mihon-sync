@@ -20,11 +20,15 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.unit.dp
 import eu.kanade.core.preference.PreferenceMutableState
 import eu.kanade.tachiyomi.ui.library.LibraryItem
+import mihon.icons.materialsymbols.MaterialSymbols
+import mihon.icons.materialsymbols.rounded.CollectionsBookmark
+import mihon.icons.materialsymbols.rounded.FilterList
+import mihon.icons.materialsymbols.rounded.Search
 import tachiyomi.domain.category.model.Category
 import tachiyomi.domain.library.model.LibraryDisplayMode
 import tachiyomi.domain.library.model.LibraryManga
 import tachiyomi.i18n.MR
-import tachiyomi.presentation.core.screens.EmptyScreen
+import tachiyomi.presentation.core.i18n.stringResource
 import tachiyomi.presentation.core.util.plus
 
 @Composable
@@ -45,6 +49,7 @@ fun LibraryPager(
     showCoverReadingProgress: Boolean = false,
     scrollToTopPage: Int = -1,
     scrollToTopTrigger: Int = 0,
+    onClearAllFilters: (() -> Unit)? = null,
 ) {
     HorizontalPager(
         modifier = Modifier.fillMaxSize(),
@@ -64,6 +69,7 @@ fun LibraryPager(
                 hasActiveFilters = hasActiveFilters,
                 contentPadding = contentPadding,
                 onGlobalSearchClicked = onGlobalSearchClicked,
+                onClearAllFilters = onClearAllFilters,
             )
             return@HorizontalPager
         }
@@ -137,9 +143,11 @@ private fun LibraryPagerEmptyScreen(
     hasActiveFilters: Boolean,
     contentPadding: PaddingValues,
     onGlobalSearchClicked: () -> Unit,
+    onClearAllFilters: (() -> Unit)? = null,
 ) {
+    val isSearching = !searchQuery.isNullOrEmpty()
     val msg = when {
-        !searchQuery.isNullOrEmpty() -> MR.strings.no_results_found
+        isSearching -> MR.strings.no_results_found
         hasActiveFilters -> MR.strings.error_no_match
         else -> MR.strings.information_no_manga_category
     }
@@ -150,7 +158,7 @@ private fun LibraryPagerEmptyScreen(
             .fillMaxSize()
             .verticalScroll(rememberScrollState()),
     ) {
-        if (!searchQuery.isNullOrEmpty()) {
+        if (isSearching) {
             GlobalSearchItem(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -160,8 +168,19 @@ private fun LibraryPagerEmptyScreen(
             )
         }
 
-        EmptyScreen(
-            stringRes = msg,
+        mihon.feature.common.ContextualEmptyState(
+            icon = when {
+                isSearching -> MaterialSymbols.Rounded.Search
+                hasActiveFilters -> MaterialSymbols.Rounded.FilterList
+                else -> MaterialSymbols.Rounded.CollectionsBookmark
+            },
+            title = stringResource(msg),
+            actionLabel = if (!isSearching && hasActiveFilters && onClearAllFilters != null) {
+                androidx.compose.ui.res.stringResource(mihon.i18n.fork.R.string.empty_action_clear_filters)
+            } else {
+                null
+            },
+            onAction = if (!isSearching && hasActiveFilters) onClearAllFilters else null,
             modifier = Modifier.weight(1f),
         )
     }

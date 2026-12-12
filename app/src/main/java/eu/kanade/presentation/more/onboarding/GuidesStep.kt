@@ -66,7 +66,7 @@ internal class GuidesStep(
         // FORK -->
         val context = LocalContext.current
         val navigator = LocalNavigator.current
-        val haptic = LocalHapticFeedback.current
+        val haptics = mihon.feature.common.rememberMihonHaptics()
         val coordinator = remember(context) { context.appGraph.syncCoordinator }
         val syncStatus by coordinator.status.collectAsState()
 
@@ -94,18 +94,15 @@ internal class GuidesStep(
         Column(
             modifier = Modifier
                 .verticalScroll(rememberScrollState())
-                .padding(16.dp),
+                .padding(mihon.feature.common.MsyncDesignTokens.ScreenHorizontalPadding),
             verticalArrangement = Arrangement.spacedBy(MaterialTheme.padding.small),
         ) {
             // FORK -->
-            Surface(
-                shape = RoundedCornerShape(16.dp),
-                color = MaterialTheme.colorScheme.surfaceContainerLow,
-                tonalElevation = 1.dp,
+            mihon.feature.common.MsyncCard(
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Column(
-                    modifier = Modifier.padding(14.dp),
+                    modifier = Modifier.padding(mihon.feature.common.MsyncDesignTokens.CardContentPadding),
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
                     Text(
@@ -120,7 +117,7 @@ internal class GuidesStep(
                     )
                     if (syncStatus.isConnected) {
                         Surface(
-                            shape = RoundedCornerShape(12.dp),
+                            shape = mihon.feature.common.MsyncDesignTokens.SubCardShape,
                             color = MaterialTheme.colorScheme.primaryContainer,
                             modifier = Modifier.fillMaxWidth(),
                         ) {
@@ -149,7 +146,7 @@ internal class GuidesStep(
                         Button(
                             modifier = Modifier.fillMaxWidth(),
                             onClick = {
-                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                haptics(mihon.feature.common.MihonHapticKind.ACTION_CONFIRM)
                                 GlcSyncAuthLauncher.startSignIn(context, coordinator)
                             },
                         ) {
@@ -180,14 +177,11 @@ internal class GuidesStep(
                 color = MaterialTheme.colorScheme.outlineVariant,
             )
 
-            Surface(
-                shape = RoundedCornerShape(16.dp),
-                color = MaterialTheme.colorScheme.surfaceContainerLow,
-                tonalElevation = 1.dp,
+            mihon.feature.common.MsyncCard(
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Column(
-                    modifier = Modifier.padding(14.dp),
+                    modifier = Modifier.padding(mihon.feature.common.MsyncDesignTokens.CardContentPadding),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     Text(
@@ -203,6 +197,7 @@ internal class GuidesStep(
                     FilledTonalButton(
                         modifier = Modifier.fillMaxWidth(),
                         onClick = {
+                            haptics(mihon.feature.common.MihonHapticKind.ACTION_CONFIRM)
                             context.appGraph.basePreferences.shownOnboardingFlow.set(true)
                             navigator.pop()
                             navigator.push(mihon.core.navigation.ExtensionStoresRoute)

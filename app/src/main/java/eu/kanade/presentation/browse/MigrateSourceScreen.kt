@@ -107,12 +107,15 @@ private fun MigrateSourceList(
         if (onOpenApkToPortable != null) {
             item(key = "apk_to_portable_banner") {
                 Surface(
-                    shape = RoundedCornerShape(14.dp),
+                    shape = mihon.feature.common.MsyncDesignTokens.CardShape,
                     color = MaterialTheme.colorScheme.secondaryContainer,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 8.dp)
-                        .clip(RoundedCornerShape(14.dp))
+                        .padding(
+                            horizontal = mihon.feature.common.MsyncDesignTokens.ScreenHorizontalPadding,
+                            vertical = 8.dp,
+                        )
+                        .clip(mihon.feature.common.MsyncDesignTokens.CardShape)
                         .clickable(onClick = onOpenApkToPortable),
                 ) {
                     Row(

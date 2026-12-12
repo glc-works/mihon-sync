@@ -163,12 +163,12 @@ internal fun LibraryContinueReadingStrip(
             ) { item ->
                 val progress = LibraryFlowInsights.computeCoverProgressFraction(item) ?: 0f
                 Surface(
-                    shape = RoundedCornerShape(14.dp),
+                    shape = mihon.feature.common.MsyncDesignTokens.CardShape,
                     color = MaterialTheme.colorScheme.surfaceContainerLow,
-                    tonalElevation = 1.dp,
+                    tonalElevation = mihon.feature.common.MsyncDesignTokens.CardTonalElevation,
                     modifier = Modifier
                         .width(236.dp)
-                        .clip(RoundedCornerShape(14.dp))
+                        .clip(mihon.feature.common.MsyncDesignTokens.CardShape)
                         .clickable { onClickManga(item.id) },
                 ) {
                     Row(
@@ -188,7 +188,7 @@ internal fun LibraryContinueReadingStrip(
                             ),
                             modifier = Modifier
                                 .height(60.dp)
-                                .clip(RoundedCornerShape(8.dp)),
+                                .clip(mihon.feature.common.MsyncDesignTokens.ThumbShape),
                         )
                         Column(
                             modifier = Modifier.weight(1f),
@@ -218,7 +218,7 @@ internal fun LibraryContinueReadingStrip(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .height(3.dp)
-                                    .clip(RoundedCornerShape(999.dp)),
+                                    .clip(mihon.feature.common.MsyncDesignTokens.PillShape),
                             )
                         }
                         Box(

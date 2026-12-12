@@ -106,13 +106,17 @@ fun MoreScreen(
                 }
             }
             item {
+                val haptics = mihon.feature.common.rememberMihonHaptics()
                 Surface(
-                    shape = RoundedCornerShape(18.dp),
+                    shape = mihon.feature.common.MsyncDesignTokens.CardShape,
                     color = MaterialTheme.colorScheme.surfaceContainerLow,
-                    tonalElevation = 1.dp,
+                    tonalElevation = mihon.feature.common.MsyncDesignTokens.CardTonalElevation,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 6.dp),
+                        .padding(
+                            horizontal = mihon.feature.common.MsyncDesignTokens.ScreenHorizontalPadding,
+                            vertical = 6.dp,
+                        ),
                 ) {
                     Column(
                         modifier = Modifier.fillMaxWidth(),
@@ -186,7 +190,6 @@ fun MoreScreen(
                                     overflow = TextOverflow.Ellipsis,
                                 )
                             }
-                            val haptics = mihon.feature.common.rememberMihonHaptics()
                             if (showQuickLockVault) {
                                 FilledTonalButton(
                                     onClick = {
@@ -221,7 +224,6 @@ fun MoreScreen(
                         }
 
                         if (visibleProfiles.size > 1) {
-                            val haptics = mihon.feature.common.rememberMihonHaptics()
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()

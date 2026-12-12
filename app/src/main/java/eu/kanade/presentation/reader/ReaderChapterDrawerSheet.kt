@@ -34,12 +34,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import eu.kanade.presentation.components.AdaptiveSheet
+import mihon.feature.common.MihonHapticKind
+import mihon.feature.common.MsyncDesignTokens
+import mihon.feature.common.rememberMihonHaptics
 import mihon.feature.manga.MangaChapterInsights
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.rounded.Bookmark
@@ -57,7 +58,7 @@ fun ReaderChapterDrawerSheet(
     onSelectChapter: (Chapter) -> Unit,
     onDismissRequest: () -> Unit,
 ) {
-    val haptic = LocalHapticFeedback.current
+    val haptics = rememberMihonHaptics()
     var query by rememberSaveable { mutableStateOf("") }
     val filteredChapters = remember(chapters, query) {
         MangaChapterInsights.filterChapters(chapters, query)
@@ -177,10 +178,10 @@ fun ReaderChapterDrawerSheet(
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .clip(RoundedCornerShape(12.dp))
+                                    .clip(MsyncDesignTokens.SubCardShape)
                                     .background(containerColor)
                                     .clickable {
-                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        haptics(MihonHapticKind.ACTION_CONFIRM)
                                         onSelectChapter(chapter)
                                     }
                                     .padding(horizontal = 12.dp, vertical = 10.dp),

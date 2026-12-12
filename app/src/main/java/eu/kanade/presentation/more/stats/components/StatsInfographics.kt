@@ -18,7 +18,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
-import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -68,16 +67,16 @@ fun TastePersonaHeroCard(
     activeProfileName: String?,
     modifier: Modifier = Modifier,
 ) {
-    ElevatedCard(
+    mihon.feature.common.MsyncHeroCard(
         modifier = modifier
             .fillMaxWidth()
             .padding(horizontal = MaterialTheme.padding.medium),
-        shape = MaterialTheme.shapes.large,
+        containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f),
+        tonalElevation = 0.dp,
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f))
                 .padding(MaterialTheme.padding.medium),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
@@ -269,7 +268,7 @@ fun GenreBreakdownCard(
                     HorizontalProgressTrack(
                         fraction = barFraction,
                         barColor = barColor,
-                        trackColor = MaterialTheme.colorScheme.surfaceVariant,
+                        trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
                     )
 
                     Text(
@@ -336,7 +335,7 @@ fun ReadingActivityChartCard(
 
         val primaryColor = MaterialTheme.colorScheme.primary
         val activeBarColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.7f)
-        val idleBarColor = MaterialTheme.colorScheme.surfaceVariant
+        val idleBarColor = MaterialTheme.colorScheme.surfaceContainerHighest
         val baselineColor = MaterialTheme.colorScheme.outlineVariant
 
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -570,7 +569,7 @@ fun TopSourcesCard(
                     HorizontalProgressTrack(
                         fraction = (source.titleCount.toFloat() / maxCount.toFloat()).coerceIn(0.06f, 1f),
                         barColor = MaterialTheme.colorScheme.secondary,
-                        trackColor = MaterialTheme.colorScheme.surfaceVariant,
+                        trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
                     )
                 }
             }
@@ -586,7 +585,7 @@ fun ScoreDistributionCard(
     if (buckets.isEmpty()) return
 
     val barColor = MaterialTheme.colorScheme.tertiary
-    val idleColor = MaterialTheme.colorScheme.surfaceVariant
+    val idleColor = MaterialTheme.colorScheme.surfaceContainerHighest
 
     InfographicSectionCard(
         title = stringResource(ForkR.string.stats_score_distribution_title),
@@ -646,16 +645,16 @@ fun DiscoverForYouShortcutCard(
     onOpenForYou: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    ElevatedCard(
+    mihon.feature.common.MsyncCard(
         modifier = modifier
             .fillMaxWidth()
             .padding(horizontal = MaterialTheme.padding.medium),
-        shape = MaterialTheme.shapes.large,
+        containerColor = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.45f),
+        tonalElevation = 0.dp,
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .background(MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.45f))
                 .padding(MaterialTheme.padding.medium),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
@@ -722,11 +721,10 @@ private fun InfographicSectionCard(
     modifier: Modifier = Modifier,
     content: @Composable () -> Unit,
 ) {
-    ElevatedCard(
+    mihon.feature.common.MsyncCard(
         modifier = modifier
             .fillMaxWidth()
             .padding(horizontal = MaterialTheme.padding.medium),
-        shape = MaterialTheme.shapes.large,
     ) {
         Column(
             modifier = Modifier

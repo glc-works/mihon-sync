@@ -27,14 +27,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogWindowProvider
 import eu.kanade.presentation.components.AdaptiveSheet
 import eu.kanade.tachiyomi.ui.reader.setting.ReaderPreferences
+import mihon.feature.common.MihonHapticKind
+import mihon.feature.common.rememberMihonHaptics
 import mihon.feature.reader.ReaderDisplayPresets
 import mihon.feature.reader.ReaderEyeComfortPreset
 import tachiyomi.presentation.core.util.collectAsState
@@ -50,7 +50,7 @@ fun ReaderQuickDisplaySheet(
     onHideMenus: () -> Unit,
     onDismissRequest: () -> Unit,
 ) {
-    val haptic = LocalHapticFeedback.current
+    val haptics = rememberMihonHaptics()
     val customBrightness by readerPreferences.customBrightness.collectAsState()
     val customBrightnessValue by readerPreferences.customBrightnessValue.collectAsState()
     val colorFilterEnabled by readerPreferences.colorFilter.collectAsState()
@@ -123,7 +123,7 @@ fun ReaderQuickDisplaySheet(
                     if (customBrightness && customBrightnessValue != 0) {
                         TextButton(
                             onClick = {
-                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                haptics(MihonHapticKind.CHIP_TOGGLE)
                                 readerPreferences.customBrightnessValue.set(0)
                                 readerPreferences.customBrightness.set(false)
                             },
@@ -134,7 +134,7 @@ fun ReaderQuickDisplaySheet(
                     Switch(
                         checked = customBrightness,
                         onCheckedChange = { enabled ->
-                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            haptics(MihonHapticKind.CHIP_TOGGLE)
                             readerPreferences.customBrightness.set(enabled)
                         },
                     )
@@ -181,7 +181,7 @@ fun ReaderQuickDisplaySheet(
                         FilterChip(
                             selected = selected,
                             onClick = {
-                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                haptics(MihonHapticKind.CHIP_TOGGLE)
                                 if (preset == ReaderEyeComfortPreset.OFF) {
                                     readerPreferences.colorFilter.set(false)
                                 } else {
@@ -265,7 +265,7 @@ fun ReaderQuickDisplaySheet(
                     Switch(
                         checked = autoScrollEnabled,
                         onCheckedChange = { enabled ->
-                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            haptics(MihonHapticKind.CHIP_TOGGLE)
                             readerPreferences.autoScroll.set(enabled)
                         },
                     )

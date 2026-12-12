@@ -58,19 +58,19 @@ fun MoreAccountSyncCard(
     }
 
     Surface(
-        shape = RoundedCornerShape(18.dp),
+        shape = mihon.feature.common.MsyncDesignTokens.CardShape,
         color = cardColor,
-        tonalElevation = 1.dp,
+        tonalElevation = mihon.feature.common.MsyncDesignTokens.CardTonalElevation,
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 6.dp),
+            .padding(horizontal = mihon.feature.common.MsyncDesignTokens.ScreenHorizontalPadding, vertical = 6.dp),
     ) {
         if (!status.isConnected) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clickable(onClick = onClickOpenSyncSettings)
-                    .padding(14.dp),
+                    .padding(mihon.feature.common.MsyncDesignTokens.CardContentPadding),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 Row(
