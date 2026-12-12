@@ -15,7 +15,10 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.channels.ReceiveChannel
 import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.collectLatest
@@ -42,7 +45,10 @@ import tachiyomi.domain.manga.interactor.NetworkToLocalManga
 import tachiyomi.domain.manga.model.Manga
 import tachiyomi.domain.source.service.SourceManager
 import tachiyomi.source.local.isLocal
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeoutException
+import java.util.concurrent.atomic.AtomicInteger
+import kotlin.time.Duration.Companion.milliseconds
 
 abstract class SearchViewModel(
     initialState: State = State(),
@@ -70,9 +76,25 @@ abstract class SearchViewModel(
     private var searchJob: Job? = null
     private var catalogJob: Job? = null
 
+    // Numbers searches so late batches from a cancelled/superseded search are never written into newer results.
+    private val lastSearchId = AtomicInteger(0)
+
     private val enabledLanguages = sourcePreferences.enabledLanguages.get()
     private val disabledSources = sourcePreferences.disabledSources.get()
     protected val pinnedSources = sourcePreferences.pinnedSources.get()
+
+    // Parsed once per ViewModel so sorting and recomposition avoid allocating "$id" strings per source.
+    private val pinnedSourceIds = parseSourceIds(pinnedSources)
+    private val disabledSourceIds = parseSourceIds(disabledSources)
+
+    // Keyed by instance so a source replaced by an extension update picks up its new name.
+    private val sourceSortNames = ConcurrentHashMap<Source, String>()
+
+    protected val Source.isPinned: Boolean
+        get() = id in pinnedSourceIds
+
+    private val Source.sortName: String
+        get() = sourceSortNames.computeIfAbsent(this) { "${it.name.lowercase()} (${it.lang})" }
 
     private var lastQuery: String? = null
     private var lastSourceFilter: SourceFilter? = null
@@ -112,8 +134,9 @@ abstract class SearchViewModel(
                     }
                 }
             },
-            { "${it.id}" !in pinnedSources },
-            { "${it.name.lowercase()} (${it.lang})" },
+            { !it.isPinned },
+            { it.sortName },
+            { it.id },
         )
     }
 
@@ -159,12 +182,13 @@ abstract class SearchViewModel(
         return sourceManager.getAll()
             .filter {
                 (it.lang in enabledLanguages || it.lang == "all" || it.isLocal()) &&
-                    "${it.id}" !in disabledSources
+                    it.id !in disabledSourceIds
             }
             .sortedWith(
                 compareBy(
-                    { "${it.id}" !in pinnedSources },
-                    { "${it.name.lowercase()} (${it.lang})" },
+                    { !it.isPinned },
+                    { it.sortName },
+                    { it.id },
                 ),
             )
     }
@@ -173,12 +197,13 @@ abstract class SearchViewModel(
         return sourceManager.getAll()
             .filter {
                 (it.lang in enabledLanguages || it.lang == "all" || it.isLocal()) &&
-                    "${it.id}" !in disabledSources
+                    it.id !in disabledSourceIds
             }
             .sortedWith(
                 compareBy(
-                    { "${it.id}" !in pinnedSources },
-                    { "${it.name.lowercase()} (${it.lang})" },
+                    { !it.isPinned },
+                    { it.sortName },
+                    { it.id },
                 ),
             )
     }
@@ -385,17 +410,21 @@ abstract class SearchViewModel(
         val query = current.searchQuery.orEmpty().trim()
         val includeTags = current.includeTagIds
         val excludeTags = current.excludeTagIds
+        val currentSearchId = current.searchId
         if (query.isEmpty() && includeTags.isEmpty() && excludeTags.isEmpty()) return
 
         retryJobs.remove(source.id)?.cancel()
-        updateItem(source, SearchItemResult.Loading)
+        putItems(mapOf(source to SearchItemResult.Loading), currentSearchId)
         retryJobs[source.id] = viewModelScope.launch(Dispatchers.IO) {
-            executeSourceSearch(
+            val result = executeSourceSearch(
                 source = source,
                 query = query,
                 includeTags = includeTags,
                 excludeTags = excludeTags,
             )
+            if (currentCoroutineContext().isActive) {
+                putItems(mapOf(source to result), currentSearchId)
+            }
         }
     }
 
@@ -409,10 +438,11 @@ abstract class SearchViewModel(
         if (current.searchQuery.isNullOrBlank() && current.includeTagIds.isEmpty() && current.excludeTagIds.isEmpty()) {
             searchJob?.cancel()
             cancelRetryJobs()
+            val searchId = lastSearchId.incrementAndGet()
             lastQuery = null
             lastIncludeTags = emptyList()
             lastExcludeTags = emptyList()
-            state.update { it.copy(items = emptyMap()) }
+            state.update { it.copy(items = emptyMap(), searchId = searchId) }
         } else {
             search(force = true)
         }
@@ -448,36 +478,45 @@ abstract class SearchViewModel(
 
         searchJob?.cancel()
         cancelRetryJobs()
+        val searchId = lastSearchId.incrementAndGet()
 
         searchJob = viewModelScope.launch(Dispatchers.IO) {
             val sources = getSelectedSources()
 
             // Reuse previous results when only switching source scope with identical query + tags.
-            if (!force && sameCriteria) {
+            val initialItems = if (!force && sameCriteria) {
                 val existingResults = state.value.items
-                updateItems(
-                    sources.associateWith { existingResults[it] ?: SearchItemResult.Loading },
-                )
+                sources.associateWith { existingResults[it] ?: SearchItemResult.Loading }
             } else {
-                updateItems(
-                    sources.associateWith { SearchItemResult.Loading },
-                )
+                sources.associateWith { SearchItemResult.Loading }
             }
+            updateItems(initialItems, searchId)
+
+            // Funnel source results into a single collector so finishing sources are sorted in batches
+            // instead of re-sorting on every IO thread and recomposing once per source.
+            val results = Channel<Pair<Source, SearchItemResult>>(Channel.UNLIMITED)
+            val collectorJob = launch { collectResults(results, searchId) }
 
             sources.map { source ->
                 async {
-                    if (state.value.items[source] !is SearchItemResult.Loading) {
+                    if (initialItems[source] !is SearchItemResult.Loading) {
                         return@async
                     }
-                    executeSourceSearch(
+                    val result = executeSourceSearch(
                         source = source,
                         query = query,
                         includeTags = includeTags,
                         excludeTags = excludeTags,
                     )
+                    if (currentCoroutineContext().isActive) {
+                        results.send(source to result)
+                    }
                 }
             }
                 .awaitAll()
+
+            results.close()
+            collectorJob.join()
         }
     }
 
@@ -486,8 +525,8 @@ abstract class SearchViewModel(
         query: String,
         includeTags: List<String>,
         excludeTags: List<String>,
-    ) {
-        try {
+    ): SearchItemResult {
+        return try {
             val hasTags = includeTags.isNotEmpty() || excludeTags.isNotEmpty()
             val mapped = if (hasTags && tagCatalogService != null) {
                 tagCatalogService!!.mapTagsToSource(source, includeTags, excludeTags)
@@ -499,10 +538,7 @@ abstract class SearchViewModel(
                 val missing = (mapped.unmatchedIncludeIds + mapped.unmatchedExcludeIds).map { id ->
                     state.value.tagCatalog[id]?.displayName ?: id
                 }
-                if (currentCoroutineContext().isActive) {
-                    updateItem(source, SearchItemResult.UnsupportedTags(missing))
-                }
-                return
+                return SearchItemResult.UnsupportedTags(missing)
             }
 
             val filterList: FilterList = mapped?.filterList ?: source.getFilterList()
@@ -517,25 +553,19 @@ abstract class SearchViewModel(
                 .distinctBy { it.url }
                 .let { networkToLocalManga(it) }
 
-            if (currentCoroutineContext().isActive) {
-                updateItem(
-                    source,
-                    SearchItemResult.Success(
-                        result = titles,
-                        matchedTagCount = mapped?.matchedTotal ?: 0,
-                        requestedTagCount = mapped?.requestedTotal ?: 0,
-                    ),
-                )
-            }
+            SearchItemResult.Success(
+                result = titles,
+                matchedTagCount = mapped?.matchedTotal ?: 0,
+                requestedTagCount = mapped?.requestedTotal ?: 0,
+            )
         } catch (_: TimeoutCancellationException) {
-            if (currentCoroutineContext().isActive) {
-                updateItem(source, SearchItemResult.Error(TimeoutException("Search timed out")))
-            }
-        } catch (e: Exception) {
-            if (e is CancellationException) throw e
-            if (currentCoroutineContext().isActive) {
-                updateItem(source, SearchItemResult.Error(e))
-            }
+            SearchItemResult.Error(TimeoutException("Search timed out"))
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Throwable) {
+            // Catch Throwable (not only Exception) so a broken extension throwing Error (e.g. TODO(),
+            // NoSuchMethodError, LinkageError) becomes an inline source error instead of crashing the app.
+            SearchItemResult.Error(e)
         }
     }
 
@@ -561,17 +591,44 @@ abstract class SearchViewModel(
             synonyms.any { it.startsWith(lower) || (norm.isNotEmpty() && it.startsWith(norm)) }
     }
 
-    private fun updateItems(items: Map<Source, SearchItemResult>) {
+    private fun updateItems(
+        items: Map<Source, SearchItemResult>,
+        searchId: Int,
+    ) {
         state.update {
             it.copy(
                 items = items.sorted(),
+                searchId = searchId,
             )
         }
     }
 
-    private fun updateItem(source: Source, result: SearchItemResult) {
+    /**
+     * Collects search results from [results] until the channel closes, merging results that arrive
+     * together into a single sorted state update at most once per [RESULTS_BATCH_INTERVAL].
+     */
+    private suspend fun collectResults(
+        results: ReceiveChannel<Pair<Source, SearchItemResult>>,
+        searchId: Int,
+    ) {
+        for ((source, result) in results) {
+            val batch = mutableMapOf(source to result)
+            while (true) {
+                batch += results.tryReceive().getOrNull() ?: break
+            }
+            putItems(batch, searchId)
+            delay(RESULTS_BATCH_INTERVAL)
+        }
+    }
+
+    private fun putItems(
+        results: Map<Source, SearchItemResult>,
+        searchId: Int,
+    ) {
         state.update { currentState ->
-            val newItems = currentState.items + (source to result)
+            // Drop any late batch from a superseded/cancelled search before mutating items.
+            if (currentState.searchId != searchId) return@update currentState
+            val newItems = currentState.items + results
             currentState.copy(
                 items = newItems.sorted(),
             )
@@ -615,6 +672,7 @@ abstract class SearchViewModel(
         val tagCatalog: Map<String, CanonicalTag> = emptyMap(),
         val tagSuggestions: List<CanonicalTag> = emptyList(),
         val recentSearches: List<SearchHistoryEntry> = emptyList(),
+        val searchId: Int = 0,
     ) {
         val progress: Int = items.count { it.value !is SearchItemResult.Loading }
         val total: Int = items.size
@@ -628,6 +686,10 @@ abstract class SearchViewModel(
 
     companion object {
         private const val SOURCE_SEARCH_TIMEOUT_MS = 25_000L
+        internal val RESULTS_BATCH_INTERVAL = 200.milliseconds
+
+        internal fun parseSourceIds(rawIds: Set<String>): HashSet<Long> =
+            rawIds.mapNotNullTo(HashSet(rawIds.size)) { it.toLongOrNull() }
     }
 }
 

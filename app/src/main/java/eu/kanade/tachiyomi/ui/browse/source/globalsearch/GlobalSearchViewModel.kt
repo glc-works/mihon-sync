@@ -73,7 +73,7 @@ class GlobalSearchViewModel(
                     id = src.id,
                     name = src.name,
                     lang = src.lang,
-                    isPinned = "${src.id}" in pinnedSources,
+                    isPinned = src.isPinned,
                 )
             }
             val langs = baseSources
@@ -153,7 +153,7 @@ class GlobalSearchViewModel(
                 val matchesScope = if (current.selectedSourceIds.isNotEmpty()) {
                     source.id in current.selectedSourceIds
                 } else {
-                    current.sourceFilter != SourceFilter.PinnedOnly || "${source.id}" in pinnedSources
+                    current.sourceFilter != SourceFilter.PinnedOnly || source.isPinned
                 }
                 val matchesLanguage = current.selectedLanguage == null || source.lang == current.selectedLanguage
                 matchesScope && matchesLanguage
