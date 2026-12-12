@@ -1787,6 +1787,85 @@ h3 {
   background: var(--ok-soft);
 }
 
+.callout.danger {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+}
+
+.callout.danger strong {
+  color: var(--accent);
+}
+
+/* Bilingual rich HTML blocks (switched automatically via html[lang]) */
+html[lang="id"] [data-lang="en"],
+html[lang="en"] [data-lang="id"] {
+  display: none !important;
+}
+
+/* App navigation breadcrumb chip (e.g. More -> Settings -> Browse) */
+.ui-path {
+  display: inline-block;
+  padding: 1px 7px;
+  border-radius: 6px;
+  background: var(--bg-subtle);
+  border: 1.5px solid var(--ink-line);
+  font-family: var(--font-sans);
+  font-size: 0.88em;
+  font-weight: 700;
+  color: var(--ink);
+  white-space: normal;
+}
+
+/* Beginner 5-Step Install Walkthrough Cards */
+.step-cards {
+  display: grid;
+  gap: 14px;
+  margin: 18px 0 24px;
+}
+
+.step-card {
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr);
+  gap: 14px;
+  padding: 16px 18px;
+  border-radius: var(--radius-md);
+  background: var(--bg-elevated);
+  border: 2px solid var(--ink-line);
+  box-shadow: var(--panel-shadow-sm);
+  align-items: start;
+}
+
+.step-num {
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
+  background: var(--gold);
+  color: var(--gold-ink);
+  border: 2px solid var(--ink-line);
+  box-shadow: 2px 2px 0 var(--ink-shadow);
+  display: grid;
+  place-items: center;
+  font-family: var(--font-mono);
+  font-size: 16px;
+  font-weight: 800;
+  flex-shrink: 0;
+}
+
+.step-body {
+  min-width: 0;
+}
+
+.step-body h3 {
+  margin: 0 0 6px !important;
+  font-size: 16.5px;
+}
+
+.step-body p:last-child,
+.step-body ol:last-child,
+.step-body ul:last-child {
+  margin-bottom: 0;
+}
+
 /* ==================== Docs & Guides Page ==================== */
 .docs-shell {
   display: grid;
@@ -1914,7 +1993,7 @@ h3 {
 /* Accordion FAQ */
 .faq-list {
   display: grid;
-  gap: 10px;
+  gap: 12px;
   margin-top: 16px;
 }
 
@@ -1949,6 +2028,11 @@ h3 {
   font-size: 19px;
   font-weight: 700;
   line-height: 1;
+  flex-shrink: 0;
+}
+
+.faq-item[open] summary {
+  border-bottom: 1.5px dashed var(--border);
 }
 
 .faq-item[open] summary::after {
@@ -1972,9 +2056,52 @@ h3 {
 }
 
 .faq-answer {
-  padding: 0 18px 16px;
+  padding: 14px 18px 18px;
   color: var(--ink-secondary);
   font-size: 14.5px;
+  line-height: 1.65;
+}
+
+.faq-answer p {
+  margin: 0 0 10px;
+}
+
+.faq-answer p:last-child,
+.faq-answer ul:last-child,
+.faq-answer ol:last-child,
+.faq-answer .callout:last-child,
+.faq-answer pre:last-child {
+  margin-bottom: 0;
+}
+
+.faq-answer h4 {
+  font-size: 14.5px;
+  font-weight: 800;
+  color: var(--ink);
+  margin: 14px 0 6px;
+}
+
+.faq-answer ol,
+.faq-answer ul {
+  margin: 6px 0 12px;
+  padding-left: 20px;
+}
+
+.faq-answer li {
+  margin-bottom: 6px;
+}
+
+.faq-answer .callout {
+  margin: 12px 0;
+  padding: 12px 14px;
+  font-size: 13.8px;
+}
+
+.faq-answer a {
+  color: var(--accent);
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 2px;
 }
 
 .faq-item[hidden],
