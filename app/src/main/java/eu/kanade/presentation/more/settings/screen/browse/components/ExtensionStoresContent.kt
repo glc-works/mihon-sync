@@ -1,21 +1,36 @@
 package eu.kanade.presentation.more.settings.screen.browse.components
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
-import androidx.compose.material3.ElevatedCard
+import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import coil3.compose.AsyncImage
 import mihon.domain.extension.model.ExtensionStore
+import mihon.feature.common.MsyncCard
+import mihon.feature.common.MsyncDesignTokens
+import mihon.feature.extension.ExtensionStoreIconResolver
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.automirroredrounded.Label
 import mihon.icons.materialsymbols.rounded.ContentCopy
@@ -44,17 +59,18 @@ fun ExtensionStoresContent(
         verticalArrangement = Arrangement.spacedBy(MaterialTheme.padding.small),
         modifier = modifier,
     ) {
-        repos.forEach {
-            item {
-                ExtensionStoresListItem(
-                    modifier = Modifier.animateItem(),
-                    store = it,
-                    onOpenWebsite = { onOpenWebsite(it) },
-                    onOpenDiscord = { onOpenDiscord(it) },
-                    onCopy = { onCopy(it) },
-                    onDelete = { onClickDelete(it) },
-                )
-            }
+        items(
+            items = repos,
+            key = { it.indexUrl },
+        ) { store ->
+            ExtensionStoresListItem(
+                modifier = Modifier.animateItem(),
+                store = store,
+                onOpenWebsite = { onOpenWebsite(store) },
+                onOpenDiscord = { onOpenDiscord(store) },
+                onCopy = { onCopy(store) },
+                onDelete = { onClickDelete(store) },
+            )
         }
     }
 }
@@ -68,59 +84,92 @@ private fun ExtensionStoresListItem(
     onDelete: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    ElevatedCard(
-        modifier = modifier,
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(
-                    start = MaterialTheme.padding.medium,
-                    top = MaterialTheme.padding.medium,
-                    end = MaterialTheme.padding.medium,
-                ),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Icon(imageVector = MaterialSymbols.AutoMirroredRounded.Label, contentDescription = null)
-            Text(
-                text = store.name,
-                modifier = Modifier.padding(start = MaterialTheme.padding.medium),
-                style = MaterialTheme.typography.titleMedium,
-            )
-        }
+    val avatarUrl = remember(store.indexUrl, store.contact.website) {
+        ExtensionStoreIconResolver.resolveOwnerAvatarUrl(
+            indexUrl = store.indexUrl,
+            websiteUrl = store.contact.website,
+        )
+    }
+    var avatarFailed by remember(avatarUrl) { mutableStateOf(false) }
 
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.End,
-        ) {
-            IconButton(onClick = onOpenWebsite) {
-                Icon(
-                    imageVector = MaterialSymbols.Rounded.Public,
-                    contentDescription = stringResource(MR.strings.action_open_in_browser),
+    MsyncCard(
+        modifier = modifier.fillMaxWidth(),
+    ) {
+        Column(modifier = Modifier.fillMaxWidth()) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(
+                        start = MaterialTheme.padding.medium,
+                        top = MaterialTheme.padding.medium,
+                        end = MaterialTheme.padding.medium,
+                    ),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(
+                    modifier = Modifier.size(32.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    if (avatarUrl != null && !avatarFailed) {
+                        AsyncImage(
+                            model = avatarUrl,
+                            contentDescription = null,
+                            contentScale = ContentScale.Crop,
+                            onError = { avatarFailed = true },
+                            modifier = Modifier
+                                .size(32.dp)
+                                .clip(MsyncDesignTokens.ThumbShape),
+                        )
+                    } else {
+                        Icon(
+                            imageVector = MaterialSymbols.AutoMirroredRounded.Label,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                        )
+                    }
+                }
+                Text(
+                    text = store.name,
+                    modifier = Modifier.padding(start = MaterialTheme.padding.medium),
+                    style = MaterialTheme.typography.titleMedium,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
                 )
             }
 
-            if (store.contact.discord != null) {
-                IconButton(onClick = onOpenDiscord) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.End,
+            ) {
+                IconButton(onClick = onOpenWebsite) {
                     Icon(
-                        imageVector = SimpleIcons.Discord,
-                        contentDescription = null,
+                        imageVector = MaterialSymbols.Rounded.Public,
+                        contentDescription = stringResource(MR.strings.action_open_in_browser),
                     )
                 }
-            }
 
-            IconButton(onClick = onCopy) {
-                Icon(
-                    imageVector = MaterialSymbols.Rounded.ContentCopy,
-                    contentDescription = stringResource(MR.strings.action_copy_to_clipboard),
-                )
-            }
+                if (store.contact.discord != null) {
+                    IconButton(onClick = onOpenDiscord) {
+                        Icon(
+                            imageVector = SimpleIcons.Discord,
+                            contentDescription = null,
+                        )
+                    }
+                }
 
-            IconButton(onClick = onDelete) {
-                Icon(
-                    imageVector = MaterialSymbols.Rounded.Delete,
-                    contentDescription = stringResource(MR.strings.action_delete),
-                )
+                IconButton(onClick = onCopy) {
+                    Icon(
+                        imageVector = MaterialSymbols.Rounded.ContentCopy,
+                        contentDescription = stringResource(MR.strings.action_copy_to_clipboard),
+                    )
+                }
+
+                IconButton(onClick = onDelete) {
+                    Icon(
+                        imageVector = MaterialSymbols.Rounded.Delete,
+                        contentDescription = stringResource(MR.strings.action_delete),
+                    )
+                }
             }
         }
     }

@@ -188,7 +188,7 @@ class MigrationListViewModel(
                                 }
                             } catch (e: CancellationException) {
                                 if (e !is TimeoutCancellationException) throw e
-                            } catch (_: Exception) {
+                            } catch (_: Throwable) {
                             }
                         }
 
@@ -233,7 +233,7 @@ class MigrationListViewModel(
                     updateMangaFromRemote(localManga, fetchChapters = true).getOrThrow()
                 } catch (e: CancellationException) {
                     throw e
-                } catch (e: Exception) {
+                } catch (e: Throwable) {
                     logcat(LogPriority.ERROR, e)
                 }
                 localManga to getChapterInfo(localManga.id)
@@ -243,7 +243,8 @@ class MigrationListViewModel(
             null
         } catch (e: CancellationException) {
             throw e
-        } catch (_: Exception) {
+        } catch (e: Throwable) {
+            logcat(LogPriority.WARN, e) { "Migration source search failed on ${source.name} for ${manga.title}" }
             null
         }
     }
@@ -281,7 +282,10 @@ class MigrationListViewModel(
                 try {
                     val source = sourceManager.get(manga.source)!!
                     updateMangaFromRemote(source = source, manga = manga, fetchChapters = true).getOrThrow().manga
-                } catch (_: Exception) {
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Throwable) {
+                    logcat(LogPriority.WARN, e) { "Failed to fetch target manga chapters for migration" }
                     null
                 }
             }

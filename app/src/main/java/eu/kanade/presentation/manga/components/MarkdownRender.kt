@@ -4,6 +4,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.InlineTextContent
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -25,6 +27,7 @@ import androidx.compose.ui.unit.dp
 import com.mikepenz.markdown.coil3.Coil3ImageTransformerImpl
 import com.mikepenz.markdown.compose.LocalBulletListHandler
 import com.mikepenz.markdown.compose.Markdown
+import com.mikepenz.markdown.compose.MarkdownElement
 import com.mikepenz.markdown.compose.components.markdownComponents
 import com.mikepenz.markdown.compose.elements.MarkdownBulletList
 import com.mikepenz.markdown.compose.elements.MarkdownDivider
@@ -43,12 +46,16 @@ import com.mikepenz.markdown.model.MarkdownColors
 import com.mikepenz.markdown.model.MarkdownPadding
 import com.mikepenz.markdown.model.MarkdownTypography
 import com.mikepenz.markdown.model.NoOpImageTransformerImpl
+import com.mikepenz.markdown.model.State
 import com.mikepenz.markdown.model.markdownAlertPadding
 import com.mikepenz.markdown.model.markdownAnnotator
 import com.mikepenz.markdown.model.parseMarkdown
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.rounded.Image
+import org.intellij.markdown.IElementType
+import org.intellij.markdown.MarkdownElementTypes
 import org.intellij.markdown.MarkdownTokenTypes.Companion.HTML_TAG
+import org.intellij.markdown.ast.ASTNode
 import org.intellij.markdown.flavours.MarkdownFlavourDescriptor
 import org.intellij.markdown.flavours.commonmark.CommonMarkFlavourDescriptor
 import org.intellij.markdown.flavours.commonmark.CommonMarkMarkerProcessor
@@ -93,6 +100,75 @@ fun MarkdownRender(
         inlineContent = getMarkdownInlineContent(),
         modifier = modifier,
     )
+}
+
+/**
+ * Renders each top-level block of parsed markdown as its own lazy list item so long documents
+ * (such as cumulative multi-version release notes) only compose what is visible on screen.
+ */
+fun LazyListScope.markdownItems(
+    state: State,
+    loadImages: Boolean = true,
+) {
+    if (state !is State.Success) return
+    items(
+        items = state.node.markdownBlocks(),
+        key = { block -> block.node.startOffset },
+        contentType = { block -> block.node.type },
+    ) { block ->
+        Markdown(
+            state = state,
+            annotator = remember { markdownAnnotator() },
+            colors = getMarkdownColors(),
+            typography = getMarkdownTypography(),
+            padding = markdownPadding,
+            components = markdownComponents,
+            imageTransformer = remember(loadImages) {
+                if (loadImages) Coil3ImageTransformerImpl else NoOpImageTransformerImpl()
+            },
+            inlineContent = getMarkdownInlineContent(),
+            modifier = Modifier.fillMaxWidth(),
+            success = { successState, components, modifier ->
+                Column(modifier = modifier) {
+                    MarkdownElement(
+                        node = block.node,
+                        components = components,
+                        content = successState.content,
+                        includeSpacer = block.includeSpacer,
+                    )
+                }
+            },
+        )
+    }
+}
+
+/**
+ * Splits a parsed markdown document into lazy blocks: top-level elements, with each top-level
+ * unordered bullet item as its own block while preserving ordered lists as whole blocks so item
+ * numbering remains accurate. Block start offsets are non-overlapping and unique.
+ */
+internal fun ASTNode.markdownBlocks(): List<MarkdownBlock> {
+    return children.flatMap { node ->
+        if (node.type == MarkdownElementTypes.UNORDERED_LIST) {
+            node.children
+                .filter { it.type == MarkdownElementTypes.LIST_ITEM }
+                .mapIndexed { index, item ->
+                    MarkdownBlock(node = SingleListItemNode(node, item), includeSpacer = index == 0)
+                }
+        } else {
+            listOf(MarkdownBlock(node = node, includeSpacer = true))
+        }
+    }
+}
+
+internal class MarkdownBlock(val node: ASTNode, val includeSpacer: Boolean)
+
+private class SingleListItemNode(list: ASTNode, item: ASTNode) : ASTNode {
+    override val type: IElementType = list.type
+    override val startOffset: Int = item.startOffset
+    override val endOffset: Int = item.endOffset
+    override val parent: ASTNode? = list.parent
+    override val children: List<ASTNode> = listOf(item)
 }
 
 @Composable
